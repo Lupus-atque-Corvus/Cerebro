@@ -169,7 +169,7 @@ WIRES_DOCK = [
 ]
 
 BOM_F = [
-    ["Zielkontakt Gerät (2x)", "Mill-Max 3024-0-00-15-00-00-03-0", "flach, Lötkelch bis AWG22, Einpressen in Bohrung 1,422 mm, Gold", "Mill-Max / DigiKey / Mouser"],
+    ["Zielkontakt Gerät (2x)", "Mill-Max 3024-0-01-15-00-00-03-0", "flach, Lötkelch bis AWG22, Einpressen in Bohrung 1,422 mm, Gold", "Mill-Max / DigiKey / Mouser"],
     ["Alternative Zielkontakt", "Mill-Max 1954-0-00-15-00-00-03-0", "flach, Einpressen in 1,422 mm", "Mill-Max / DigiKey"],
     ["Federkontakt Dock (2x, besser 4x)", "Mill-Max 0906-2-15-20-75-14-11-0", "Ø1,5, Länge 6,25, Hub 1,4, 60 g bei Mitte Hub, Gold", "DigiKey"],
     ["Magnete (4x)", "NdFeB-Scheibe Ø6 × 2 mm, N45, vernickelt", "2 im Gerät, 2 im Dock, gegenpolig", "z. B. supermagnete.de"],
