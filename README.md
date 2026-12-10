@@ -95,6 +95,8 @@ Die Bauanleitung führt in 23 Schritten durch sechs Phasen, mit Checklisten, Pr�
 | E · Ladestation | Federkontakte, PTC, USB-C-Breakout, Magnete | ca. 1 h |
 | F · Inbetriebnahme | Erststart, Ladetest, Startverhalten (Prüfpunkt 3), weiter zur Firmware | ca. 0,5 h |
 
+**[Technische Zeichnungen (PDF)](hardware/rev-h/06_Zeichnungen/Cerebro_RevH_Zeichnungssatz.pdf)**: 20 Blätter nach ISO/DIN, Gesamtzeichnung mit Stückliste, Stromlaufplan, eine Fertigungszeichnung pro gefertigtem Teil, dazu STEP je Teil.
+
 ### Was du brauchst
 
 - Lötstation mit feiner Spitze, Multimeter mit Durchgangsprüfer, Pinzette, Lupe, Messschieber
@@ -149,7 +151,8 @@ Cerebro/
         ├── 02_Alle_Bauteile_STL/   komplette Baugruppe inkl. Kaufteile und Dock
         ├── 03_STEP/                Baugruppe mit Dock als STEP
         ├── 04_Viewer/              3D-Viewer (HTML) und Leitungsmodell
-        └── 05_Quellcode/           CadQuery-Skripte, Kollisions- und Anforderungsprüfung
+        ├── 05_Quellcode/           CadQuery-Skripte, Kollisions- und Anforderungsprüfung
+        └── 06_Zeichnungen/         Zeichnungssatz (PDF), STEP je Teil
 ```
 
 Das Gehäuse ist parametrischer Python-Code (CadQuery). Neu erzeugen: Ordner `out/` anlegen, `gehaeuse_revE.py`, dann `gehaeuse_revH.py` ausführen; `checkH.py` prüft alle Teile und Leitungen auf Kollision.
