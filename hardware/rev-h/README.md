@@ -119,5 +119,6 @@ Verdrahtung (Annahme Pin 1 von J1 bei Xf 2,83 / Yf 28,72, am Board prüfen):
 - 02_Alle_Bauteile_STL: alle Bauteile inklusive Innenleben und Zubehör.
 - 03_STEP: Cerebro_RevH_Baugruppe_Dock.step.
 - 04_Viewer: viewer_revH.html (3D-Ansicht mit Explosions- und Ladeposition), h_wiring.json.
-- 05_Quellcode: gehaeuse_revB.py bis gehaeuse_revH.py, e_wiring.json, build_viewer_H.py, checkH.py, checkH_w2.py, checkH_req.py.
+- 05_Quellcode: gehaeuse_revB.py bis gehaeuse_revH.py, e_wiring.json, build_viewer_H.py, checkH.py, checkH_w2.py, checkH_req.py; Unterordner zeichnungen/ erzeugt den Zeichnungssatz.
+- 06_Zeichnungen: normgerechter Zeichnungssatz (PDF, 20 Blätter) und STEP je Teil.
 - Neu erzeugen: Python mit cadquery, Ordner out/ anlegen, gehaeuse_revE.py (schreibt e_wiring.json), dann gehaeuse_revH.py. Prüfung: checkH.py, checkH_w2.py, checkH_req.py. Viewer: build_viewer_H.py.
