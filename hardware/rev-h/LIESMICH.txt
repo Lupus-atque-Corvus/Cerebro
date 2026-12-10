@@ -1,0 +1,14 @@
+Cerebro Gehaeuse Rev H, Stand 09.12.2026
+
+01_Druckteile_STL   Teile zum Drucken: Frontschale, Rueckdeckel, 3 Tasten, Schieber, Lichtleiter,
+                    3 Tasterboecke, Dock (Druckorientierung), Dock-Deckel (Druckorientierung)
+02_Alle_Bauteile_STL  Alle Teile der Baugruppe (Kaufteile, Ladekontakte, Magnete, Platine, Karabiner/Kordel-Zubehoer)
+03_STEP             Baugruppe mit Dock als STEP
+04_Viewer           viewer_revH.html (im Browser oeffnen, eine Datei) und h_wiring.json (Verdrahtung)
+05_Quellcode        CadQuery-Skripte. Reihenfolge: gehaeuse_revE.py (erzeugt e_wiring.json in out/), dann gehaeuse_revH.py.
+                    Voraussetzung: Python mit cadquery. Ausgabeordner out/ vorher anlegen.
+                    checkH*.py = Kollisions- und Anforderungspruefung, build_viewer_H.py = Viewer-Build.
+
+Offene Punkte (am Board messen): Pin 1 von J1, Akku- und Lautsprechermasse, Funktion U1 bis U3,
+Mill-Max-3024-Kopfmasse, Magnet-Haltekraft, Karabinermasse (Bohrung 4,4 mm).
+Kordel mit Sollbruch-Verbinder (Breakaway) verwenden.

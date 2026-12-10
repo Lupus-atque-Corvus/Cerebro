@@ -1,1 +1,209 @@
-# Cerebro
+<p align="center">
+  <img src="docs/bilder/hero.png" alt="Cerebro, tragbares Erinnerungsgerät mit E-Paper-Anzeige, orangefarbener REC-Taste und Ein/Aus-Schieber" width="420">
+</p>
+
+<h1 align="center">Cerebro</h1>
+
+<p align="center">
+  <b>Das Erinnerungsgerät, das du selbst baust.</b><br>
+  Ein Tastendruck nimmt auf. Dein eigener Rechner hört zu, schreibt mit und erinnert dich. Keine Cloud, kein Abo.
+</p>
+
+<p align="center">
+  <img alt="Hardware Rev H" src="https://img.shields.io/badge/Hardware-Rev%20H-ff5a1f?style=flat-square">
+  <img alt="Status Prototyp" src="https://img.shields.io/badge/Status-Passprobe%203D--Druck-2a2c30?style=flat-square">
+  <img alt="ESP32-S3" src="https://img.shields.io/badge/MCU-ESP32--S3-2a2c30?style=flat-square">
+  <img alt="Firmware Rust" src="https://img.shields.io/badge/Firmware-Rust%20%C2%B7%20esp--idf--svc-2a2c30?style=flat-square">
+  <img alt="Lokal" src="https://img.shields.io/badge/Auswertung-lokal-2a2c30?style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#selbst-bauen">Selbst bauen</a> ·
+  <a href="#technische-daten">Technische Daten</a> ·
+  <a href="#software">Software</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="https://github.com/Lupus-atque-Corvus/Cerebro/releases">Downloads</a>
+</p>
+
+---
+
+## Was Cerebro ist
+
+Cerebro ist ein kleines Gerät zum Umhängen, 40 × 54 × 17 mm groß, das Kunststoffgehäuse wiegt rund 12 g. Es nimmt Gedanken, Gespräche und Notizen auf, sobald du die orangefarbene REC-Taste drückst, und bestätigt mit einem kurzen Vibrationsimpuls. Die Aufnahme landet zuerst auf der microSD-Karte im Gerät. Wenn Cerebro wieder im WLAN ist, holt dein eigener PC die Aufnahmen ab, schreibt sie als Text mit, fasst sie zusammen und macht sie durchsuchbar. Auf dem E-Paper-Display stehen danach die Dinge, die heute wichtig sind.
+
+**Stand Dezember 2026:** Hardware Rev H ist konstruiert und als 3D-Druck-Passprobe bereit, die Firmware entsteht gerade. Die beschriebenen Funktionen sind das Ziel von Version 1.
+
+Alles, was du zum Nachbauen brauchst, liegt in diesem Repository: Gehäuse als STL und STEP, Verdrahtung, Stückliste mit Bestellnummern und eine interaktive Schritt-für-Schritt-Bauanleitung mit 3D-Ansicht.
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/bilder/explosion.png" alt="Explosionsansicht: Frontschale, Platine, Akku, Rückdeckel"></td>
+    <td width="33%"><img src="docs/bilder/dock.png" alt="Cerebro in der Ladeschale mit 45-Grad-Neigung"></td>
+    <td width="33%"><img src="docs/bilder/innen.png" alt="Platinenrückseite mit Verdrahtung, Vibrationsmotor und Ladekontakten"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Zwei Gehäuseteile, vier Schrauben</sub></td>
+    <td align="center"><sub>Magnetisches Ladedock mit Pogo-Kontakten</sub></td>
+    <td align="center"><sub>Verdrahtung direkt an J1, kein eigenes PCB nötig</sub></td>
+  </tr>
+</table>
+
+## Auf einen Blick
+
+| | |
+|---|---|
+| **Ein Knopf, eine Aufnahme** | REC seitlich, groß und gerillt: auch in der Jackentasche blind zu finden. HOCH und RUNTER auf der anderen Seite. |
+| **Spürbare Rückmeldung** | Vibrationsmotor und Status-LED bestätigen Start und Stopp. Das E-Paper zeigt Ruhe-Inhalte, keine Menüs. |
+| **Anzeige ohne Dauerstrom** | Das E-Paper hält sein Bild ohne Energie: Tagesbriefing, To-dos, Zeit der letzten Synchronisation. |
+| **Deine Daten bleiben bei dir** | Transkription und Auswertung laufen auf deinem PC oder Heimserver, zum Beispiel mit whisper.cpp und einem lokalen Sprachmodell. |
+| **Laden ohne Fummeln** | Gerät in die Ladeschale stellen, vier Magnete richten es aus, zwei Federkontakte laden. USB-C geht weiterhin. |
+| **Robust zum Umhängen** | Gedichtetes Gehäuse gegen Staub und Spritzwasser, feste Öse unten links, Halskordel mit Sollbruch-Verbinder. |
+| **Offen bis zur letzten Schraube** | CAD als Python-Code, alle Maße dokumentiert, Kaufteile mit Herstellernummer. |
+
+## Technische Daten
+
+| Bereich | Daten |
+|---|---|
+| Basis | Waveshare ESP32-S3-ePaper-1.54G, Variante mit Akku |
+| Prozessor | ESP32-S3-PICO-1-N8R8, 2 × Xtensa LX7 bis 240 MHz, 8 MB Flash, 8 MB PSRAM |
+| Funk | WLAN 2,4 GHz (802.11 b/g/n), Bluetooth 5 LE |
+| Anzeige | 1,54" E-Paper, 200 × 200 px, Schwarz/Weiß/Rot/Gelb, aktive Fläche 27 × 27 mm |
+| Audio | Codec ES8311 (I²S), ein MEMS-Mikrofon, Lautsprecher über Class-D-Verstärker NS4150B |
+| Speicher | microSD (1-Bit-SDMMC) |
+| Sensoren | Echtzeituhr PCF85063, Temperatur und Feuchte SHTC3 |
+| Bedienung | 3 Seitentasten (HOCH, RUNTER, REC), rastender Ein/Aus-Schieber, Vibrationsmotor ERM Ø 8 mm, Status-LED hinter Lichtleiter |
+| Energie | LiPo 3,7 V im Gehäuse, Laden mit 0,2 A über USB-C oder Pogo-Dock |
+| Gehäuse | 40,0 × 54,2 × 17,4 mm, zweiteilig, PA12 (SLS) für den Prototyp; CNC-Aluminium geplant |
+| Schutz | Ziel: staub- und spritzwassergeschützt, nicht zum Untertauchen |
+| Ladeschale | 45°-Keil, ca. 52,4 × 43 × 37 mm, 4 Magnete, 2 Federkontakte, USB-C-Eingang |
+
+Akkukapazität und Laufzeit sind noch nicht gemessen; Waveshare veröffentlicht die Kapazität nicht (Community-Angabe ca. 400 mAh).
+
+## Selbst bauen
+
+Die Bauanleitung führt in 23 Schritten durch sechs Phasen, mit Checklisten, Prüfpunkten, technischen Zeichnungen und einer drehbaren 3D-Ansicht der Baugruppe zu jedem Schritt. Fortschritt und Haken bleiben im Browser gespeichert.
+
+**[Bauanleitung öffnen](docs/bauanleitung/index.html)**: Datei herunterladen und im Browser öffnen. Sie ist eine einzige HTML-Datei und funktioniert offline, auch auf dem Handy in der Werkstatt.
+
+| Phase | Inhalt | Zeit |
+|---|---|---|
+| A · Vorbereitung | Teile bestellen, Werkzeug, Board vermessen (Prüfpunkt 0) | ca. 1,5 h plus Lieferzeit |
+| B · Gehäuse drucken | 12 Druckteile, Nacharbeit, Passprobe (Prüfpunkt 1) | ca. 1 h plus Druck |
+| C · Elektronik | J1 auslöten, Taster, Motortreiber, LED, Verdrahtung, Ladepfad, Messprotokoll (Prüfpunkt 2) | ca. 4 h |
+| D · Montage | Frontschale, Platine, Rückdeckel, verschrauben, Öse und Kordel | ca. 2 h |
+| E · Ladestation | Federkontakte, PTC, USB-C-Breakout, Magnete | ca. 1 h |
+| F · Inbetriebnahme | Erststart, Ladetest, Startverhalten (Prüfpunkt 3), weiter zur Firmware | ca. 0,5 h |
+
+### Was du brauchst
+
+- Lötstation mit feiner Spitze, Multimeter mit Durchgangsprüfer, Pinzette, Lupe, Messschieber
+- Erfahrung mit SMD-Bauteilen der Größe 0603 und SOT-23 (freiverdrahtet)
+- Zugang zu einem SLS-Druckdienst für das Gehäuse (PA12); Dock und Tasterböcke gehen per FDM
+
+### Stückliste (Auszug)
+
+| Teil | Hersteller-Nr. | Bezug |
+|---|---|---|
+| Seitentaster, IP67, 160 gf | E-Switch TL6340AF160Q | DigiKey 141-TL6340AF160QCT-ND |
+| Vibrationsmotor ERM Ø 8 mm, 3 V | Vybronics VC0825B002F | DigiKey 1670-VC0825B002F-ND |
+| Zielkontakt (Gerät) | Mill-Max 3024-0-00-15-00-00-03-0 | DigiKey |
+| Federkontakt (Dock) | Mill-Max 0906-2-15-20-75-14-11-0 | DigiKey |
+| MOSFET, Freilauf-, Schottky-Diode | AO3400A, 1N4148W, B5819W | Sortiment |
+| Magnete Ø 3 × 2 mm, N52 | supermagnete S-03-02-N | supermagnete.de |
+
+Die vollständige Liste mit Mengen, Reserve und Kopierfunktion für den DigiKey-Warenkorb steht in der Bauanleitung (Schritt 2) und in [`hardware/rev-h/README.md`](hardware/rev-h/README.md).
+
+### Pinbelegung der Zusatzelektronik (J1)
+
+| J1 | Signal | Funktion |
+|---|---|---|
+| 1 | GPIO1 | Taste HOCH |
+| 3 | GPIO2 | Taste RUNTER |
+| 5 | GPIO3 | Taste REC |
+| 4 | 3V3 | Motor +, LED |
+| 6 | GND | Masse |
+| 11 | GPIO43 | Status-LED, aktiv LOW |
+| 12 | GPIO44 | Gate des Motortreibers AO3400A |
+| 2, 7, 8, 9, 10 | VSYS, USB D−/D+, I²C | **nicht anschließen** |
+
+Pin 1 von J1 ist im Modell oben an der Platinenkante angenommen. Vor dem Löten am Siebdruck prüfen.
+
+## Repository
+
+```
+Cerebro/
+├── README.md
+├── docs/
+│   ├── bauanleitung/index.html     Interaktive Bauanleitung (offline, eine Datei)
+│   ├── bilder/                     Renderings für diese Seite
+│   └── planung/                    Projektübersicht, Gehäuse-Datenpaket, Konzepte, Funktionskatalog (PDF)
+└── hardware/
+    └── rev-h/
+        ├── README.md               Gesamtdokumentation Rev H: Maße, Teile, Verdrahtung, Prüfungen
+        ├── 01_Druckteile_STL/      12 druckfertige Teile
+        ├── 02_Alle_Bauteile_STL/   komplette Baugruppe inkl. Kaufteile und Dock
+        ├── 03_STEP/                Baugruppe mit Dock als STEP
+        ├── 04_Viewer/              3D-Viewer (HTML) und Leitungsmodell
+        └── 05_Quellcode/           CadQuery-Skripte, Kollisions- und Anforderungsprüfung
+```
+
+Das Gehäuse ist parametrischer Python-Code (CadQuery). Neu erzeugen: Ordner `out/` anlegen, `gehaeuse_revE.py`, dann `gehaeuse_revH.py` ausführen; `checkH.py` prüft alle Teile und Leitungen auf Kollision.
+
+## Software
+
+Cerebro teilt die Arbeit: Das Gerät nimmt auf, puffert und überträgt. Erkennung, Auswertung und Gedächtnis laufen auf dem Host.
+
+```
+ Cerebro (ESP32-S3)                 Host (PC / Heimserver)              Companion
+ ─────────────────                  ──────────────────────              ─────────
+ Tasten, Vibration, LED   ──WLAN──▶  Upload-Schnittstelle        ──▶   Handy-App
+ Audio 16 kHz mono                   Transkription (whisper.cpp)        Web-Oberfläche
+ microSD-Puffer                      Zusammenfassung, Aufgaben
+ E-Paper-Seiten          ◀──────────  Suche, Tagesbriefing
+```
+
+| Crate | Aufgabe |
+|---|---|
+| `cerebro-core` | Zustandsautomat, Ringpuffer, Dateinamen; `no_std`, auf dem PC testbar |
+| `cerebro-proto` | Gemeinsame Typen für Upload, BLE-Steuerung, Status |
+| `cerebro-fw` | Firmware auf `esp-idf-svc`: Treiber, Aufnahme, microSD, WLAN-Sync, OTA |
+| `cerebro-epd` | Treiber für das 4-Farben-Panel |
+| `cerebro-host` | Server: Empfang, Transkription, Auswertung, Suche |
+
+Toolchain:
+
+```sh
+cargo install espup --locked && espup install
+. $HOME/export-esp.sh
+cargo install cargo-generate ldproxy espflash
+cargo generate esp-rs/esp-idf-template cargo   # MCU: esp32s3
+```
+
+Wichtig für die Firmware: GPIO17 sofort nach dem Start auf HIGH setzen und im Deep-Sleep halten, sonst schaltet das Board im Akkubetrieb ab. Das E-Paper braucht mindestens 180 s zwischen zwei Refreshs.
+
+## Roadmap
+
+- [x] Gehäuse Rev H: CAD, Kollisionsprüfung, Ladeschale, Öse
+- [x] Verdrahtung, Stückliste, interaktive Bauanleitung
+- [ ] Board vermessen und Annahmen bestätigen (Pin 1, Akku, VBUS-Punkt)
+- [ ] Passprobe im 3D-Druck (Gate 2) und 10 Minuten Aufnahme auf microSD
+- [ ] Firmware-MVP: Tasten, Vibration, Abschalten über den Schieber, WLAN-Upload
+- [ ] Host: Transkription und Auswertung, Handy-App und Web-Oberfläche
+- [ ] CNC-Aluminium-Gehäuse mit Antennenfenster
+- [ ] Version 2: eigenes Mainboard und größeres E-Paper
+
+## Sicherheit und Recht
+
+- LiPo-Akkus nie kurzschließen, knicken, durchbohren oder anlöten. Beim Löten am Board ist der Akku immer abgezogen.
+- Die Halskordel bekommt immer einen Sollbruch-Verbinder.
+- Nichtöffentlich gesprochene Worte dürfen in Deutschland nicht unbefugt aufgenommen werden (§ 201 StGB). Cerebro zeigt jede Aufnahme an; hol dir die Zustimmung aller Beteiligten. Das ist keine Rechtsberatung.
+
+## Mitmachen
+
+Fragen, Fotos deines Nachbaus und Verbesserungen sind willkommen: als Issue oder Pull Request. Messwerte vom echten Board (Akkumaße, Pin 1 von J1, Laufzeit) helfen allen Nachbauern besonders.
+
+## Lizenz und Danksagung
+
+Die Lizenz für Hardware und Software ist noch nicht festgelegt.
+
+Board-Maße und Schaltplan-Angaben stammen aus dem Waveshare-Repository zum ESP32-S3-ePaper-1.54G (Apache-2.0). Die Bauanleitung nutzt three.js (MIT), GSAP sowie die Schriften Archivo und IBM Plex Mono (SIL Open Font License).
