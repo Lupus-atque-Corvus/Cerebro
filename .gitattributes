@@ -1,0 +1,6 @@
+*.stl binary
+*.step binary
+*.pdf binary
+*.png binary
+docs/bauanleitung/index.html linguist-generated
+hardware/rev-h/04_Viewer/viewer_revH.html linguist-generated
