@@ -103,16 +103,20 @@ Die Bauanleitung führt in 23 Schritten durch sechs Phasen, mit Checklisten, Pr�
 
 ### Stückliste (Auszug)
 
-| Teil | Hersteller-Nr. | Bezug |
+| Teil | Hersteller-Nr. | DigiKey |
 |---|---|---|
-| Seitentaster, IP67, 160 gf | E-Switch TL6340AF160Q | DigiKey 141-TL6340AF160QCT-ND |
-| Vibrationsmotor ERM Ø 8 mm, 3 V | Vybronics VC0825B002F | DigiKey 1670-VC0825B002F-ND |
-| Zielkontakt (Gerät) | Mill-Max 3024-0-00-15-00-00-03-0 | DigiKey |
-| Federkontakt (Dock) | Mill-Max 0906-2-15-20-75-14-11-0 | DigiKey |
-| MOSFET, Freilauf-, Schottky-Diode | AO3400A, 1N4148W, B5819W | Sortiment |
-| Magnete Ø 3 × 2 mm, N52 | supermagnete S-03-02-N | supermagnete.de |
+| Seitentaster, IP67, 160 gf | E-Switch TL6340AF160Q | 141-TL6340AF160QCT-ND |
+| Vibrationsmotor ERM Ø 8 mm, 3 V | Vybronics VC0825B002F | 1670-VC0825B002F-ND |
+| Zielkontakt (Gerät) | Mill-Max 3024-0-01-15-00-00-03-0 | ED90524-ND |
+| Federkontakt (Dock) | Mill-Max 0906-2-15-20-75-14-11-0 | ED8182-ND |
+| MOSFET | AO3400A | 785-1000-1-ND |
+| Freilaufdiode | 1N4148W-7-F | 1N4148W-FDICT-ND |
+| Schottky-Diode | B5819W-TP | B5819W-TPMSCT-ND |
+| LED weiß 0603 | Lite-On LTW-C191TS5 | 160-1724-1-ND |
+| PTC 0,5 A (1812) | Bourns MF-MSMF050-2 | MF-MSMF050-2CT-ND |
+| USB-C-Breakout mit 5,1 kΩ an CC | Adafruit 4090 | 1528-2873-ND |
 
-Die vollständige Liste mit Mengen, Reserve und Kopierfunktion für den DigiKey-Warenkorb steht in der Bauanleitung (Schritt 2) und in [`hardware/rev-h/README.md`](hardware/rev-h/README.md).
+Die vollständige Liste mit Mengen, Reserve, allen DigiKey-Nummern zum Kopieren und den Teilen, die es nicht bei DigiKey gibt, steht in der Bauanleitung (Schritt 2).
 
 ### Pinbelegung der Zusatzelektronik (J1)
 

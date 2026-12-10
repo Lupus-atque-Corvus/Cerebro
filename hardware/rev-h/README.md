@@ -73,7 +73,7 @@ Verdrahtung (Annahme Pin 1 von J1 bei Xf 2,83 / Yf 28,72, am Board prüfen):
 
 ## 5. Laden (Rev G und H)
 
-- Gerät: 2 flache Zielkontakte Mill-Max 3024-0-00-15-00-00-03-0 (Lötkelch bis AWG22, Einpressen in 1,422 mm; Alternative 1954-0-00-15-00-00-03-0) in der Unterwand der Frontschale vor der Fuge, Xf 17,02 ± 8,89 (MINUS links 8,13, PLUS rechts 25,91), D 8,6, mit Epoxid-Kragen. Kopfmaße unbestätigt, modelliert Ø2,6 × 0,4. Rückseite ohne Kontakte. Laden per USB-C-Kabel bleibt möglich.
+- Gerät: 2 flache Zielkontakte Mill-Max 3024-0-01-15-00-00-03-0 (Lötkelch bis AWG22, Einpressen in 1,422 mm; Alternative 1954-0-00-15-00-00-03-0) in der Unterwand der Frontschale vor der Fuge, Xf 17,02 ± 8,89 (MINUS links 8,13, PLUS rechts 25,91), D 8,6, mit Epoxid-Kragen. Kopfmaße unbestätigt, modelliert Ø2,6 × 0,4. Rückseite ohne Kontakte. Laden per USB-C-Kabel bleibt möglich.
 - Magnete: 4 × NdFeB Ø3 × 2 im Boden des Rückdeckels (Xf 8,1 / 11,3 / 22,7 / 25,9, D 13,2), gegenpolig zum Dock (Andocken nur in einer Richtung).
 - Verdrahtung Gerät: Kontakt + über Schottky B5819W (Anode) an VBUS hinter der USB-C-Buchse [Lötpunkt am Board suchen, ca. 21,6 / 7,5 / 4,65]; Kontakt − an das USB-C-Blechgehäuse (GND, mit Durchgangsprüfer bestätigen). Die Diode hält die offenen Kontakte spannungsfrei, wenn ein USB-Kabel steckt. Ladestrom 0,2 A (ETA6098).
 - Ladeschale: 45°-Keil, Gerät steht aufrecht, Display nach vorn oben; außen ca. 52,4 × 43 × 37 mm. Anschlagleiste am Fuß (Oberkante D 6,6, hält das Mikrofonloch frei), Pogo-Platte, Deckel mit Platinenschienen, Filz-Vertiefung, Zierrille, Prägetext CEREBRO, USB-C-Ausschnitt. Kantenverrundung Stirn 0,7, Backen 0,5, Deckel 1,0 und 0,5. Druckteile Dock und Dock-Deckel in Druckorientierung.
