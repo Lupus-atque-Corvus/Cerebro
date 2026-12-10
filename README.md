@@ -15,7 +15,7 @@
   <img alt="ESP32-S3" src="https://img.shields.io/badge/MCU-ESP32--S3-2a2c30?style=flat-square">
   <img alt="Firmware Rust" src="https://img.shields.io/badge/Firmware-Rust%20%C2%B7%20esp--idf--svc-2a2c30?style=flat-square">
   <img alt="Lokal" src="https://img.shields.io/badge/Auswertung-lokal-2a2c30?style=flat-square">
-  <img alt="Lizenz CC BY 4.0" src="https://img.shields.io/badge/Lizenz-CC%20BY%204.0-2a2c30?style=flat-square">
+  <img alt="Lizenz CC BY-NC 4.0" src="https://img.shields.io/badge/Lizenz-CC%20BY--NC%204.0-2a2c30?style=flat-square">
 </p>
 
 <p align="center">
@@ -205,11 +205,8 @@ Fragen, Fotos deines Nachbaus und Verbesserungen sind willkommen: als Issue oder
 
 ## Lizenz
 
-Cerebro © 2026 Lupus-atque-Corvus
+Cerebro © 2026 Lupus-atque-Corvus · [CC BY-NC 4.0](LICENSE)
 
-Jeder darf Cerebro nachbauen, verändern und weitergeben. Wer etwas davon veröffentlicht, nennt den Urheber, verweist auf die Lizenz und gibt an, was er geändert hat. Niemand darf Cerebro als eigenes Werk ausgeben.
+Jeder darf Cerebro nachbauen, verändern und weitergeben, mit Nennung des Urhebers und gekennzeichneten Änderungen. Niemand darf Cerebro als eigenes Werk ausgeben oder Cerebro, Nachbauten oder veränderte Fassungen verkaufen. Die Lizenz gilt für Hardware, Dokumentation und Quellcode.
 
-- Hardware und Dokumentation: [Creative Commons BY 4.0](LICENSE)
-- Quellcode: [MIT](LICENSES/MIT.txt)
-
-Welche Datei unter welcher Lizenz steht, wie du den Urheber nennst und welche fremden Bestandteile enthalten sind (three.js, GSAP, Schriften, Waveshare-Boarddaten), steht in [NOTICE.md](NOTICE.md).
+Details, Vorlage zur Urhebernennung und fremde Bestandteile (three.js, GSAP, Schriften, Waveshare-Boarddaten): [NOTICE.md](NOTICE.md).

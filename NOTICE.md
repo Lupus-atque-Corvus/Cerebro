@@ -1,28 +1,30 @@
-# Lizenzen in diesem Repository
+# Lizenz
 
 Cerebro © 2026 Lupus-atque-Corvus
 
+Das gesamte Projekt steht unter der **Creative Commons Namensnennung – Nicht kommerziell 4.0 International (CC BY-NC 4.0)**. Vollständiger Text: [LICENSE](LICENSE).
+
 ## Kurz gesagt
 
-Jeder darf Cerebro nachbauen, verändern, weitergeben und darauf aufbauen. Wer etwas davon veröffentlicht, muss den Urheber nennen, auf die Lizenz verweisen und angeben, was er verändert hat. Niemand darf Cerebro als eigenes Werk ausgeben.
+| Erlaubt | Bedingung | Nicht erlaubt |
+|---|---|---|
+| Cerebro nachbauen und für dich nutzen | Urheber nennen | Cerebro als eigenes Werk ausgeben |
+| Gehäuse, Code und Anleitung verändern | Lizenz angeben und verlinken | Cerebro, Nachbauten oder veränderte Fassungen verkaufen oder anderweitig kommerziell nutzen |
+| Original und Änderungen weitergeben | Änderungen kennzeichnen | |
 
-## Welche Lizenz für welche Dateien gilt
+Für eine kommerzielle Nutzung ist eine gesonderte Erlaubnis des Urhebers nötig.
 
-| Inhalt | Lizenz |
-|---|---|
-| Hardware: Gehäuse (STL, STEP), Zeichnungen, Verdrahtung, Stückliste | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
-| Dokumentation: README, Bauanleitung, Bilder, Planungsdokumente | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
-| Quellcode: CadQuery-Skripte, Firmware, Host-Software, App | [MIT](LICENSES/MIT.txt) |
+## Geltungsbereich
+
+Die Lizenz gilt für Hardware (Gehäuse als STL und STEP, Zeichnungen, Verdrahtung, Stückliste), Dokumentation (README, Bauanleitung, Bilder, Planungsdokumente) und Quellcode (CadQuery-Skripte, Firmware, Host-Software, App).
 
 ## So nennst du den Urheber
 
-> Cerebro von Lupus-atque-Corvus, https://github.com/Lupus-atque-Corvus/Cerebro, lizenziert unter CC BY 4.0. Geändert: (deine Änderungen)
-
-Bei Code reicht es, den Copyright-Hinweis und den MIT-Lizenztext in deiner Kopie zu behalten.
+> Cerebro von Lupus-atque-Corvus, https://github.com/Lupus-atque-Corvus/Cerebro, lizenziert unter CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/). Geändert: (deine Änderungen)
 
 ## Fremde Bestandteile
 
-Diese Teile gehören ihren Urhebern und stehen unter deren Lizenzen, nicht unter den oben genannten:
+Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nicht unter CC BY-NC 4.0:
 
 - three.js (MIT), eingebettet in die Bauanleitung und den 3D-Viewer
 - GSAP (GreenSock Standard License), eingebettet in die Bauanleitung
