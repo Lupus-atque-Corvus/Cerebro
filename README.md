@@ -15,6 +15,7 @@
   <img alt="ESP32-S3" src="https://img.shields.io/badge/MCU-ESP32--S3-2a2c30?style=flat-square">
   <img alt="Firmware Rust" src="https://img.shields.io/badge/Firmware-Rust%20%C2%B7%20esp--idf--svc-2a2c30?style=flat-square">
   <img alt="Lokal" src="https://img.shields.io/badge/Auswertung-lokal-2a2c30?style=flat-square">
+  <img alt="Lizenz CC BY 4.0" src="https://img.shields.io/badge/Lizenz-CC%20BY%204.0-2a2c30?style=flat-square">
 </p>
 
 <p align="center">
@@ -202,8 +203,13 @@ Wichtig für die Firmware: GPIO17 sofort nach dem Start auf HIGH setzen und im D
 
 Fragen, Fotos deines Nachbaus und Verbesserungen sind willkommen: als Issue oder Pull Request. Messwerte vom echten Board (Akkumaße, Pin 1 von J1, Laufzeit) helfen allen Nachbauern besonders.
 
-## Lizenz und Danksagung
+## Lizenz
 
-Die Lizenz für Hardware und Software ist noch nicht festgelegt.
+Cerebro © 2026 Lupus-atque-Corvus
 
-Board-Maße und Schaltplan-Angaben stammen aus dem Waveshare-Repository zum ESP32-S3-ePaper-1.54G (Apache-2.0). Die Bauanleitung nutzt three.js (MIT), GSAP sowie die Schriften Archivo und IBM Plex Mono (SIL Open Font License).
+Jeder darf Cerebro nachbauen, verändern und weitergeben. Wer etwas davon veröffentlicht, nennt den Urheber, verweist auf die Lizenz und gibt an, was er geändert hat. Niemand darf Cerebro als eigenes Werk ausgeben.
+
+- Hardware und Dokumentation: [Creative Commons BY 4.0](LICENSE)
+- Quellcode: [MIT](LICENSES/MIT.txt)
+
+Welche Datei unter welcher Lizenz steht, wie du den Urheber nennst und welche fremden Bestandteile enthalten sind (three.js, GSAP, Schriften, Waveshare-Boarddaten), steht in [NOTICE.md](NOTICE.md).
