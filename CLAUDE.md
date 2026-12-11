@@ -1,0 +1,95 @@
+# Cerebro: Anweisungen für Claude Code
+
+Cerebro ist ein selbstgebautes Erinnerungsgerät auf Basis des Waveshare ESP32-S3-ePaper-1.54G. Die Firmware entsteht in Rust auf `esp-idf-svc`, der Host läuft auf Traums Windows-PC.
+
+Pflichtlektüre vor jeder Aufgabe:
+- `docs/software/spezifikation.md`: Funktionen, Bedienung, Architektur, Meilensteine F0 bis F9 und H1 bis H6
+- `hardware/rev-h/README.md`: Hardware, Verdrahtung, Pinbelegung
+
+## Arbeitsregeln
+
+- Sprache mit Traum: Deutsch. Antworten knapp und direkt, ohne Emojis, ohne Rückfragen am Ende, wenn keine Entscheidung nötig ist.
+- Code-Kommentare und Commit-Nachrichten auf Deutsch, Bezeichner auf Englisch.
+- Ein Branch und ein Pull Request pro Meilenstein oder Aufgabe. Branch-Namen: `fw/f0-bringup`, `core/gesten`, `host/h1-empfang`, `docs/...`.
+- Pull Requests nicht selbst mergen. Ergebnis zeigen, Merge nur nach ausdrücklichem Go von Traum.
+- Vor „fertig“: Build und Tests ausführen und die Ergebnisse im PR und in der Antwort nennen. Für Hardware-Teile zusätzlich das Prüfprotokoll mit Log-Auszug vom Board.
+- Rückfrage vor neuen Abhängigkeiten (Crates, ESP-IDF-Komponenten), vor Änderungen an CI und an Infrastruktur.
+- Keine Secrets im Repository oder im Chat: WLAN-Passwörter und das Host-Token liegen in NVS auf dem Gerät, API-Schlüssel nur als Umgebungsvariable auf dem PC. `.env` und ähnliche Dateien stehen in `.gitignore`.
+- Keine kostenpflichtigen Dienste, Abos oder API-Schlüssel ohne ausdrückliches OK von Traum. Das gilt auch für die Claude-API.
+- Lizenz CC BY-NC 4.0, siehe `NOTICE.md`. Fremden Code nur übernehmen, wenn die Lizenz passt; Herkunft im Kommentar und in `NOTICE.md` nennen.
+- Steht etwas in der Spezifikation als „Vorschlag“ und passt es am Board nicht, Abweichung im PR begründen und die Spezifikation im selben PR anpassen.
+
+## Einrichtung auf Windows (einmalig)
+
+1. Voraussetzungen prüfen: `git --version`, `python --version` (Python 3 braucht der ESP-IDF-Build), Rust über rustup mit MSVC-Toolchain. Fehlen die Visual Studio Build Tools mit „Desktopentwicklung mit C++“, Traum um die Installation bitten.
+2. Repository in einen kurzen Pfad klonen, zum Beispiel `C:\dev\cerebro`. Der ESP-IDF-Build erzeugt sehr tiefe Pfade; Windows bricht bei langen Pfaden ab. Zusätzlich `git config --global core.longpaths true`.
+3. `cargo install espup --locked`, dann `espup install`. Danach ein neues Terminal öffnen.
+4. `cargo install ldproxy espflash cargo-generate --locked`.
+5. Board per USB-C anschließen, `espflash board-info` muss den Chip ESP32-S3 und den COM-Port zeigen.
+6. Verbindet espflash nicht: BOOT gedrückt halten, USB einstecken, BOOT loslassen, erneut versuchen.
+7. Vor dem ersten Build prüfen, welche ESP-IDF-Version `esp-idf-sys` baut. Die Waveshare-Beispiele verlangen ESP-IDF 5.5.1 oder neuer. Version in `software/firmware/.cargo/config.toml` über `ESP_IDF_VERSION` festlegen und im PR nennen.
+
+## Bauen und Prüfen
+
+Host-Crates und Core (`software/`):
+
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+Firmware (`software/firmware/`):
+
+```
+cargo build --release
+cargo run --release        # flasht und öffnet den Monitor (Runner: espflash flash --monitor)
+```
+
+## Hardware-Regeln, die die Firmware einhalten muss
+
+- **GPIO17 sofort nach dem Start auf HIGH** und im Deep-Sleep halten. Sonst schaltet das Board im Akkubetrieb ab.
+- **Konsole nur über USB-Serial-JTAG** (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`). GPIO43 und GPIO44 sind UART0 und sind mit LED und Motor belegt.
+- **Flash und PSRAM** (ESP32-S3-PICO-1-N8R8, PSRAM an GPIO33 bis 37): Einstellungen aus der `sdkconfig.defaults` der Waveshare-ESP-IDF-Beispiele übernehmen, nicht raten.
+- **E-Paper**: mindestens 180 s zwischen zwei Refreshs, mindestens ein Refresh in 24 h, nach jedem Refresh Panel in den Sleep-Modus, Betrieb nur zwischen 0 und 40 °C.
+- **Motor nie während einer Aufnahme.** Vibration koppelt ins Mikrofon ein.
+- **Status-LED leuchtet während jeder Aufnahme**, nicht abschaltbar (§ 201 StGB).
+- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Im Reset hält der Gate-Pulldown den Motor aus.
+- **Pins ohne angeschlossene Teile** (unmodifiziertes Board) trotzdem konfigurieren. Die Firmware muss auf dem Board ohne Zusatzelektronik und nach dem Umbau ohne Codeänderung laufen, siehe Spezifikation Abschnitt 4.
+- **GPIO3** ist Strapping-Pin und teilt sich die Leitung mit der grünen Onboard-LED. Pegel beim Start und beim Drücken in F0 messen.
+
+## Pinbelegung
+
+| GPIO | Funktion | Hinweis |
+|---|---|---|
+| 0 | BOOT | Ersatz-REC auf dem unmodifizierten Board |
+| 1 | Taste HOCH | Pull-up, aktiv LOW, weckt aus Deep-Sleep |
+| 2 | Taste RUNTER | Pull-up, aktiv LOW, weckt aus Deep-Sleep |
+| 3 | Taste REC | Pull-up, aktiv LOW, weckt aus Deep-Sleep; Strapping-Pin, grüne Onboard-LED |
+| 4 | Akkuspannung | Teiler 200 kΩ / 200 kΩ |
+| 5 | RTC-Interrupt | PCF85063 |
+| 6 | E-Paper Power-Enable | |
+| 7, 21 | Touch | reserviert, nicht benutzen |
+| 8 | E-Paper BUSY | |
+| 9 | E-Paper RST | |
+| 10 | E-Paper D/C | |
+| 11 | E-Paper CS | |
+| 12 | E-Paper SCLK | |
+| 13 | E-Paper SDI | |
+| 14 | I²S MCLK | |
+| 15 | I²S SCLK | |
+| 16 | I²S ASDOUT | Mikrofondaten vom Codec |
+| 17 | Power-Hold | sofort HIGH |
+| 18 | PWR-Taster / Schieber | Pegel bei gedrückt in F0 messen |
+| 19, 20 | USB D−/D+ | Flashen, Konsole |
+| 33 bis 37 | PSRAM | nicht benutzen |
+| 38 | I²S LRCK | |
+| 39, 40, 41 | microSD CLK, D0, CMD | SDMMC 1-Bit, kein SPI-Modus |
+| 42 | Verstärker PA_EN | LOW = an |
+| 43 | Status-LED | aktiv LOW |
+| 44 | Motor-Gate (AO3400A) | PWM über LEDC |
+| 45 | I²S DSDIN | Wiedergabedaten zum Codec |
+| 46 | Verstärker PA_CTRL | |
+| 47, 48 | I²C SDA, SCL | ES8311 0x18, PCF85063 0x51, SHTC3 0x70 |
+
+Quelle: `hardware/rev-h/README.md` (Zusatzelektronik) und Projektübersicht vom 08.12.2026 (Board). Pin 1 von J1 ist am Board noch nicht bestätigt.
