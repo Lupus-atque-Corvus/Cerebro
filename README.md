@@ -161,6 +161,8 @@ Das Gehäuse ist parametrischer Python-Code (CadQuery). Neu erzeugen: Ordner `ou
 
 Cerebro teilt die Arbeit: Das Gerät nimmt auf, puffert und überträgt. Erkennung, Auswertung und Gedächtnis laufen auf dem Host.
 
+Funktionen, Bedienung, Schnittstellen und Meilensteine stehen in der **[Software-Spezifikation](docs/software/spezifikation.md)**.
+
 ```
  Cerebro (ESP32-S3)                 Host (PC / Heimserver)              Companion
  ─────────────────                  ──────────────────────              ─────────
