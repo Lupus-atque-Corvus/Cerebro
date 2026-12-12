@@ -1,0 +1,19 @@
+# Cargo-Workspace für die Teile, die auf dem PC bauen und testen.
+# Die Firmware liegt in firmware/ und ist ein eigenes Cargo-Projekt
+# (Toolchain „esp“, Ziel xtensa-esp32s3-espidf), siehe Spezifikation 5.1.
+
+[workspace]
+resolver = "3"
+members = ["cerebro-core", "cerebro-proto", "cerebro-host"]
+exclude = ["firmware"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "CC-BY-NC-4.0"
+repository = "https://github.com/Lupus-atque-Corvus/Cerebro"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

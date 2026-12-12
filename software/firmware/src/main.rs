@@ -1,0 +1,332 @@
+//! Firmware für Cerebro, Stand Meilenstein F0 (Spezifikation 10):
+//! Power-Hold auf GPIO17, Log über USB-Serial-JTAG, Pegel von BOOT, HOCH,
+//! RUNTER, REC und PWR sowie die Akkuspannung im Log.
+
+mod board;
+
+use std::time::{Duration, Instant};
+
+use cerebro_core::battery::{battery_mv, mean_mv};
+use cerebro_core::levels::{Level, LevelWatch};
+use esp_idf_svc::hal::adc::attenuation::DB_12;
+use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
+use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
+use esp_idf_svc::hal::gpio::{Input, Pin, PinDriver, Pull};
+use esp_idf_svc::hal::peripherals::Peripherals;
+use esp_idf_svc::sys;
+use log::{info, warn};
+
+/// Abtastintervall der Tasten in ms.
+const POLL_MS: u32 = 10;
+
+/// Abstand zwischen zwei Akkumessungen im Log.
+const BATTERY_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Verzögerung des Startberichts in ms, siehe `run`.
+const STARTUP_REPORT_DELAY_MS: u32 = 3000;
+
+/// Anzahl ADC-Messungen je Akkuwert.
+const BATTERY_SAMPLES: usize = 16;
+
+/// Kennung für gültige Daten in `RUN_RECORD`.
+const RUN_RECORD_MAGIC: u32 = 0xCE7E_B70F;
+
+/// Steckbrief des laufenden Starts im RTC-Speicher.
+///
+/// `.rtc_noinit` wird beim Start weder geladen noch genullt. Der Inhalt
+/// übersteht deshalb Resets ohne Stromunterbrechung, auch den Reset über
+/// USB, den das Öffnen des COM-Ports oder espflash auslöst. Nach so einem
+/// Reset zeigt das Log, wie lange der vorige Lauf schon lief und womit er
+/// begann. So lässt sich ein Start im Akkubetrieb nachweisen, obwohl beim
+/// Anstecken von USB nichts mitgeschrieben wurde. Nach dem Flashen meldet
+/// das Log den Lauf der vorher installierten Firmware.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct RunRecord {
+    magic: u32,
+    reset_reason: sys::esp_reset_reason_t,
+    uptime_s: u32,
+    /// `!uptime_s`, zusätzliche Prüfung gegen Zufallsinhalt nach dem Einschalten.
+    uptime_check: u32,
+}
+
+#[unsafe(link_section = ".rtc_noinit")]
+static mut RUN_RECORD: RunRecord = RunRecord {
+    magic: 0,
+    reset_reason: 0,
+    uptime_s: 0,
+    uptime_check: 0,
+};
+
+fn main() {
+    // Zuerst Power-Hold, Motor aus und LED aus, noch vor Logger und Treibern.
+    secure_outputs();
+
+    sys::link_patches();
+    esp_idf_svc::log::EspLogger::initialize_default();
+
+    // Steckbrief des vorigen Laufs lesen. Überschrieben wird er erst, wenn er
+    // im Log steht, damit ein schneller zweiter Reset den Nachweis nicht löscht.
+    let previous = read_run_record();
+    // SAFETY: Liest nur den gespeicherten Reset-Grund.
+    let reset_reason = unsafe { sys::esp_reset_reason() };
+
+    if let Err(err) = run(previous, reset_reason) {
+        // Power-Hold bleibt gesetzt, das Board bleibt an und das Log lesbar.
+        log::error!("F0 abgebrochen: {err}");
+        loop {
+            esp_idf_svc::hal::delay::FreeRtos::delay_ms(1000);
+        }
+    }
+}
+
+/// Bringt die kritischen Ausgänge vor allem anderen in einen sicheren Zustand.
+///
+/// - GPIO17 (Power-Hold) HIGH, sonst schaltet das Board im Akkubetrieb ab.
+/// - GPIO44 (Motor-Gate) LOW und ohne Pull-up: nach dem Reset ist der Pad
+///   UART0-RXD mit internem Pull-up (~45 kΩ), der mit dem 100-kΩ-Gate-Pulldown
+///   aus Rev H rund 2,3 V am Gate ergibt, genug für den AO3400A.
+/// - GPIO43 (Status-LED, aktiv LOW) HIGH, also aus.
+///
+/// Je Pin erst den Pegel setzen, dann die Richtung, dann einen eventuellen
+/// Hold lösen: so entsteht kein kurzer Puls auf den falschen Pegel (ESP-IDF-Doku
+/// zu `gpio_hold_dis`). Rohaufrufe, weil die HAL-Treiber erst nach
+/// `link_patches` und `Peripherals::take` bereitstehen.
+fn secure_outputs() {
+    for (gpio, level) in [
+        (board::POWER_HOLD, 1),
+        (board::MOTOR, 0),
+        (board::STATUS_LED, 1),
+    ] {
+        // SAFETY: Reine Registerzugriffe auf feste Pins, die zu diesem
+        // Zeitpunkt noch kein Treiber besitzt.
+        unsafe {
+            sys::gpio_set_level(gpio, level);
+            sys::gpio_set_direction(gpio, sys::gpio_mode_t_GPIO_MODE_OUTPUT);
+            sys::gpio_set_level(gpio, level);
+            sys::gpio_set_pull_mode(gpio, sys::gpio_pull_mode_t_GPIO_FLOATING);
+            sys::gpio_hold_dis(gpio);
+        }
+    }
+}
+
+fn run(
+    previous: Option<RunRecord>,
+    reset_reason: sys::esp_reset_reason_t,
+) -> Result<(), sys::EspError> {
+    // Die USB-Serial-JTAG-Konsole verwirft Ausgaben, bis der Host nach dem
+    // Reset wieder verbunden ist; der Startbericht kommt deshalb verzögert.
+    // Power-Hold, Motor und LED sind zu diesem Zeitpunkt längst gesetzt.
+    esp_idf_svc::hal::delay::FreeRtos::delay_ms(STARTUP_REPORT_DELAY_MS);
+    log_startup(reset_reason);
+    match previous {
+        Some(record) => info!(
+            "Vorheriger Lauf: begann mit Reset {}, lief mindestens {} s",
+            reset_reason_name(record.reset_reason),
+            record.uptime_s
+        ),
+        None => info!("Vorheriger Lauf: keine gültigen Daten (Einschalten)"),
+    }
+    write_run_record(reset_reason);
+    let reset_reason_text = reset_reason_name(reset_reason);
+
+    let p = Peripherals::take()?;
+
+    // Status-LED aus (aktiv LOW) und Motor-Gate aus. Auf dem unmodifizierten
+    // Board hängt an beiden Pins nichts; konfiguriert werden sie trotzdem.
+    // Die Pegel stehen seit secure_outputs() im Ausgangsregister; der Treiber
+    // setzt nur die Richtung, set_high/set_low bestätigen den Pegel.
+    let mut led = PinDriver::output(p.pins.gpio43)?;
+    expect_pin("Status-LED", led.pin(), board::STATUS_LED)?;
+    led.set_high()?;
+    let mut motor = PinDriver::output(p.pins.gpio44)?;
+    expect_pin("Motor", motor.pin(), board::MOTOR)?;
+    motor.set_low()?;
+
+    // Eingänge mit internem Pull-up, aktiv LOW (Pinbelegung CLAUDE.md).
+    let mut inputs: [(&str, PinDriver<'_, Input>); 5] = [
+        ("BOOT", PinDriver::input(p.pins.gpio0, Pull::Up)?),
+        ("HOCH", PinDriver::input(p.pins.gpio1, Pull::Up)?),
+        ("RUNTER", PinDriver::input(p.pins.gpio2, Pull::Up)?),
+        ("REC", PinDriver::input(p.pins.gpio3, Pull::Up)?),
+        ("PWR", PinDriver::input(p.pins.gpio18, Pull::Up)?),
+    ];
+    let expected = [board::BOOT, board::UP, board::DOWN, board::REC, board::PWR];
+    for ((name, pin), gpio) in inputs.iter().zip(expected) {
+        expect_pin(name, pin.pin(), gpio)?;
+    }
+
+    // Akku: ADC1 Kanal 3, 12 dB, Curve-Fitting wie im Waveshare-Beispiel 01_ADC_Test.
+    let battery_pin = p.pins.gpio4;
+    expect_pin("Akku", battery_pin.pin(), board::BATTERY)?;
+    // Scheitert die Einrichtung, laufen die Tasten trotzdem weiter.
+    let adc = AdcDriver::new(p.adc1)
+        .inspect_err(|err| warn!("ADC1 nicht verfügbar, keine Akkumessung: {err}"))
+        .ok();
+    let adc_config = AdcChannelConfig {
+        attenuation: DB_12,
+        calibration: Calibration::Curve,
+        ..Default::default()
+    };
+    let mut battery = adc.as_ref().and_then(|adc| {
+        AdcChannelDriver::new(adc, battery_pin, &adc_config)
+            .inspect_err(|err| warn!("Akkukanal GPIO4 nicht verfügbar: {err}"))
+            .ok()
+    });
+
+    let start = Instant::now();
+    let now_ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+    let mut watches = inputs.each_mut().map(|(name, pin)| {
+        let level = Level::from_is_high(pin.is_high());
+        info!("Pegel {name} GPIO{}: {level} (Start)", pin.pin());
+        LevelWatch::new(level, now_ms())
+    });
+
+    let mut next_battery = Instant::now();
+    loop {
+        write_run_record(reset_reason);
+        for ((name, pin), watch) in inputs.iter().zip(watches.iter_mut()) {
+            let level = Level::from_is_high(pin.is_high());
+            if let Some(change) = watch.update(level, now_ms()) {
+                info!(
+                    "Pegel {name} GPIO{}: {} -> {} bei {} ms, vorher {} ms gehalten, Wechsel {}",
+                    pin.pin(),
+                    change.from,
+                    change.to,
+                    change.at_ms,
+                    change.held_ms,
+                    watch.changes()
+                );
+            }
+        }
+
+        if Instant::now() >= next_battery {
+            next_battery += BATTERY_INTERVAL;
+            let battery_text = match (adc.as_ref(), battery.as_mut()) {
+                (Some(adc), Some(channel)) => match measure_battery_mv(adc, channel) {
+                    Ok(adc_mv) => format!(
+                        "Akku {} mV (ADC {adc_mv} mV)",
+                        battery_mv(u32::from(adc_mv))
+                    ),
+                    Err(err) => format!("Akku: Messung fehlgeschlagen ({err})"),
+                },
+                _ => "Akku: keine Messung".to_owned(),
+            };
+            let pins: Vec<String> = inputs
+                .iter()
+                .zip(watches.iter())
+                .map(|((name, _), w)| format!("{name}={}", w.level()))
+                .collect();
+            // Laufzeit seit dem Reset und Reset-Grund in jeder Zeile: Wer USB
+            // erst später ansteckt, sieht so, wie lange der Lauf schon dauert.
+            info!(
+                "Laufzeit {} s, Reset {reset_reason_text} | {battery_text} | {}",
+                uptime_s(),
+                pins.join(" ")
+            );
+        }
+
+        esp_idf_svc::hal::delay::FreeRtos::delay_ms(POLL_MS);
+    }
+}
+
+/// Sekunden seit dem Reset (Systemtimer).
+fn uptime_s() -> u32 {
+    // SAFETY: Liest nur den Systemtimer.
+    let uptime_us = unsafe { sys::esp_timer_get_time() };
+    u32::try_from(uptime_us / 1_000_000).unwrap_or(u32::MAX)
+}
+
+/// Liest den Steckbrief des vorigen Laufs, falls er gültig ist.
+fn read_run_record() -> Option<RunRecord> {
+    // SAFETY: Nur der Haupttask greift auf RUN_RECORD zu. Volatile, weil der
+    // Inhalt aus dem vorigen Lauf stammt und der Compiler ihn nicht kennt.
+    let record = unsafe { core::ptr::read_volatile(&raw const RUN_RECORD) };
+    (record.magic == RUN_RECORD_MAGIC && record.uptime_check == !record.uptime_s).then_some(record)
+}
+
+/// Schreibt Reset-Grund und Laufzeit seit dem Reset in den RTC-Speicher.
+fn write_run_record(reset_reason: sys::esp_reset_reason_t) {
+    let uptime_s = uptime_s();
+    let record = RunRecord {
+        magic: RUN_RECORD_MAGIC,
+        reset_reason,
+        uptime_s,
+        uptime_check: !uptime_s,
+    };
+    // SAFETY: Nur der Haupttask greift auf RUN_RECORD zu.
+    unsafe { core::ptr::write_volatile(&raw mut RUN_RECORD, record) };
+}
+
+/// Mittelt `BATTERY_SAMPLES` kalibrierte ADC-Messungen (mV am ADC-Pin).
+fn measure_battery_mv<'d, C, M>(
+    adc: &AdcDriver<'d, C::AdcUnit>,
+    channel: &mut AdcChannelDriver<'d, C, M>,
+) -> Result<u16, sys::EspError>
+where
+    C: esp_idf_svc::hal::adc::AdcChannel,
+    M: core::borrow::Borrow<AdcDriver<'d, C::AdcUnit>>,
+{
+    let mut samples = [0u16; BATTERY_SAMPLES];
+    for sample in &mut samples {
+        *sample = adc.read(channel)?;
+    }
+    // Bei BATTERY_SAMPLES > 0 gibt es immer einen Mittelwert.
+    Ok(mean_mv(&samples).unwrap_or(0))
+}
+
+/// Prüft, ob der Treiber am Pin aus `board.rs` hängt. So bleibt `board.rs`
+/// die eine Quelle der Pinbelegung, auch wenn die HAL feste Pin-Typen verlangt.
+fn expect_pin(name: &str, actual: u8, expected: sys::gpio_num_t) -> Result<(), sys::EspError> {
+    if sys::gpio_num_t::from(actual) == expected {
+        Ok(())
+    } else {
+        log::error!("{name}: Treiber an GPIO{actual}, board.rs verlangt GPIO{expected}");
+        Err(sys::EspError::from_infallible::<
+            { sys::ESP_ERR_INVALID_ARG as sys::esp_err_t },
+        >())
+    }
+}
+
+/// Schreibt Chip, ESP-IDF-Version, Reset-Grund, Flash und PSRAM ins Log.
+fn log_startup(reason: sys::esp_reset_reason_t) {
+    info!("Cerebro Firmware {} (F0)", env!("CARGO_PKG_VERSION"));
+
+    // SAFETY: Die Aufrufe lesen nur Systemzustand; die Zeiger stammen von ESP-IDF.
+    unsafe {
+        let idf = std::ffi::CStr::from_ptr(sys::esp_get_idf_version());
+        info!("ESP-IDF {}", idf.to_string_lossy());
+
+        info!("Reset-Grund {reason} ({})", reset_reason_name(reason));
+
+        let mut flash_size: u32 = 0;
+        if sys::esp_flash_get_physical_size(std::ptr::null_mut(), &mut flash_size) == sys::ESP_OK {
+            info!("Flash physisch {} MB", flash_size / (1024 * 1024));
+        }
+
+        let psram = sys::heap_caps_get_total_size(sys::MALLOC_CAP_SPIRAM);
+        let internal = sys::heap_caps_get_free_size(sys::MALLOC_CAP_INTERNAL);
+        info!(
+            "PSRAM gesamt {} KB, interner Heap frei {} KB",
+            psram / 1024,
+            internal / 1024
+        );
+    }
+}
+
+fn reset_reason_name(reason: sys::esp_reset_reason_t) -> &'static str {
+    match reason {
+        sys::esp_reset_reason_t_ESP_RST_POWERON => "Einschalten",
+        sys::esp_reset_reason_t_ESP_RST_EXT => "externer Reset",
+        sys::esp_reset_reason_t_ESP_RST_SW => "Software",
+        sys::esp_reset_reason_t_ESP_RST_PANIC => "Panik",
+        sys::esp_reset_reason_t_ESP_RST_INT_WDT => "Interrupt-Watchdog",
+        sys::esp_reset_reason_t_ESP_RST_TASK_WDT => "Task-Watchdog",
+        sys::esp_reset_reason_t_ESP_RST_WDT => "Watchdog",
+        sys::esp_reset_reason_t_ESP_RST_DEEPSLEEP => "Deep-Sleep",
+        sys::esp_reset_reason_t_ESP_RST_BROWNOUT => "Brownout",
+        sys::esp_reset_reason_t_ESP_RST_USB => "USB",
+        _ => "sonstiger",
+    }
+}

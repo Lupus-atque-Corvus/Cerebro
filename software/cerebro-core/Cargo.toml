@@ -1,0 +1,11 @@
+[package]
+name = "cerebro-core"
+description = "Gerätelogik ohne Hardwarezugriff: läuft auf dem Gerät und im Test auf dem PC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

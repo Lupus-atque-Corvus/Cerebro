@@ -1,0 +1,11 @@
+[package]
+name = "cerebro-proto"
+description = "Gemeinsame Typen für Gerät und Host: Upload, Manifest, Status"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

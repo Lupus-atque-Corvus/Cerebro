@@ -1,0 +1,32 @@
+# Ziel, Linker und Runner für die Firmware (ESP32-S3, Xtensa).
+# Nach der Vorlage esp-rs/esp-idf-template (Apache-2.0), siehe NOTICE.md.
+
+[build]
+target = "xtensa-esp32s3-espidf"
+# esp-idf-sys bricht unter Windows ab, wenn sein Ausgabeverzeichnis
+# (mit Präfix \\?\) länger als 88 Zeichen ist. Unter software/firmware/target
+# wären es 112, mit diesem Verzeichnis außerhalb des Repos 87.
+target-dir = "C:/cerebro-out"
+
+[target.xtensa-esp32s3-espidf]
+linker = "ldproxy"
+# Flasht und öffnet den Monitor. Bootloader und Partitionstabelle kommen aus
+# dem esp-idf-sys-Build, siehe espflash.toml.
+runner = "espflash flash --monitor"
+# 64-Bit-time_t, passend zu ESP-IDF 5.x
+rustflags = ["--cfg", "espidf_time64"]
+
+[unstable]
+build-std = ["std", "panic_abort"]
+
+[env]
+MCU = "esp32s3"
+# Waveshare-Beispiele verlangen ESP-IDF >= 5.5.1. v5.5.5 ist die Version,
+# gegen die esp-idf-sys 0.39 gebaut und getestet wird.
+ESP_IDF_VERSION = "v5.5.5"
+# Wegen target-dir außerhalb des Repos sucht esp-idf-sys relative Pfade unter
+# C:\ statt hier; ohne absoluten Pfad bliebe sdkconfig.defaults unbeachtet
+# (Konsole dann auf UART0 = GPIO43/44, kein PSRAM, 2 MB Flash).
+ESP_IDF_SDKCONFIG_DEFAULTS = { value = "sdkconfig.defaults", relative = true }
+# ESP-IDF und Werkzeuge nach %USERPROFILE%\.espressif statt nach C:\.embuild
+ESP_IDF_TOOLS_INSTALL_DIR = "global"

@@ -140,10 +140,13 @@ Lösung (Vorschlag):
    - `schieber` (Rev H): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
 5. **Konsole nur über USB-Serial-JTAG.** GPIO43 und GPIO44 sind UART0. Die Konsole darf UART0 nicht benutzen.
 
-Bekannte Einschränkungen, am Board zu prüfen:
-- GPIO3 teilt die Leitung mit der grünen Onboard-LED und ist ein Strapping-Pin. Ob der Pegel mit Pull-up sauber HIGH ist und ob die LED beim Drücken leuchtet, misst F0.
-- Pegel von GPIO18 bei gedrücktem PWR: im Schaltplan nicht eindeutig, F0 schreibt ihn ins Log.
-- Mit USB-Versorgung bleibt das Board vermutlich an, auch wenn GPIO17 LOW ist. Ausschalten nur im Akkubetrieb testen.
+Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
+- GPIO3 teilt die Leitung mit der grünen Onboard-LED und ist ein Strapping-Pin. Gemessen: Mit internem Pull-up liest die Firmware beim Start (rund 3,6 s nach dem Reset) und im Betrieb sauber HIGH; den Strapping-Pegel im Moment des Resets belegt das nicht. Ob die LED beim Drücken leuchtet, lässt sich erst mit eingelötetem REC-Taster prüfen.
+- PWR (GPIO18): gemessen gedrückt = LOW, losgelassen = HIGH. Beim Drücken und nach dem Loslassen gab es einzelne kurze Wechsel (130 bis 240 ms). Ob das Prellen ist oder kurzes Nachdrücken, ist offen; F1 prüft das bei der Entprellung, bevor die 200-ms-Schwelle der Einschaltlogik `schieber` gilt.
+- Nach dem Abziehen von USB lief das Board im Akkubetrieb ohne Reset weiter (GPIO17 HIGH). Kaltstart aus dem Akkubetrieb (Akkustecker ab und an, PWR 2 s halten) bestanden: Das Board lief rund 2,5 Minuten im Akkubetrieb, bis USB dazukam, insgesamt mindestens 243 s ohne Reset. Mit USB-Versorgung bleibt es vermutlich auch bei GPIO17 LOW an; Ausschalten nur im Akkubetrieb testen.
+- GPIO17 geht erst rund 0,56 s nach dem Reset auf HIGH (ROM, Bootloader, PSRAM-Test vor `main()`). Vermutlich muss PWR beim Einschalten mindestens so lange gedrückt bleiben; die Mindestdauer ist nicht gemessen, 2 s Halten hat funktioniert. Ein erster Versuch mit kurzem Tippen blieb vermutlich deshalb erfolglos (nicht sicher belegt). Ob der PSRAM-Test entfallen soll, um die Zeit zu verkürzen, entscheidet F8.
+- Die Status-LED (GPIO43) flackert bei jedem Reset, weil das ROM sein Bootlog auf UART0 ausgibt. Beim Einschalten und nach einem Chip-Reset ließe sich das nur per eFuse abschalten, vorerst hingenommen, siehe Issue #7. Nach dem Wecken aus dem Deep-Sleep lässt es sich ohne eFuse mit `esp_deep_sleep_disable_rom_logging()` unterdrücken; das gehört zu F8.
+- GPIO44 (Motor-Gate) liegt nach jedem Reset bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Gegen den 100-kΩ-Gate-Pulldown von Rev H ergibt das etwa 2,3 V am Gate, über der Schwellspannung des AO3400A. Mit eingebautem Motor kann er deshalb nach jedem Reset etwa 0,56 s laufen (ROM, Bootloader, PSRAM-Test). Die Firmware setzt GPIO44 als Erstes LOW; die Hardware-Korrektur läuft getrennt.
 
 ## 5. Architektur
 

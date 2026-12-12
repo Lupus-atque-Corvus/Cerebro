@@ -1,0 +1,13 @@
+# espflash liest diese Datei aus dem Arbeitsverzeichnis (software/firmware).
+#
+# Bootloader und Partitionstabelle aus dem esp-idf-sys-Build verwenden, nicht
+# die in espflash gebündelten (ESP-IDF 6.1). Pfade gelten für
+# `cargo run --release`; der Bootloader ist für dev und release gleich.
+[idf_format_args]
+bootloader = "C:/cerebro-out/xtensa-esp32s3-espidf/release/bootloader.bin"
+partition_table = "C:/cerebro-out/xtensa-esp32s3-espidf/release/partition-table.bin"
+
+# Werte wie in sdkconfig.defaults. 8 MB laut espflash board-info.
+[flash]
+mode = "qio"
+size = "8MB"
