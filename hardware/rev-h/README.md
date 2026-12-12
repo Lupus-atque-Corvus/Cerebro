@@ -1,4 +1,4 @@
-# Cerebro: Gesamtdokumentation (Stand Rev H, 09.12.2026)
+# Cerebro: Gesamtdokumentation (Stand Rev H, 12.12.2026)
 
 Fasst Entscheidungen, Gehäuse Rev A bis H und die Datei-Liste zusammen. Es gilt der Stand Rev H; überholte Maße früherer Revisionen stehen nur im Revisionsverlauf.
 
@@ -49,7 +49,7 @@ Bestellteile:
 | Vibrationsmotor | Vybronics VC0825B002F | ERM Ø8, 3 V, Litzen (LRA nur mit DRV2605L, I²C 0x5A) | 1670-VC0825B002F-ND |
 | MOSFET | AO3400A SOT-23 | N-Kanal Logic-Level | |
 | Diode | 1N4148W | Freilauf am Motor | |
-| R, C | 100 Ω (Gate, LED), 100 kΩ (Pulldown), 100 nF (Motor) | 0603/0805 | |
+| R, C | 100 Ω (Gate, LED), 4,7 kΩ (Pulldown), 100 nF (Motor) | 0603/0805 | |
 | LED | 0603 weiß | hinter Lichtleiter | |
 | Litze | Kynar AWG30 (Signal), AWG28 (3V3/GND) | | |
 | Sonstiges | Klebeband 0,3 mm, Kapton, 2K-Epoxid, UV-Kleber, O-Ringe 1,8 × 0,6 | | |
@@ -65,7 +65,8 @@ Befestigung:
 
 Verdrahtung (Annahme Pin 1 von J1 bei Xf 2,83 / Yf 28,72, am Board prüfen):
 - GPIO1 (Pin 1) HOCH, GPIO2 (Pin 3) RUNTER, GPIO3 (Pin 5) REC, Gegenkontakt GND (Pin 6). Aktiv LOW, interne Pull-ups. Taster immer GPIO gegen GND, nie quer über eine Pinreihe (GPIO1 gegen VSYS wäre ein Kurzschluss). GND per Litze von Pin 6 verteilen.
-- Motor: + an 3V3 (Pin 4), − an Drain; Source an GND; Gate über 100 Ω an GPIO44 (Pin 12), 100 kΩ Gate nach Source; 1N4148W und 100 nF parallel zum Motor.
+- Motor: + an 3V3 (Pin 4), − an Drain; Source an GND; Gate über 100 Ω an GPIO44 (Pin 12), 4,7 kΩ Gate nach Source; 1N4148W und 100 nF parallel zum Motor.
+  Warum 4,7 kΩ (bis 12.12.2026: 100 kΩ): Nach jedem Reset liegt GPIO44 bis zum Start der Firmware auf dem internen Pull-up des ESP32-S3 (typisch 45 kΩ). Mit 100 kΩ ergab das etwa 2,3 V am Gate, über der Schwellspannung des AO3400A (min. 0,65 V), der Motor konnte also bis zum Firmware-Start mitlaufen (laut F0-Log rund 0,56 s nach dem Reset, siehe Spezifikation Abschnitt 4). Mit 4,7 kΩ bleibt das Gate bei etwa 0,31 V; unter 0,65 V bleibt es, solange der Pull-up nicht unter etwa 19 kΩ liegt. Treibt GPIO44 HIGH, liegen am Gate etwa 3,2 V bei 0,7 mA Querstrom. Im Deep-Sleep muss die Firmware GPIO44 LOW und ohne Pull-up halten; ein aktiver Pull-up kostet sonst rund 66 µA.
 - LED: 3V3, 100 Ω, Anode; Kathode an GPIO43 (Pin 11), leuchtet bei LOW.
 - Pins 7 und 9 (USB D−/D+) nicht berühren. Vor dem ersten Akku-Einstecken auf Kurzschluss zu VSYS/3V3 messen; Akku-Polarität prüfen (rot = VBAT = J6 Pin 1).
 - GPIO-Belegung: GPIO1 Hoch, GPIO2 Runter, GPIO3 REC (teilt sich mit der grünen Onboard-LED), GPIO43 LED, GPIO44 Vibration, GPIO18 Schieber/PWR, GPIO17 Power-Hold.
@@ -111,6 +112,7 @@ Verdrahtung (Annahme Pin 1 von J1 bei Xf 2,83 / Yf 28,72, am Board prüfen):
 - Rev F: Ladeschale (liegend), Pogo-Kontakte im Rückdeckel, Halterungen, Kordel durch Eckkanal (36° schräg).
 - Rev G: Kontakte an die Unterkante, Dock als 45°-Keil, Magnete Ø3 × 2, Kordelösen oben.
 - Rev H: eine feste Öse unten links, Halskordel mit Karabiner, Verrundung der Kanten, LED-Leitungen aus der Antennenzone.
+- Rev H, 12.12.2026: Gate-Pulldown -R2 von 100 kΩ auf 4,7 kΩ (Vishay RCA06034K70FKEA), Zeichnungen CRB-H-0000 und CRB-H-0001 Index B.
 
 ## 10. Dateien in diesem Paket
 

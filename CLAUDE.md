@@ -58,7 +58,7 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 - **E-Paper**: mindestens 180 s zwischen zwei Refreshs, mindestens ein Refresh in 24 h, nach jedem Refresh Panel in den Sleep-Modus, Betrieb nur zwischen 0 und 40 °C.
 - **Motor nie während einer Aufnahme.** Vibration koppelt ins Mikrofon ein.
 - **Status-LED leuchtet während jeder Aufnahme**, nicht abschaltbar (§ 201 StGB).
-- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Achtung: Nach jedem Reset liegt GPIO44 bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Gegen den 100-kΩ-Gate-Pulldown von Rev H reicht das, um den Motor einzuschalten. Die Firmware setzt GPIO44 deshalb als Erstes LOW; die Hardware-Korrektur (kleinerer Pulldown) läuft getrennt.
+- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Nach jedem Reset liegt GPIO44 bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Der Gate-Pulldown von 4,7 kΩ (seit 12.12.2026, vorher 100 kΩ) hält das Gate dabei bei etwa 0,31 V, der Motor bleibt aus. Die Firmware setzt GPIO44 trotzdem als Erstes LOW und hält ihn im Deep-Sleep LOW ohne Pull-up (sonst rund 66 µA Ruhestrom). Auf Boards mit 100 kΩ läuft der Motor bis zum Firmware-Start mit.
 - **Pins ohne angeschlossene Teile** (unmodifiziertes Board) trotzdem konfigurieren. Die Firmware muss auf dem Board ohne Zusatzelektronik und nach dem Umbau ohne Codeänderung laufen, siehe Spezifikation Abschnitt 4.
 - **GPIO3** ist Strapping-Pin und teilt sich die Leitung mit der grünen Onboard-LED. F0 hat gemessen: beim Firmware-Start (rund 3,6 s nach dem Reset, interner Pull-up aktiv) und im Betrieb HIGH. Den Pegel im Moment des Resets (Strapping) belegt das nicht. Verhalten beim Drücken erst mit eingelötetem REC-Taster prüfbar.
 

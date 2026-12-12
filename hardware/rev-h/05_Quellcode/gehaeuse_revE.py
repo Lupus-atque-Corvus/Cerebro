@@ -152,7 +152,7 @@ BOM = [
     ["Vibrationsmotor", "Vybronics VC0825B002F", "ERM Ø 8 mm, 3 V, Litzen", "DigiKey 1670-VC0825B002F-ND"],
     ["MOSFET", "AO3400A (SOT-23)", "N-Kanal Logic-Level", "z. B. LCSC/DigiKey"],
     ["Freilaufdiode", "1N4148W (SOD-123)", "parallel zum Motor, Kathode an +", ""],
-    ["Widerstände", "100 Ω (Gate), 100 kΩ (Gate-Pulldown), 100 Ω (LED)", "0603 oder 0805", ""],
+    ["Widerstände", "100 Ω (Gate), 4,7 kΩ (Gate-Pulldown), 100 Ω (LED)", "0603 oder 0805", ""],
     ["Kondensator", "100 nF", "parallel zum Motor", ""],
     ["LED", "0603 weiß (oder Farbe nach Variante)", "hinter Lichtleiter Ø 1,7", ""],
     ["Litze", "Kupferlackdraht 0,2 mm oder Kynar AWG30", "Signalleitungen; AWG28 für 3V3/GND", ""],

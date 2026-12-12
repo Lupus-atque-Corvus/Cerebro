@@ -85,7 +85,7 @@ ol{padding-left:18px;margin:6px 0;font-size:13px}li{margin:3px 0}</style>
 <details><summary>VERDRAHTUNG SCHRITT FÜR SCHRITT</summary><ol>
 <li>J1-Stiftleiste auslöten, Löcher mit Entlötlitze freimachen. Pin 1 am Siebdruck prüfen (Modell nimmt Pin 1 oben links an).</li>
 <li>Taster: GPIO1 → HOCH, GPIO2 → RUNTER, GPIO3 → REC; zweiter Anschluss jedes Tasters an GND (Pin 6). Interne Pull-ups, aktiv LOW.</li>
-<li>Motor: + an 3V3 (Pin 4), − an Drain AO3400A; Source an GND; Gate über 100 Ω an GPIO44 (Pin 12), 100 kΩ Gate→Source; 1N4148W parallel zum Motor (Kathode an +), 100 nF parallel.</li>
+<li>Motor: + an 3V3 (Pin 4), − an Drain AO3400A; Source an GND; Gate über 100 Ω an GPIO44 (Pin 12), 4,7 kΩ Gate→Source; 1N4148W parallel zum Motor (Kathode an +), 100 nF parallel.</li>
 <li>LED: 3V3 → 100 Ω → Anode, Kathode → GPIO43 (Pin 11). LED leuchtet bei LOW.</li>
 <li>Laden über Dock: Ladekontakt + (rechts, Xf 25,91) → Schottky B5819W (Anode) → Kathode an VBUS hinter der USB-C-Buchse; Ladekontakt − (links, Xf 8,13) → Blechgehäuse der USB-C-Buchse (GND). Die Diode verhindert, dass bei eingestecktem USB-Kabel 5 V an den offenen Kontakten liegen. Laden per Kabel bleibt über USB-C möglich.</li>
 <li>Dock: USB-C-Breakout mit 5,1 kΩ an CC1/CC2 liegt im Bodendeckel (Schienen). VBUS → PTC 0,5 A → Federkontakt + (rechts); GND → Federkontakt − (links). Alle 4 Magnete im Dock gleich gepolt, im Gerät entgegengesetzt, damit sie anziehen. Federkontakte vorspannen 0,5 mm (Gerät liegt am Anschlag).</li>
