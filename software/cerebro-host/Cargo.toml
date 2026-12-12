@@ -1,0 +1,11 @@
+[package]
+name = "cerebro-host"
+description = "Host auf dem PC: Empfang, Pipeline, Web-Oberfläche, Plugin-Verwaltung"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

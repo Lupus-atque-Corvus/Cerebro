@@ -1,0 +1,33 @@
+[package]
+name = "cerebro-fw"
+description = "Firmware für das Waveshare ESP32-S3-ePaper-1.54G (Hardware Rev H)"
+version = "0.1.0"
+edition = "2024"
+license = "CC-BY-NC-4.0"
+repository = "https://github.com/Lupus-atque-Corvus/Cerebro"
+publish = false
+# Nicht Teil des Host-Workspace in software/, eigene Toolchain „esp“
+autobins = false
+
+[[bin]]
+name = "cerebro-fw"
+path = "src/main.rs"
+# Kein Test-Harness auf dem Gerät
+test = false
+bench = false
+
+[profile.release]
+opt-level = "s"
+
+[profile.dev]
+# Symbole bleiben, „z“ hält das Image klein genug für den Flash
+debug = true
+opt-level = "z"
+
+[dependencies]
+esp-idf-svc = "0.54.2"
+log = "0.4"
+cerebro-core = { path = "../cerebro-core" }
+
+[build-dependencies]
+embuild = "0.33"

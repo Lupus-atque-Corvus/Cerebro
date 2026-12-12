@@ -30,5 +30,7 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - GSAP (GreenSock Standard License), eingebettet in die Bauanleitung
 - Schriften Archivo und IBM Plex Mono (SIL Open Font License 1.1), eingebettet in die Bauanleitung
 - Board-Maße, STEP-Daten und Schaltplan-Angaben des Waveshare ESP32-S3-ePaper-1.54G (Apache-2.0, Waveshare)
+- Flash- und PSRAM-Einstellungen in `software/firmware/sdkconfig.defaults` und die ADC-Einstellung der Akkumessung, übernommen aus den ESP-IDF-Beispielen 01, 08 und 09 des Repos waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f (Apache-2.0, Waveshare)
+- Build-Gerüst der Firmware (`build.rs`, `.cargo/config.toml`, `rust-toolchain.toml`) nach der Vorlage esp-rs/esp-idf-template (Apache-2.0, esp-rs)
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.

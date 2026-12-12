@@ -22,12 +22,12 @@ Pflichtlektüre vor jeder Aufgabe:
 ## Einrichtung auf Windows (einmalig)
 
 1. Voraussetzungen prüfen: `git --version`, `python --version` (Python 3 braucht der ESP-IDF-Build), Rust über rustup mit MSVC-Toolchain. Fehlen die Visual Studio Build Tools mit „Desktopentwicklung mit C++“, Traum um die Installation bitten.
-2. Repository in einen kurzen Pfad klonen, zum Beispiel `C:\dev\cerebro`. Der ESP-IDF-Build erzeugt sehr tiefe Pfade; Windows bricht bei langen Pfaden ab. Zusätzlich `git config --global core.longpaths true`.
+2. Repository in einen kurzen Pfad klonen, zum Beispiel `C:\dev\cerebro`. Der ESP-IDF-Build erzeugt sehr tiefe Pfade; Windows bricht bei langen Pfaden ab. Zusätzlich `git config --global core.longpaths true`. Selbst `C:\dev\cerebro` ist für `esp-idf-sys` zu lang (Ausgabeverzeichnis höchstens 88 Zeichen). Die Firmware baut deshalb nach `C:\cerebro-out` (`target-dir` in `software/firmware/.cargo/config.toml`), ESP-IDF und Werkzeuge liegen unter `%USERPROFILE%\.espressif`.
 3. `cargo install espup --locked`, dann `espup install`. Danach ein neues Terminal öffnen.
 4. `cargo install ldproxy espflash cargo-generate --locked`.
 5. Board per USB-C anschließen, `espflash board-info` muss den Chip ESP32-S3 und den COM-Port zeigen.
 6. Verbindet espflash nicht: BOOT gedrückt halten, USB einstecken, BOOT loslassen, erneut versuchen.
-7. Vor dem ersten Build prüfen, welche ESP-IDF-Version `esp-idf-sys` baut. Die Waveshare-Beispiele verlangen ESP-IDF 5.5.1 oder neuer. Version in `software/firmware/.cargo/config.toml` über `ESP_IDF_VERSION` festlegen und im PR nennen.
+7. Vor dem ersten Build prüfen, welche ESP-IDF-Version `esp-idf-sys` baut. Die Waveshare-Beispiele verlangen ESP-IDF 5.5.1 oder neuer. Version in `software/firmware/.cargo/config.toml` über `ESP_IDF_VERSION` festlegen und im PR nennen. Festgelegt: v5.5.5 (Standard von `esp-idf-sys` 0.39). Der erste Build lädt und kompiliert ESP-IDF und dauert rund 30 Minuten.
 
 ## Bauen und Prüfen
 
@@ -42,9 +42,13 @@ cargo test --workspace
 Firmware (`software/firmware/`):
 
 ```
+cargo fmt --check
+cargo clippy --release -- -D warnings
 cargo build --release
 cargo run --release        # flasht und öffnet den Monitor (Runner: espflash flash --monitor)
 ```
+
+Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle prüfen sie nicht mit.
 
 ## Hardware-Regeln, die die Firmware einhalten muss
 
@@ -54,9 +58,9 @@ cargo run --release        # flasht und öffnet den Monitor (Runner: espflash fl
 - **E-Paper**: mindestens 180 s zwischen zwei Refreshs, mindestens ein Refresh in 24 h, nach jedem Refresh Panel in den Sleep-Modus, Betrieb nur zwischen 0 und 40 °C.
 - **Motor nie während einer Aufnahme.** Vibration koppelt ins Mikrofon ein.
 - **Status-LED leuchtet während jeder Aufnahme**, nicht abschaltbar (§ 201 StGB).
-- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Im Reset hält der Gate-Pulldown den Motor aus.
+- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Achtung: Nach jedem Reset liegt GPIO44 bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Gegen den 100-kΩ-Gate-Pulldown von Rev H reicht das, um den Motor einzuschalten. Die Firmware setzt GPIO44 deshalb als Erstes LOW; die Hardware-Korrektur (kleinerer Pulldown) läuft getrennt.
 - **Pins ohne angeschlossene Teile** (unmodifiziertes Board) trotzdem konfigurieren. Die Firmware muss auf dem Board ohne Zusatzelektronik und nach dem Umbau ohne Codeänderung laufen, siehe Spezifikation Abschnitt 4.
-- **GPIO3** ist Strapping-Pin und teilt sich die Leitung mit der grünen Onboard-LED. Pegel beim Start und beim Drücken in F0 messen.
+- **GPIO3** ist Strapping-Pin und teilt sich die Leitung mit der grünen Onboard-LED. F0 hat gemessen: beim Firmware-Start (rund 3,6 s nach dem Reset, interner Pull-up aktiv) und im Betrieb HIGH. Den Pegel im Moment des Resets (Strapping) belegt das nicht. Verhalten beim Drücken erst mit eingelötetem REC-Taster prüfbar.
 
 ## Pinbelegung
 
@@ -80,7 +84,7 @@ cargo run --release        # flasht und öffnet den Monitor (Runner: espflash fl
 | 15 | I²S SCLK | |
 | 16 | I²S ASDOUT | Mikrofondaten vom Codec |
 | 17 | Power-Hold | sofort HIGH |
-| 18 | PWR-Taster / Schieber | Pegel bei gedrückt in F0 messen |
+| 18 | PWR-Taster / Schieber | gedrückt = LOW (gemessen in F0) |
 | 19, 20 | USB D−/D+ | Flashen, Konsole |
 | 33 bis 37 | PSRAM | nicht benutzen |
 | 38 | I²S LRCK | |

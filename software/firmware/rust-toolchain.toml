@@ -1,0 +1,4 @@
+# Espressif-Fork von Rust für Xtensa, installiert mit espup.
+# Nach der Vorlage esp-rs/esp-idf-template (Apache-2.0), siehe NOTICE.md.
+[toolchain]
+channel = "esp"

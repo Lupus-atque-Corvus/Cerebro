@@ -1,0 +1,25 @@
+# ESP-IDF-Einstellungen für das Waveshare ESP32-S3-ePaper-1.54G
+# (ESP32-S3-PICO-1-N8R8). Flash- und PSRAM-Werte aus der sdkconfig.defaults
+# der Waveshare-Beispiele 08_BATT_PWR_Test und 09_E_Paper_Test
+# (github.com/waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f).
+
+# Flash: QIO wie in den Beispielen. Die Beispiele setzen 4 MB, das Board
+# meldet per espflash board-info 8 MB; wir nehmen die gemessenen 8 MB.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# PSRAM: Octal, 80 MHz (Beispiele 07 bis 09)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+
+# Konsole nur über USB-Serial-JTAG. GPIO43/44 (UART0) tragen Status-LED und
+# Motor-Gate, ESP-IDF darf dort nichts ausgeben (CLAUDE.md, Hardware-Regeln).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Rust-std braucht mehr Stack als die ESP-IDF-Vorgabe von 3,5 KB
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8000
+
+# 1-ms-Tick, damit FreeRTOS::delay_ms Millisekunden auflöst
+CONFIG_FREERTOS_HZ=1000
