@@ -1,4 +1,4 @@
-Cerebro Gehaeuse Rev H, Stand 09.12.2026
+Cerebro Gehaeuse Rev H, Stand 12.12.2026
 
 01_Druckteile_STL   Teile zum Drucken: Frontschale, Rueckdeckel, 3 Tasten, Schieber, Lichtleiter,
                     3 Tasterboecke, Dock (Druckorientierung), Dock-Deckel (Druckorientierung)

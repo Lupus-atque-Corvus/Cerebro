@@ -84,8 +84,9 @@ fn main() {
 ///
 /// - GPIO17 (Power-Hold) HIGH, sonst schaltet das Board im Akkubetrieb ab.
 /// - GPIO44 (Motor-Gate) LOW und ohne Pull-up: nach dem Reset ist der Pad
-///   UART0-RXD mit internem Pull-up (~45 kΩ), der mit dem 100-kΩ-Gate-Pulldown
-///   aus Rev H rund 2,3 V am Gate ergibt, genug für den AO3400A.
+///   UART0-RXD mit internem Pull-up (~45 kΩ). Mit dem 4,7-kΩ-Gate-Pulldown
+///   (Rev H seit 12.12.2026) bleibt das Gate bei etwa 0,31 V; auf Boards mit
+///   dem früheren 100-kΩ-Pulldown wären es rund 2,3 V, genug für den AO3400A.
 /// - GPIO43 (Status-LED, aktiv LOW) HIGH, also aus.
 ///
 /// Je Pin erst den Pegel setzen, dann die Richtung, dann einen eventuellen

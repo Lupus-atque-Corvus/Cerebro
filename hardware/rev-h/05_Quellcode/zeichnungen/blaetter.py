@@ -750,7 +750,7 @@ DEV_POS = [  # Pos, Menge, Einheit, Benennung, Sachnummer/Norm, Werkstoff/Herste
     (15, "1", "Stk", "MOSFET AO3400A, SOT-23", "785-1000-1-ND", "Alpha & Omega", "Treiberpaket", "k_treiber", (16.0, 3.5, -12.0)),
     (16, "1", "Stk", "Diode 1N4148W, SOD-123", "1N4148W-FDICT-ND", "Diodes Inc.", "im Treiberpaket", None, None),
     (17, "2", "Stk", "Widerstand 100 Ω, 0603", "311-100HRCT-ND", "Yageo", "Gate, LED", None, None),
-    (18, "1", "Stk", "Widerstand 100 kΩ, 0603", "541-1788-1-ND", "Vishay", "Gate-Pulldown", None, None),
+    (18, "1", "Stk", "Widerstand 4,7 kΩ, 0603", "541-2201-1-ND", "Vishay", "Gate-Pulldown", None, None),
     (19, "1", "Stk", "Kondensator 100 nF, 0603", "1276-1000-1-ND", "Samsung", "am Motor", None, None),
     (20, "1", "Stk", "LED weiß 0603 LTW-C191TS5", "160-1724-1-ND", "Lite-On", "hinter Pos. 7", "k_led", (27.5, 46.0, -2.5)),
     (21, "1", "Stk", "Schottky-Diode B5819W, SOD-123", "B5819W-TPMSCT-ND", "MCC", "Ladepfad", "k_diode", (22.0, 5.0, -13.0)),
@@ -806,7 +806,8 @@ def draw_balloons(sh, lay, r=4.0):
 def ges_blatt1():
     sh = Sheet("A3"); sh.frame()
     sh.title_block(dict(titel="Gerät Cerebro", untertitel="Zusammenbau, Ansichten", sachnr="CRB-H-0000", werkstoff="–", masse="–",
-                        massstab="2:1", toleranz="ISO 2768-c", oberflaeche="–", doku_art="Zusammenbauzeichnung", blatt="1/3"))
+                        massstab="2:1", toleranz="ISO 2768-c", oberflaeche="–", doku_art="Zusammenbauzeichnung", blatt="1/3",
+                        index="B", datum="12.12.2026", aenderung="Pos. 18 Gate-Pulldown 100 kΩ durch 4,7 kΩ ersetzt"))
     asm = assemble([(n, (0, 0, 0)) for n in DEV_ALL], "dev")
     s = 2.0
     P = {v: proj("asm_dev", v, shp=asm) for v in ("V", "L", "O", "ISOB")}
@@ -841,7 +842,8 @@ def ges_blatt1():
 def ges_blatt2():
     sh = Sheet("A3"); sh.frame()
     sh.title_block(dict(titel="Gerät Cerebro", untertitel="Explosionsdarstellung", sachnr="CRB-H-0000", werkstoff="–", masse="–",
-                        massstab="2:1", toleranz="–", oberflaeche="–", doku_art="Zusammenbauzeichnung", blatt="2/3"))
+                        massstab="2:1", toleranz="–", oberflaeche="–", doku_art="Zusammenbauzeichnung", blatt="2/3",
+                        index="B", datum="12.12.2026", aenderung="Pos. 18 Gate-Pulldown 100 kΩ durch 4,7 kΩ ersetzt"))
     parts = [(n, EXPL[n]) for n in DEV_ALL]
     asm = assemble(parts, "expl")
     pI = proj("asm_expl", "ISOB", shp=asm)
@@ -877,9 +879,10 @@ def stueckliste(sh, x, y, rows, title, compact=False):
 def ges_blatt3():
     sh = Sheet("A3"); sh.frame()
     sh.title_block(dict(titel="Gerät Cerebro", untertitel="Stückliste nach ISO 7573", sachnr="CRB-H-0000", werkstoff="–", masse="–",
-                        massstab="–", toleranz="–", oberflaeche="–", doku_art="Stückliste", blatt="3/3"))
+                        massstab="–", toleranz="–", oberflaeche="–", doku_art="Stückliste", blatt="3/3",
+                        index="B", datum="12.12.2026", aenderung="Pos. 18 Gate-Pulldown 100 kΩ durch 4,7 kΩ ersetzt"))
     stueckliste(sh, 30, 24, DEV_POS, "Stückliste Gerät (CRB-H-0000)")
-    sh.text(30, 210, "nB = nach Bedarf. DigiKey-Nummern Stand 10.12.2026; Kleinteile ohne Nummer im Fachhandel.", h=2.3)
+    sh.text(30, 210, "nB = nach Bedarf. DigiKey-Nummern Stand 10.12.2026, Pos. 18 Stand 12.12.2026; Kleinteile ohne Nummer im Fachhandel.", h=2.3)
     return save(sh, "CRB-H-0000_Geraet_Blatt3")
 
 
@@ -959,7 +962,7 @@ BMK = [
     ("-Q1", "MOSFET N-Kanal", "AO3400A", "15"),
     ("-R4", "Freilaufdiode", "1N4148W", "16"),
     ("-R1, -R3", "Widerstand 100 Ω", "RC0603FR-07100RL", "17"),
-    ("-R2", "Widerstand 100 kΩ", "RCG0603100KFKEA", "18"),
+    ("-R2", "Widerstand 4,7 kΩ", "RCA06034K70FKEA", "18"),
     ("-C1", "Kondensator 100 nF", "CL10B104KB8NNNC", "19"),
     ("-P1", "LED weiß", "LTW-C191TS5", "20"),
     ("-R5", "Schottky-Diode", "B5819W", "21"),
@@ -972,7 +975,8 @@ BMK = [
 
 def slp_meta(blatt, unter):
     return dict(titel="Stromlaufplan", untertitel=unter, sachnr="CRB-H-0001", werkstoff="–", masse="–", massstab="–",
-                toleranz="–", oberflaeche="–", doku_art="Stromlaufplan", blatt=blatt)
+                toleranz="–", oberflaeche="–", doku_art="Stromlaufplan", blatt=blatt,
+                index="B", datum="12.12.2026", aenderung="-R2 Gate-Pulldown 100 kΩ durch 4,7 kΩ ersetzt")
 
 
 def slp1():

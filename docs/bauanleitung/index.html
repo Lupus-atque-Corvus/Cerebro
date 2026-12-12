@@ -176,7 +176,7 @@ const BOM=[
  ['DigiKey',5,'Diode Diodes Inc. 1N4148W-7-F','SOD-123, Freilauf am Motor','DigiKey','1N4148W-FDICT-ND'],
  ['DigiKey',5,'Schottky-Diode MCC B5819W-TP','SOD-123, 1 A, 40 V, Ladepfad','DigiKey','B5819W-TPMSCT-ND'],
  ['DigiKey',10,'Widerstand 100 Ω, Yageo RC0603FR-07100RL','0603, 1 %; Gate und LED','DigiKey','311-100HRCT-ND'],
- ['DigiKey',10,'Widerstand 100 kΩ, Vishay RCG0603100KFKEA','0603, 1 %; Gate-Pulldown','DigiKey','541-1788-1-ND'],
+ ['DigiKey',10,'Widerstand 4,7 kΩ, Vishay RCA06034K70FKEA','0603, 1 %; Gate-Pulldown','DigiKey','541-2201-1-ND'],
  ['DigiKey',10,'Kondensator 100 nF, Samsung CL10B104KB8NNNC','0603, 50 V, X7R; parallel zum Motor','DigiKey','1276-1000-1-ND'],
  ['DigiKey',5,'LED weiß, Lite-On LTW-C191TS5','0603, hinter dem Lichtleiter','DigiKey','160-1724-1-ND'],
  ['DigiKey',2,'PTC-Sicherung Bourns MF-MSMF050-2','1812, Haltestrom 0,5 A; Dock','DigiKey','MF-MSMF050-2CT-ND'],
@@ -337,7 +337,7 @@ const STEPS=[
   lead:'Der Vibrationsmotor hängt nie direkt am GPIO. Ein N-MOSFET AO3400A schaltet ihn gegen GND, gesteuert über GPIO44 per PWM. Aufbau freiverdrahtet in Schrumpfschlauch.',
   steps:[
    'AO3400A (SOT-23) Beinchen nach oben auf Kapton legen. Von oben gesehen: Pin 1 Gate unten links, Pin 2 Source unten rechts, Pin 3 Drain oben.',
-   '100 kΩ direkt zwischen Gate und Source löten (Gate-Pulldown, hält den Motor beim Booten aus).',
+   '4,7 kΩ direkt zwischen Gate und Source löten (Gate-Pulldown, hält den Motor beim Booten aus).',
    '100 Ω an das Gate löten; an dessen anderes Ende kommt die blaue Leitung zu J1 Pin 12 (GPIO44).',
    'Source mit der schwarzen GND-Leitung verbinden. Sie läuft von J1 Pin 6 über den Treiber weiter zum REC-Taster.',
    'Drain mit der grauen Leitung zum Minuspol des Motors verbinden.',
@@ -381,7 +381,7 @@ const STEPS=[
  {id:'elektrik',ph:'C',t:'Elektrik prüfen',dur:'20 min',fig:'j1',extra:'measure',
   lead:'Prüfpunkt 2. Alle Messungen ohne Akku und ohne USB. Erst wenn jede Zeile stimmt, kommt Strom an die Platine.',
   steps:['Messungen nach der Tabelle durchgehen und abhaken.','Danach nur USB-C anstecken (Akku weiter ab): Board startet, Display wie vorher.','Akku-Polarität ein zweites Mal prüfen, dann Akku einstecken.'],
-  gate:'Prüfpunkt 2: Kein Kurzschluss zu VSYS und 3V3, jede Taste schließt gegen GND, Gate liegt über rund 100 kΩ an GND, LED und Schottky leiten in Durchlassrichtung.',
+  gate:'Prüfpunkt 2: Kein Kurzschluss zu VSYS und 3V3, jede Taste schließt gegen GND, Gate liegt über rund 4,8 kΩ an GND, LED und Schottky leiten in Durchlassrichtung.',
   v3:{show:['brd','swU','swD','swR','bU','bD','bR','drv','mot','ledc','tgt','dio'],hi:'all',ex:6,view:'back',wires:'dev'}},
  // ---------- D ----------
  {id:'frontschale',ph:'D',t:'Frontschale bestücken',dur:'40 min',fig:'front',
@@ -563,11 +563,11 @@ function figMotor(){
  s+=L(120,150,120,180)+`<rect x="64" y="180" width="112" height="62" rx="6" fill="none" stroke="currentColor" stroke-width="2.5"/><text x="120" y="207" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">AO3400A</text><text x="120" y="224" text-anchor="middle" font-size="12" fill="currentColor">D oben · S unten</text>`;
  s+=L(120,242,120,290,'#151515',4)+L(104,290,136,290)+L(110,296,130,296)+L(116,302,124,302)+`<text x="120" y="322" text-anchor="middle" font-size="13" fill="currentColor" font-family="IBM Plex Mono,monospace">GND · Pin 6</text>`;
  s+=L(64,211,40,211)+`<rect x="44" y="203" width="26" height="16" fill="var(--pn)" stroke="currentColor" stroke-width="2"/>`+L(20,211,40,211,'#3d7bd8',4)+`<text x="57" y="196" text-anchor="middle" font-size="12" fill="currentColor">100 Ω</text><text x="4" y="240" font-size="12" fill="currentColor" font-family="IBM Plex Mono,monospace">GPIO44</text><text x="4" y="255" font-size="12" fill="currentColor" font-family="IBM Plex Mono,monospace">Pin 12</text>`;
- s+=L(74,211,74,268)+`<rect x="66" y="248" width="16" height="26" fill="var(--pn)" stroke="currentColor" stroke-width="2"/>`+L(74,274,74,282)+L(74,282,120,282)+`<text x="62" y="300" text-anchor="end" font-size="12" fill="currentColor">100 kΩ</text>`;
+ s+=L(74,211,74,268)+`<rect x="66" y="248" width="16" height="26" fill="var(--pn)" stroke="currentColor" stroke-width="2"/>`+L(74,274,74,282)+L(74,282,120,282)+`<text x="62" y="300" text-anchor="end" font-size="12" fill="currentColor">4,7 kΩ</text>`;
  // SOT-23 Draufsicht
  s+=`<g transform="translate(250 200)"><rect x="0" y="20" width="70" height="44" rx="4" fill="#1b1c1f"/><rect x="29" y="0" width="12" height="20" fill="#b8bcc2"/><rect x="6" y="64" width="12" height="20" fill="#b8bcc2"/><rect x="52" y="64" width="12" height="20" fill="#b8bcc2"/>`;
  s+=`<text x="35" y="47" text-anchor="middle" font-size="11" fill="#ddd">SOT-23</text><text x="48" y="12" font-size="12" fill="currentColor">3 D</text><text x="0" y="100" font-size="12" fill="currentColor">1 G</text><text x="46" y="100" font-size="12" fill="currentColor">2 S</text></g>`;
- return {svg:s+'</svg>',key:[[1,'GPIO44 steuert per PWM, der Motor zieht bis etwa 90 mA aus 3V3.'],[2,'100 kΩ hält das Gate beim Booten auf LOW: Motor bleibt aus.'],[3,'1N4148W fängt die Abschaltspitze der Motorspule ab. Ring (Kathode) an 3V3.',1],[4,'AO3400A von oben: Pin 3 Drain einzeln oben, unten Gate links, Source rechts.']],cap:'Schaltbild Motortreiber und SOT-23-Pinbelegung'}}
+ return {svg:s+'</svg>',key:[[1,'GPIO44 steuert per PWM, der Motor zieht bis etwa 90 mA aus 3V3.'],[2,'4,7 kΩ hält das Gate beim Booten auf LOW: Motor bleibt aus.'],[3,'1N4148W fängt die Abschaltspitze der Motorspule ab. Ring (Kathode) an 3V3.',1],[4,'AO3400A von oben: Pin 3 Drain einzeln oben, unten Gate links, Source rechts.']],cap:'Schaltbild Motortreiber und SOT-23-Pinbelegung'}}
 function figLed(){
  let s=`<svg viewBox="0 0 360 120" role="img" aria-label="Schaltbild LED">`;
  s+=`<text x="4" y="30" font-size="13" fill="currentColor" font-family="IBM Plex Mono,monospace">3V3 Pin 4</text><line x1="20" y1="60" x2="90" y2="60" stroke="#e3312b" stroke-width="4"/><rect x="90" y="51" width="40" height="18" fill="var(--pn)" stroke="currentColor" stroke-width="2"/><text x="110" y="92" text-anchor="middle" font-size="13" fill="currentColor">100 Ω</text>`;
@@ -631,7 +631,7 @@ const MEAS=[
  ['Pin 1 ↔ GND, Taste HOCH gedrückt','Durchgang, losgelassen offen'],
  ['Pin 3 ↔ GND, Taste RUNTER gedrückt','Durchgang, losgelassen offen'],
  ['Pin 5 ↔ GND, Taste REC gedrückt','Durchgang, losgelassen offen'],
- ['Pin 12 (GPIO44) ↔ GND','rund 100 kΩ (100 Ω + 100 kΩ)'],
+ ['Pin 12 (GPIO44) ↔ GND','rund 4,8 kΩ (100 Ω + 4,7 kΩ)'],
  ['Diodentest Rot Pin 4, Schwarz Pin 11','LED glimmt, Anzeige 2,5–3 V'],
  ['Diodentest Rot Ladekontakt +, Schwarz VBUS','0,15–0,4 V; umgekehrt OL'],
  ['Ladekontakt − ↔ USB-C-Schirm','Durchgang'],
@@ -726,7 +726,7 @@ function renderStep(){
 const PARTS={ueberblick:'',bestellen:'',werkzeug:'',vermessen:'Board, Akku, Messschieber, Multimeter',
  drucken:'',nacharbeiten:'Frontschale, Rückdeckel, Bohrer 1,4 und 3,0',passprobe:'Frontschale, Board, Tasten, Schieber, Rückdeckel',
  j1:'Board, Entlötlitze, Flussmittel',taster:'3 × TL6340AF160Q, 3 Tasterböcke, 2K-Epoxid, AWG30, Kapton',
- motor:'AO3400A, 100 Ω, 100 kΩ, 1N4148W, 100 nF, VC0825B002F, Schrumpfschlauch',led:'LED 0603 weiß, 100 Ω, Lichtleiter, AWG30 rot/weiß',
+ motor:'AO3400A, 100 Ω, 4,7 kΩ, 1N4148W, 100 nF, VC0825B002F, Schrumpfschlauch',led:'LED 0603 weiß, 100 Ω, Lichtleiter, AWG30 rot/weiß',
  verdrahten:'Kynar AWG30 farbig, AWG28 rot/schwarz, Kapton','ladepfad':'2 × Mill-Max 3024, B5819W, AWG22, 2K-Epoxid',elektrik:'Multimeter',
  frontschale:'Fensterscheibe, UV-Kleber, Akustikvlies, 2 ePTFE-Membranen, Lichtleiter, LED, 2 O-Ringe 1,8 × 0,6, Tasten, Schieber',
  platine:'Board mit Leitungen, Frontschale',rueckdeckel:'4 Magnete, Motor, Treiberpaket, Schottky, Akku, Klebeband, Silikonschnur',
