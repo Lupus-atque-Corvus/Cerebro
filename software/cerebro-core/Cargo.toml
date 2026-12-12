@@ -9,3 +9,7 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# Zeichnen der Oberfläche auf einen 1-Bit-Puffer, no_std (Freigabe Traum 12.12.2026).
+embedded-graphics = "0.8.2"

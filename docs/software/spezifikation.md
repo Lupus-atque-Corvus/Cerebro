@@ -39,7 +39,7 @@ Folgen:
 - Neue Plugins brauchen kein Firmware-Update. Der Host liefert beim Sync ein Manifest, das Gerät baut daraus das Menü.
 - Die automatische Einordnung aus 2.1 ist das Standard-Plugin „Auto“.
 - Manuelle Tags sind Plugins mit fester Kategorie.
-- Systemeinträge im Menü (WLAN-Einrichtung, Synchronisieren, Akkustand, Anzeige drehen) sind fest in der Firmware.
+- Systemeinträge im Menü (Aufgaben, Synchronisieren, WLAN-Einrichtung, Einstellungen, Info) sind fest in der Firmware. Akkustand steht in der Kopfzeile, Anzeige drehen in den Einstellungen.
 
 Manifest (Vorschlag):
 
@@ -55,13 +55,33 @@ Manifest (Vorschlag):
 }
 ```
 
-### 2.3 Menü trotz langsamem Display (Vorschlag)
+### 2.3 Grafische Oberfläche trotz langsamem Display (Entschieden 11.12.2026, Gestaltung Vorschlag)
 
-Das G-Panel braucht 15 bis 20 s pro Refresh, Waveshare verlangt mindestens 180 s zwischen zwei Refreshs. Ein Menü, das bei jedem Tastendruck das Bild ändert, ist damit nicht bedienbar. Deshalb:
+Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Traum (Auftrag Display, `docs/software/aufträge/auftrag-display.md`): Menüs und Bildschirme laufen trotzdem grafisch über das Display, lange Wartezeiten bis zum nächsten Bild sind akzeptiert.
 
-- Das Menü wird gesprochen: Beim Blättern spielt das Gerät die Ansage des Eintrags (WAV vom Host, per Text-to-Speech erzeugt). Ohne Ansage-Datei: Tonfolge plus Vibrationspulse in Anzahl der Position (bis 5).
-- Das Display zeigt optional eine statische Menüseite mit nummerierten Einträgen, höchstens einmal beim Öffnen und nur, wenn die 180-s-Regel es erlaubt.
-- Das Menümodell in `cerebro-core` ist unabhängig von der Ausgabe. Fällt die Wahl auf das Schwarz/Weiß-Board (0,3 s Teil-Refresh), rendert dasselbe Modell auf dem Display.
+- **Nur Schwarz und Weiß.** Rot und Gelb bleiben vorerst ungenutzt. Kein Dithering, keine Grauflächen; Hervorhebung nur durch Invertieren und Linien.
+- **Refresh-Regeln.** Während aktiver Bedienung (Menü oder Unterseite offen, oder letzte Taste vor weniger als 30 s) dürfen Refreshs direkt aufeinander folgen, jeweils erst nach BUSY frei und Panel-Sleep. Schließt ein Bildschirm, der während der Bedienung geöffnet wurde, von selbst (Menü-Timeout, Meldung), gilt das als Teil der Bedienung: Der Start-Bildschirm folgt sofort, statt bis zu 180 s das alte Bild stehen zu lassen. Meldungen aus dem Hintergrund (etwa ein Sync-Fehler ohne Tastendruck) zählen nicht als Bedienung. Im Ruhezustand höchstens ein Refresh je 180 s und mindestens einer in 24 h. Jeder Refresh wird in NVS mitgezählt.
+- **Nur das neueste Bild.** Ein eigener Anzeige-Task zeichnet nach jedem Refresh den aktuellen Zustand. Zwischenstände werden verworfen, es gibt keine Warteschlange von Bildern. Tasten werden sofort verarbeitet, auch während ein Refresh läuft.
+- **Sofortige Rückmeldung** auf jeden Tastendruck, weil das Bild nachläuft: Klick-Ton oder 20 ms Vibration (3.3).
+- **Wenige Bildwechsel.** Jeder Bildschirm zeigt viel auf einmal. Listen mit 7 nummerierten Einträgen je Seite, Auswahl als invertierte Zeile, Blättern über das Seitenende wechselt die Seite.
+- **Kopfzeile** auf jedem Bildschirm: Akku, WLAN (durchgestrichen ohne Verbindung), Zahl wartender Aufnahmen, „Stand HH:MM“ statt laufender Uhr.
+- **Ansagen** beim Blättern (WAV vom Host) bleiben als Einstellung, Standard aus.
+- **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer.
+- **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Ein Schwarz/Weiß-Panel mit 0,3 s Teil-Refresh läuft ohne Änderung der Oberfläche schneller; dann wird nur der geänderte Bereich neu gezeichnet, nach 5 Teil-Refreshs folgt ein Voll-Refresh. Verbaut ist laut Aufdruck das Panel GDEM0154F61H mit Controller SSD2681 (bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt. Ein zweiter Controller (JD79660 für ein F51H-Panel) wird bei Bedarf per Einstellung gewählt, nicht automatisch erkannt.
+
+Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
+
+| Bildschirm | Inhalt |
+|---|---|
+| Start | Wochentag und Datum, nächste Aufgabe oder nächster Termin, Kurzfassung des Tagesbriefings |
+| Menü | Plugins aus dem Manifest (Standard-Plugin mit „Std“ markiert), danach Aufgaben, Synchronisieren, WLAN einrichten, Einstellungen, Info |
+| Aufnahme | einmal beim Start gezeichnet: REC oder PAUSE, Plugin, Startzeit, Tastenbelegung; kein laufender Zähler |
+| Meldung | Gespeichert, Fehler, Synchronisierung oder WLAN-Einrichtung; nach 30 s oder bei jeder Taste zurück zum Start |
+| Aufgaben | Liste vom Host mit Fälligkeit |
+| Einstellungen | Drehung, Einschalter Taster/Schieber, Ansagen an/aus, Display-Controller, Zurück |
+| Info | Firmware-Version, freier Speicher, IP-Adresse, Host-Adresse |
+
+Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff. Das Werkzeug `software/tools/ui-vorschau` rendert alle Bildschirme mit Beispieldaten als PNG. Ob ein Refresh während einer Aufnahme im Mikrofon hörbar ist (Aufnahme-Bildschirm beim Start, Wechsel auf PAUSE), wird am Board geprüft, sobald die Aufnahme läuft (F3; Auftrag Display, Teil 2, Bildschirm Aufnahme).
 
 ## 3. Bedienung
 
@@ -104,10 +124,12 @@ Erkennung: kurz unter 400 ms, lang ab 600 ms gehalten, doppelt bei zwei kurzen D
 
 | Geste | Wirkung |
 |---|---|
-| HOCH, RUNTER | blättern, Eintrag wird angesagt |
-| REC kurz | einmalig mit diesem Plugin aufnehmen; danach gilt wieder das Standard-Plugin |
+| HOCH, RUNTER | blättern, mit Umlauf über das Listenende; Ansage nur, wenn eingeschaltet |
+| REC kurz | auf einem Plugin: einmalig mit diesem Plugin aufnehmen, danach gilt wieder das Standard-Plugin; auf einem festen Eintrag: öffnen oder ausführen |
 | REC lang | dieses Plugin als Standard setzen |
-| 10 s ohne Eingabe | Menü schließen |
+| 30 s ohne Eingabe | Menü schließen (gilt auch für Aufgaben, Einstellungen und Info) |
+
+**Aufgaben, Einstellungen, Info**: HOCH und RUNTER blättern, REC kurz schaltet die Einstellung um oder führt zurück ins Menü. Auf der Info-Seite führt jede Taste zurück.
 
 **Wiedergabe (Antwort, Briefing, Ansage)**: jede Taste bricht ab.
 
@@ -121,6 +143,7 @@ Erkennung: kurz unter 400 ms, lang ab 600 ms gehalten, doppelt bei zwei kurzen D
 | Frage gesendet | 1 × 60 ms | blinkt bis zur Antwort | |
 | Fehler (keine Karte, Karte voll, kein WLAN bei Frage) | 1 × 400 ms | 3 × schnell | Fehlerton |
 | Akku unter 15 % | 3 × 60 ms beim Aufwachen | | |
+| Jeder Tastendruck außerhalb einer Aufnahme | 20 ms | | oder Klick statt Vibration; Auswahl in F2 |
 
 Rechtlicher Rahmen: Eine laufende Aufnahme muss erkennbar sein (§ 201 StGB). Die LED leuchtet deshalb während jeder Aufnahme, auch bei Fragen; das ist nicht abschaltbar. Das ist keine Rechtsberatung.
 
@@ -164,13 +187,14 @@ Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
 
 | Crate | Aufgabe | Läuft auf |
 |---|---|---|
-| `cerebro-core` | Gestenerkennung, Zustandsautomat, Menümodell, Plugin-Manifest, Dateinamen, Metadaten, Rückmeldemuster; kein Hardwarezugriff; `no_std` mit `alloc` | Gerät und PC, `cargo test` |
+| `cerebro-core` | Gestenerkennung, Zustandsautomat, Oberfläche (Bildschirme, Zeichnen mit `embedded-graphics` auf einen 1-Bit-Puffer, Refresh-Planung), Plugin-Manifest, Dateinamen, Metadaten, Rückmeldemuster; kein Hardwarezugriff; `no_std` mit `alloc` | Gerät und PC, `cargo test` |
 | `cerebro-proto` | Typen und Serialisierung für Upload, Manifest, Status | Gerät und Host |
 | `cerebro-fw` | Firmware auf `esp-idf-svc`: Treiber, Aufnahme, SD, WLAN, Sync, Energie, OTA | Gerät |
-| `cerebro-epd` | Treiber für das G-Panel (JD79660AA), später Schwarz/Weiß | Gerät |
+| `cerebro-epd` | Treiber für das G-Panel (SSD2681, Panel F61H), bei Bedarf JD79660 (F51H) oder Schwarz/Weiß | Gerät |
 | `cerebro-host` | Server, Pipeline, Web-Oberfläche, Plugin-Verwaltung | PC |
+| `cerebro-ui-preview` (`software/tools/ui-vorschau`) | rendert die Bildschirme mit Beispieldaten als PNG nach `docs/software/ui/`; Snapshot-Tests | PC |
 
-Ordner (Vorschlag): `software/` mit einem Cargo-Workspace für `cerebro-core`, `cerebro-proto` und `cerebro-host`. `software/firmware/` ist ein eigenes Cargo-Projekt mit eigener `rust-toolchain.toml` (Kanal `esp`) und `.cargo/config.toml`, das `cerebro-core` und `cerebro-proto` per Pfad einbindet. Grund: Die Firmware braucht das Ziel `xtensa-esp32s3-espidf` mit `build-std`, der Host nicht.
+Ordner (Vorschlag): `software/` mit einem Cargo-Workspace für `cerebro-core`, `cerebro-proto`, `cerebro-host` und die Werkzeuge unter `software/tools/`. `software/firmware/` ist ein eigenes Cargo-Projekt mit eigener `rust-toolchain.toml` (Kanal `esp`) und `.cargo/config.toml`, das `cerebro-core` und `cerebro-proto` per Pfad einbindet. Grund: Die Firmware braucht das Ziel `xtensa-esp32s3-espidf` mit `build-std`, der Host nicht.
 
 ### 5.2 Hardware-Schicht der Firmware
 
@@ -237,7 +261,7 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 
 Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS `_cerebro._tcp`.
 
-Display-Seiten rendert der Host als fertige 200 × 200-Bilder in 2 Bit je Pixel (10 000 Byte). Das Gerät überträgt sie nur ins Panel. Eine Statusseite (Zeit, Akku, wartende Aufnahmen) zeichnet das Gerät selbst mit `embedded-graphics`.
+Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-graphics` aus den Daten vom Host (Manifest, Aufgaben, Briefing-Kurzfassung, nächster Termin). Fertige Bilder vom Host (200 × 200, 2 Bit je Pixel, 10 000 Byte) bleiben als Option für Inhalte, die das Gerät nicht selbst zeichnen kann; das Gerät überträgt sie dann nur ins Panel.
 
 ## 8. Host auf dem PC (Vorschlag)
 
@@ -269,7 +293,7 @@ Jeder Meilenstein ist ein eigener Branch und ein eigener Pull Request. Logik in 
 | F1 | Gestenerkennung und Zustandsautomat in `cerebro-core`, Eingabe-Trait mit BOOT, GPIO1 bis 3 und Konsole, Einschaltlogik `taster`/`schieber` | Tests grün; Gesten über BOOT und Konsole erscheinen im Log |
 | F2 | Haptik (GPIO44), Statuslicht (GPIO43), Töne über ES8311 und Verstärker | Rückmeldemuster aus 3.3 laufen; Ton hörbar |
 | F3 | Aufnahme: ES8311-ADC, I²S 16 kHz mono, WAV auf SD, Metadaten, Marker, Pause, RTC-Zeit | 10 Minuten Aufnahme ohne Aussetzer auf der Karte, am PC abspielbar |
-| F4 | E-Paper-Treiber G-Panel, Statusseite, Bild aus Datei, 180-s-Regel, Drehung um 180° | Statusseite erscheint; Teil-Refresh getestet und Ergebnis dokumentiert |
+| F4 | E-Paper-Treiber G-Panel, Statusseite, Bild aus Datei, Refresh-Regeln aus 2.3, Drehung um 180° (vorgezogen im Auftrag Display, Teil 1) | Statusseite erscheint; Teil-Refresh getestet und Ergebnis dokumentiert |
 | F5 | WLAN mit bis zu 5 Netzen, Einrichtungsportal, Upload, Manifest und Dateien laden; dazu ein Test-Empfänger in `cerebro-host` | Aufnahme landet auf dem PC; Manifest wird geladen |
 | F6 | Frage per REC halten, Antwort und Briefings abspielen | Frage geht hin, Test-Antwort-WAV wird abgespielt |
 | F7 | Menü und Plugins aus dem Manifest, Ansagen | Plugin wählen, aufnehmen, Plugin-ID steht in den Metadaten |

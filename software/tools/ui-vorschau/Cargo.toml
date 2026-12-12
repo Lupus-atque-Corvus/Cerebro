@@ -1,0 +1,16 @@
+[package]
+name = "cerebro-ui-preview"
+description = "Rendert die Bildschirme der Oberfläche mit Beispieldaten als PNG, ohne Board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+cerebro-core = { path = "../../cerebro-core" }
+# PNG-Ausgabe der Vorschau, nur auf dem PC (Freigabe Traum 12.12.2026).
+png = "0.18.1"
+
+[lints]
+workspace = true

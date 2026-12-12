@@ -678,14 +678,14 @@ cargo run                     # baut, flasht, öffnet den Monitor</pre>
 <tr><td class="mono">cerebro-core</td><td>Zustandsautomat Bereit/Aufnahme/Pause/Übertragung, Ringpuffer, Dateinamen; no_std, auf dem PC testbar</td></tr>
 <tr><td class="mono">cerebro-proto</td><td>Typen für Upload, BLE-Steuerung, Statusmeldungen</td></tr>
 <tr><td class="mono">cerebro-fw</td><td>Firmware auf esp-idf-svc: Treiber, Aufnahme, microSD (1-Bit-SDMMC), WLAN-Sync, OTA</td></tr>
-<tr><td class="mono">cerebro-epd</td><td>Treiber für das 4-Farben-Panel (JD79660AA)</td></tr>
+<tr><td class="mono">cerebro-epd</td><td>Treiber für das 4-Farben-Panel (SSD2681, Aufdruck F61H)</td></tr>
 <tr><td class="mono">cerebro-host</td><td>Server auf dem PC: Empfang, Transkription, Auswertung, Suche</td></tr>
 </tbody></table></div>
 <h4>Erste Firmware-Meilensteine</h4>
 <ol>
 <li>Bring-up: GPIO17 halten, GPIO18 abfragen, kontrolliertes Abschalten über den Schieber.</li>
 <li>Tasten mit Entprellung und Wecken aus dem Deep-Sleep; Motor-Puls als Rückmeldung.</li>
-<li>Display: mindestens 180 s zwischen zwei Refreshs, nach jedem Refresh Sleep, einmal in 24 h auffrischen.</li>
+<li>Display: im Ruhezustand mindestens 180 s zwischen zwei Refreshs, während aktiver Bedienung direkt nacheinander; nach jedem Refresh Sleep, einmal in 24 h auffrischen.</li>
 <li>Audio über ES8311 (I²S, 16 kHz mono) auf die microSD, zuerst als WAV.</li>
 <li>Gate aus der Roadmap: 10 Minuten Aufnahme laufen fehlerfrei auf die Karte.</li>
 </ol>
