@@ -47,7 +47,7 @@ Gehäuseteile: x ab linker Außenfläche, y ab unterer Außenfläche, t ab Front
 
 ## Neu erzeugen
 
-Die Skripte liegen in `05_Quellcode/zeichnungen/`. Voraussetzungen: Python 3, CadQuery 2.x, pypdf, `rsvg-convert` (librsvg) und die Schrift osifont.
+Die Skripte liegen in `05_Quellcode/zeichnungen/`. Voraussetzungen: Python 3, CadQuery 2.5 mit OCP 7.7, pypdf, `rsvg-convert` (librsvg) und die Schrift osifont. CadQuery 2.8 (OCP 7.8) passt nicht: `hlr.py` nutzt `TopoDS.Edge_s`, das dort fehlt. Ohne Administratorrechte geht es mit micromamba, zum Beispiel `micromamba create -p env -c conda-forge python=3.11 "cadquery=2.5" "ocp=7.7" librsvg pypdf fontconfig`, osifont nach `~/.local/share/fonts`.
 
 ```
 cd hardware/rev-h/05_Quellcode/zeichnungen
@@ -55,6 +55,10 @@ python3 mkparts.py     # alle Teile als STEP nach brep/
 python3 blaetter.py    # alle Blätter nach out_z/ (SVG, PDF, PNG) und Gesamt-PDF
 ```
 
-Einzelne Blätter: `python3 blaetter.py fs1 fs2 rd` (Kürzel stehen am Ende von `blaetter.py`).
+Einzelne Blätter: `python3 blaetter.py fs1 fs2 rd` (Kürzel stehen am Ende von `blaetter.py`). Dabei entsteht keine neue Gesamt-PDF; die betroffenen Seiten in `Cerebro_RevH_Zeichnungssatz.pdf` dann mit pypdf austauschen.
+
+## Änderungen
+
+- Index B, 12.12.2026: CRB-H-0000 (Blatt 1 bis 3) und CRB-H-0001 (Blatt 1 und 2), Gate-Pulldown -R2 / Pos. 18 von 100 kΩ auf 4,7 kΩ (Vishay RCA06034K70FKEA). Neu erzeugt mit CadQuery 2.5.2 und OCP 7.7 unter WSL Ubuntu; die übrigen Blätter bleiben Index A. Gegenprobe: Das unveränderte Blatt CRB-H-0120 ist mit dieser Umgebung pixelgleich zum Original, bei Blatt 1 und 2 von CRB-H-0000 weicht nur das Schriftfeld ab.
 
 Lizenz: CC BY-NC 4.0, wie das ganze Projekt.
