@@ -189,7 +189,7 @@ cargo install cargo-generate ldproxy espflash
 cargo generate esp-rs/esp-idf-template cargo   # MCU: esp32s3
 ```
 
-Wichtig für die Firmware: GPIO17 sofort nach dem Start auf HIGH setzen und im Deep-Sleep halten, sonst schaltet das Board im Akkubetrieb ab. Das E-Paper braucht mindestens 180 s zwischen zwei Refreshs.
+Wichtig für die Firmware: GPIO17 sofort nach dem Start auf HIGH setzen und im Deep-Sleep halten, sonst schaltet das Board im Akkubetrieb ab. Das E-Paper braucht im Ruhezustand mindestens 180 s zwischen zwei Refreshs; während aktiver Bedienung dürfen Refreshs direkt aufeinander folgen (Einzelheiten in `CLAUDE.md` und der Spezifikation, Abschnitt 2.3).
 
 ## Roadmap
 

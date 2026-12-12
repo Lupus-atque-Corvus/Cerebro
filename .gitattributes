@@ -2,5 +2,6 @@
 *.step binary
 *.pdf binary
 *.png binary
+*.pbm binary
 docs/bauanleitung/index.html linguist-generated
 hardware/rev-h/04_Viewer/viewer_revH.html linguist-generated
