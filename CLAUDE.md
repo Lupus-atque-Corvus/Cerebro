@@ -72,9 +72,9 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 3 | Taste REC | Pull-up, aktiv LOW, weckt aus Deep-Sleep; Strapping-Pin, grüne Onboard-LED |
 | 4 | Akkuspannung | Teiler 200 kΩ / 200 kΩ |
 | 5 | RTC-Interrupt | PCF85063 |
-| 6 | E-Paper Power-Enable | |
+| 6 | E-Paper Power-Enable | LOW = Panel an (am Board bestätigt 17.12.2026) |
 | 7, 21 | Touch | reserviert, nicht benutzen |
-| 8 | E-Paper BUSY | |
+| 8 | E-Paper BUSY | LOW = beschäftigt, HIGH = bereit (am Board bestätigt 17.12.2026) |
 | 9 | E-Paper RST | |
 | 10 | E-Paper D/C | |
 | 11 | E-Paper CS | |

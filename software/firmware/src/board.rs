@@ -33,3 +33,30 @@ pub const STATUS_LED: gpio_num_t = 43;
 
 /// Gate des Motor-MOSFET AO3400A an J1 Pin 12. Zugleich UART0 RXD.
 pub const MOTOR: gpio_num_t = 44;
+
+/// E-Paper-Versorgung: LOW = Panel an (Waveshare `board_power_bsp.cpp`, am Board zu bestätigen).
+pub const EPD_POWER: gpio_num_t = 6;
+
+/// E-Paper BUSY: LOW = beschäftigt (SSD2681).
+pub const EPD_BUSY: gpio_num_t = 8;
+
+/// E-Paper Reset, aktiv LOW.
+pub const EPD_RST: gpio_num_t = 9;
+
+/// E-Paper Daten/Befehl: LOW = Befehl.
+pub const EPD_DC: gpio_num_t = 10;
+
+/// E-Paper Chip-Select.
+pub const EPD_CS: gpio_num_t = 11;
+
+/// E-Paper SPI-Takt.
+pub const EPD_SCLK: gpio_num_t = 12;
+
+/// E-Paper SPI-Daten (SDI des Panels).
+pub const EPD_SDI: gpio_num_t = 13;
+
+/// I²C-Daten (ES8311, PCF85063, SHTC3).
+pub const I2C_SDA: gpio_num_t = 47;
+
+/// I²C-Takt.
+pub const I2C_SCL: gpio_num_t = 48;

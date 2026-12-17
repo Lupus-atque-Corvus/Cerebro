@@ -10,4 +10,5 @@
 
 pub mod battery;
 pub mod levels;
+pub mod shtc3;
 pub mod ui;

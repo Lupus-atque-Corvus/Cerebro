@@ -179,10 +179,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cerebro-epd"
+version = "0.1.0"
+
+[[package]]
 name = "cerebro-fw"
 version = "0.1.0"
 dependencies = [
  "cerebro-core",
+ "cerebro-epd",
  "embuild",
  "esp-idf-svc",
  "log",
