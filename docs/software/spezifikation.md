@@ -251,6 +251,8 @@ Metadaten je Aufnahme:
 }
 ```
 
+Zeiten (F3, `cerebro_core::recording`): Alle Zeiten zählen in Millisekunden ab Aufnahmebeginn auf der Wanduhr, Pausen eingerechnet; `dauer_ms` ist die Gesamtdauer. Das WAV enthält nur Ton ohne die Pausen, seine Länge ist `dauer_ms` minus die Summe der Pausen. `start` ist die Ortszeit mit dem Abstand zu UTC. Höchstens 256 Marker und 64 Pausen je Aufnahme. Die Kennung ist die Startzeit plus vier Hexziffern.
+
 `art` ist `notiz` oder `frage`. `sync` ist `wartet`, `gesendet` oder `bestaetigt`. Gelöscht wird nur nach `bestaetigt` und erst, wenn der Platz knapp wird.
 
 WLAN-Zugangsdaten und das Host-Token liegen in NVS, nie auf der Karte und nie im Repository.
