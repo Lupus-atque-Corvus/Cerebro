@@ -15,6 +15,8 @@
 
 #![cfg_attr(not(test), no_std)]
 
+pub mod bw;
+
 use cerebro_core::ui::display::{Capabilities, Display};
 use cerebro_core::ui::framebuffer::{Area, Framebuffer, HEIGHT, WIDTH};
 
