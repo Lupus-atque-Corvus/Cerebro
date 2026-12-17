@@ -84,7 +84,7 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 15 | I²S SCLK | |
 | 16 | I²S ASDOUT | Mikrofondaten vom Codec |
 | 17 | Power-Hold | sofort HIGH |
-| 18 | PWR-Taster / Schieber | gedrückt = LOW (gemessen in F0) |
+| 18 | PWR-Taster / Schieber | gedrückt = LOW (gemessen in F0); am unmodifizierten Board im Modus `taster` zugleich RUNTER (F1) |
 | 19, 20 | USB D−/D+ | Flashen, Konsole |
 | 33 bis 37 | PSRAM | nicht benutzen |
 | 38 | I²S LRCK | |

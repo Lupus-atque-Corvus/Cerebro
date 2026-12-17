@@ -319,7 +319,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend zum Start | Ollama für die Entwicklung, Claude-API nach OK und mit Kostenlimit |
-| Display: G-Panel oder Schwarz/Weiß | nach dem Teil-Refresh-Test in F4 |
+| Display: G-Panel oder Schwarz/Weiß | Teil-Refresh-Test am G-Panel ergab keinen Zeitgewinn (12,3 s schnell). Wechsel auf das Waveshare-Board ohne G (Teil-Refresh 0,3 s) wird erwogen; Vergleich und Treiber-Vorbereitung in `docs/software/display-bw.md`, Entscheidung offen |
 | Aufnahmeformat | WAV, Opus nach Messung |
 | Companion-App | Modul in TRAUM oder eigene App, nach H6 |
 
