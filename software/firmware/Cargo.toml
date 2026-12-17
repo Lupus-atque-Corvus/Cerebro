@@ -27,6 +27,8 @@ opt-level = "z"
 [features]
 # Display-Messreihe (Auftrag Display, Teil 1) statt des F0-Tastenprotokolls
 display-messung = []
+# Variante 4 (PTLW-Teilfenster) statt der Varianten 1 bis 3
+display-messung-teilfenster = ["display-messung"]
 
 [dependencies]
 esp-idf-svc = "0.54.2"

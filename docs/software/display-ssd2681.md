@@ -10,7 +10,7 @@ Alle Angaben stammen aus den Quellen am Ende. Texte und Abbildungen der Herstell
 - **Die Waveshare-Init passt nicht.** Die ESP-IDF-Komponente `waveshare/epaper_1in54g` und das Waveshare-Beispiel V1 senden JD79660-Befehle (zum Beispiel 0x4D, BTST mit 7 Byte, PSR 0F/29, PLL 08). Am verbauten Panel dürfen sie nicht gesendet werden.
 - **Herstellersequenz für das F61H.** Good Display betreibt das Panel mit wenigen Befehlen und lässt sonst die Reset-Werte stehen. Byte-gleich findet sich dieselbe Folge bei Waveshare, lizenzklar (MIT-Text im Dateikopf) in `epd1in54g_V2.py`; `EPD_1in54g_V2.cpp` enthält sie ohne Lizenztext.
 - **BUSY ist aktiv LOW.** LOW heißt beschäftigt, HIGH heißt bereit. Bei LOW nimmt der Chip keine Befehle an.
-- **Teilfenster vorhanden, Wirkung offen.** 0x83 PTLW ist dokumentiert. Ob das MTP eine Waveform für Teil-Updates enthält, steht nirgends. Der Hersteller wirbt nur mit Voll-Refresh (20 s) und schnellem Modus (12 s).
+- **Teilfenster vorhanden, ohne Zeitgewinn.** 0x83 PTLW wirkt (9 Byte), der Refresh dauert aber 20,55 s wie ein Voll-Refresh. Der Hersteller wirbt nur mit Voll-Refresh (20 s) und schnellem Modus (12 s).
 
 ## Schnittstelle und Pegel
 
@@ -74,7 +74,7 @@ Dokumentiert sind davon nur E0 (CCSET) und E6 (TSSET). Der Modus täuscht eine f
 
 ## Teilfenster 0x83 PTLW
 
-Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befehlstabelle (S. 12) und Bitspalte der Beschreibung (S. 23) zeigen 9 Byte (je ein Nullbyte vor jeder Adresse); die Parameternamen A bis E lassen nur 5 erwarten. Vor dem ersten Senden muss das geklärt sein. Offen ist auch, ob DTM bei PMODE=1 nur die Fensterdaten erwartet. Die Usage Guidelines von Good Display verlangen nach höchstens 5 Teil-Updates ein Voll-Update.
+Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befehlstabelle (S. 12) und Bitspalte der Beschreibung (S. 23) zeigen 9 Byte (je ein Nullbyte vor jeder Adresse); die Parameternamen A bis E lassen nur 5 erwarten. Am Board geklärt am 17.12.2026: Es sind 9 Byte, mit 5 Byte wird das Fenster ignoriert. DTM nimmt bei PMODE=1 sowohl das ganze Bild als auch nur die Fensterdaten an. Das Teil-Update ist nicht schneller als ein Voll-Refresh (20,55 s), siehe `display-messung.md`. Die Usage Guidelines von Good Display verlangen nach höchstens 5 Teil-Updates ein Voll-Update.
 
 ## Lizenzen
 
@@ -98,7 +98,7 @@ Am Board:
 - Farbzuordnung mit Vollflächen.
 - Refresh-Zeiten bei Raumtemperatur.
 - Ob GPIO13 lesbar ist (3-Draht-Halbduplex). Davon hängen die Lesebefehle ab, zum Beispiel 0x70 REV für die Controller-Kennung.
-- Ob 0x83 PTLW ein brauchbares Teil-Update liefert.
+- (erledigt) 0x83 PTLW: Fenster funktioniert, aber ohne Zeitgewinn, siehe `display-messung.md`.
 
 Entschieden von Traum am 17.12.2026:
 - 0xE9 01 und für den schnellen Modus EF, F6 und das nackte A5 dürfen gesendet werden, genau in der Folge des Herstellers.

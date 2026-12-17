@@ -35,7 +35,8 @@ const POWER_SETTLE_MS: u32 = 25;
 
 /// Befehle, die der Treiber senden darf, jeweils mit den erlaubten Datenbytes.
 ///
-/// 0x10 DTM kommt nicht vor, die Bilddaten laufen über [`Epd::send_frame`].
+/// 0x10 DTM kommt nicht vor, die Bilddaten laufen über `Epd::send_frame`.
+/// 0x83 PTLW kommt nicht vor, seine Parameter prüft `Partial::ptlw_bytes`.
 pub const ALLOWED: &[(u8, &[u8])] = &[
     (0x02, &[0x00]), // POF mit Pflicht-Datenbyte
     (0x04, &[]),     // PON
@@ -104,8 +105,100 @@ pub enum Error {
     BusyTimeout,
     /// Befehl und Daten stehen nicht in [`ALLOWED`]; gesendet wurde nichts.
     NotAllowed(u8),
-    /// Das Bild hat nicht [`FRAME_BYTES`] Byte.
+    /// Das Bild hat nicht die zum Modus passende Länge.
     BadFrame,
+}
+
+/// Teilfenster in Pixeln, Grenzen einschließlich, Ursprung oben links.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Window {
+    /// Erste Spalte (HRST).
+    pub x0: u8,
+    /// Letzte Spalte (HRED).
+    pub x1: u8,
+    /// Erste Zeile (VRST).
+    pub y0: u8,
+    /// Letzte Zeile (VRED).
+    pub y1: u8,
+}
+
+impl Window {
+    /// Das ganze Panel (Reset-Werte von PTLW).
+    pub const FULL: Window = Window {
+        x0: 0,
+        x1: 199,
+        y0: 0,
+        y1: 199,
+    };
+
+    fn is_valid(self) -> bool {
+        self.x0 <= self.x1
+            && self.y0 <= self.y1
+            && usize::from(self.x1) < SIZE
+            && usize::from(self.y1) < SIZE
+    }
+
+    /// Bytes eines Fensterbildes, `None` wenn Rand oder Breite nicht auf 4 Pixel fallen.
+    fn data_bytes(self) -> Option<usize> {
+        let width = usize::from(self.x1) - usize::from(self.x0) + 1;
+        let height = usize::from(self.y1) - usize::from(self.y0) + 1;
+        (self.x0.is_multiple_of(4) && width.is_multiple_of(4)).then_some(width / 4 * height)
+    }
+}
+
+/// Länge der PTLW-Parameter. Das Datenblatt widerspricht sich (S. 12 und 23: 9 Byte,
+/// Parameterliste: 5), die Messreihe klärt es am Board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PtlwFormat {
+    /// HRST, HRED, VRST, VRED, PMODE.
+    Five,
+    /// Je ein Nullbyte vor jeder Adresse, dann PMODE.
+    Nine,
+}
+
+/// Was DTM bei einem Teilfenster erwartet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartialData {
+    /// Das ganze Bild ([`FRAME_BYTES`]).
+    FullFrame,
+    /// Nur die Pixel des Fensters, Zeile für Zeile.
+    WindowOnly,
+}
+
+/// Parameter eines Refreshs mit PTLW (0x83).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Partial {
+    /// Fenster.
+    pub window: Window,
+    /// Parameterformat von PTLW.
+    pub format: PtlwFormat,
+    /// Umfang der Bilddaten.
+    pub data: PartialData,
+    /// PMODE: `true` = Teilfenster an, `false` = aus (Voll-Refresh mit gesendetem PTLW).
+    pub enable: bool,
+}
+
+impl Partial {
+    /// PTLW-Parameter und deren Anzahl; `None` bei ungültigem Fenster.
+    fn ptlw_bytes(self) -> Option<([u8; 9], usize)> {
+        let w = self.window;
+        if !w.is_valid() {
+            return None;
+        }
+        let pmode = u8::from(self.enable);
+        Some(match self.format {
+            PtlwFormat::Five => ([w.x0, w.x1, w.y0, w.y1, pmode, 0, 0, 0, 0], 5),
+            PtlwFormat::Nine => ([0, w.x0, 0, w.x1, 0, w.y0, 0, w.y1, pmode], 9),
+        })
+    }
+
+    /// Erwartete Länge der Bilddaten.
+    fn frame_bytes(self) -> Option<usize> {
+        match self.data {
+            PartialData::FullFrame => Some(FRAME_BYTES),
+            PartialData::WindowOnly => self.window.data_bytes(),
+        }
+    }
 }
 
 /// Art des Refreshs.
@@ -115,6 +208,8 @@ pub enum Mode {
     Full,
     /// Schneller Modus mit fester Temperatur (rund 12 s), nur bei Raumtemperatur.
     Fast,
+    /// Voll-Init, dazu PTLW nach PON (Reihenfolge ist eine Annahme, nicht belegt).
+    Partial(Partial),
 }
 
 /// Ergebnis eines Refreshs.
@@ -161,9 +256,21 @@ impl<P: Port> Epd<P> {
     }
 
     fn refresh_inner(&mut self, mode: Mode, frame: &[u8]) -> Result<Report, Error> {
-        if frame.len() != FRAME_BYTES {
-            return Err(Error::BadFrame);
-        }
+        let ptlw = match mode {
+            Mode::Partial(partial) => {
+                let bytes = partial.ptlw_bytes().ok_or(Error::NotAllowed(0x83))?;
+                if partial.frame_bytes() != Some(frame.len()) {
+                    return Err(Error::BadFrame);
+                }
+                Some(bytes)
+            }
+            _ => {
+                if frame.len() != FRAME_BYTES {
+                    return Err(Error::BadFrame);
+                }
+                None
+            }
+        };
         let busy_unpowered = self.port.busy_high();
         self.port.set_power(true);
         self.port.delay_ms(POWER_SETTLE_MS);
@@ -186,6 +293,11 @@ impl<P: Port> Epd<P> {
             self.send(0xA5, &[])?;
         }
         self.send(0x04, &[])?;
+        if let Some((bytes, len)) = ptlw {
+            // Parameter sind oben gegen Fenstergrenzen geprüft, 0x83 kein OTP/MTP.
+            self.port.command(0x83);
+            self.port.data(&bytes[..len]);
+        }
         self.send_frame(frame);
 
         self.send_nowait(0x12, &[0x00])?;
@@ -327,7 +439,7 @@ mod tests {
             }
         }
         fn data(&mut self, data: &[u8]) {
-            let head = data.iter().copied().take(4).collect();
+            let head = data.iter().copied().take(16).collect();
             self.events.push(Ev::Data(data.len(), head));
         }
         fn delay_ms(&mut self, ms: u32) {
@@ -358,7 +470,7 @@ mod tests {
         assert_eq!(ev.first(), Some(&Ev::Power(true)));
         assert_eq!(ev.last(), Some(&Ev::Power(false)));
         // DTM schickt das ganze Bild in einem Datenblock.
-        assert!(ev.contains(&Ev::Data(FRAME_BYTES, std::vec![0x55; 4])));
+        assert!(ev.contains(&Ev::Data(FRAME_BYTES, std::vec![0x55; 16])));
     }
 
     #[test]
@@ -421,6 +533,72 @@ mod tests {
         let mut epd = Epd::new(Mock::new());
         assert_eq!(epd.refresh(Mode::Full, &[0; 10]), Err(Error::BadFrame));
         assert_eq!(epd.port().events, [Ev::Power(false)]);
+    }
+
+    fn partial(format: PtlwFormat, data: PartialData, enable: bool) -> Mode {
+        let window = Window {
+            x0: 0,
+            x1: 199,
+            y0: 88,
+            y1: 111,
+        };
+        Mode::Partial(Partial {
+            window,
+            format,
+            data,
+            enable,
+        })
+    }
+
+    #[test]
+    fn partial_nine_byte_window_is_sent_after_pon() {
+        let mut epd = Epd::new(Mock::new());
+        let mode = partial(PtlwFormat::Nine, PartialData::WindowOnly, true);
+        epd.refresh(mode, &std::vec![0; 1200]).unwrap();
+        assert_eq!(
+            epd.port().cmds(),
+            [0xE9, 0x04, 0x83, 0x10, 0x12, 0x02, 0x07]
+        );
+        let ptlw = Ev::Data(9, std::vec![0, 0, 0, 199, 0, 88, 0, 111, 1]);
+        assert!(epd.port().events.contains(&ptlw));
+        assert!(
+            epd.port()
+                .events
+                .contains(&Ev::Data(1200, std::vec![0; 16]))
+        );
+    }
+
+    #[test]
+    fn partial_five_byte_window_and_pmode_off() {
+        let mut epd = Epd::new(Mock::new());
+        let mode = partial(PtlwFormat::Five, PartialData::FullFrame, false);
+        epd.refresh(mode, &frame()).unwrap();
+        assert!(
+            epd.port()
+                .events
+                .contains(&Ev::Data(5, std::vec![0, 199, 88, 111, 0]))
+        );
+    }
+
+    #[test]
+    fn partial_rejects_bad_window_and_wrong_length() {
+        let mut epd = Epd::new(Mock::new());
+        let bad = Window {
+            x0: 0,
+            x1: 200,
+            y0: 0,
+            y1: 10,
+        };
+        let mode = Mode::Partial(Partial {
+            window: bad,
+            format: PtlwFormat::Nine,
+            data: PartialData::FullFrame,
+            enable: true,
+        });
+        assert_eq!(epd.refresh(mode, &frame()), Err(Error::NotAllowed(0x83)));
+        let mode = partial(PtlwFormat::Nine, PartialData::WindowOnly, true);
+        assert_eq!(epd.refresh(mode, &frame()), Err(Error::BadFrame));
+        assert!(epd.port().cmds().is_empty(), "vor der Prüfung kein Befehl");
     }
 
     #[test]

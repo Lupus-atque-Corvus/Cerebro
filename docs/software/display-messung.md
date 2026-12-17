@@ -2,7 +2,7 @@
 
 Stand 17.12.2026. Panel GDEM0154F61H mit SSD2681 am Waveshare ESP32-S3-ePaper-1.54G, Treiber `software/cerebro-epd`, Messreihe in `software/firmware/src/display_messung.rs` (Feature `display-messung`). Gemessen ist die Zeit von gesendetem DRF (0x12) bis BUSY HIGH. Die Temperatur kommt vom SHTC3 unmittelbar vor dem Refresh. Zwischen zwei Refreshs lagen mindestens 180 s, Temperaturgrenze 15 bis 35 °C.
 
-Stand dieses Berichts: Varianten 1 bis 3 und die Boardprüfungen sind erledigt. Variante 4 (Teilfenster PTLW) steht noch aus, siehe „Offen“.
+Stand dieses Berichts: Varianten 1 bis 4 und die Boardprüfungen sind erledigt. Variante 4 (Teilfenster PTLW) wurde mit dem Feature `display-messung-teilfenster` gemessen.
 
 ## Ergebnis
 
@@ -19,6 +19,26 @@ Stand dieses Berichts: Varianten 1 bis 3 und die Boardprüfungen sind erledigt. 
 - Ausreißer: keine. Alle 16 Refreshs endeten mit BUSY HIGH, kein Timeout.
 
 Frühere Reihe (selbstlaufend, 6 Messungen, ohne Einzelbeschreibung, dann gestoppt): Varianten 1 und 2 mit 20,55 / 20,55 / 20,55 s und 20,55 / 20,55 / 20,55 s bei 26,8 bis 27,6 °C, übereinstimmend mit den Werten oben. Traum sah danach das Schachbrett ohne Auffälligkeit.
+
+## Variante 4: Teilfenster 0x83 PTLW
+
+Fenster 200 × 24 px, Spalten 0 bis 199, Zeilen 88 bis 111, PMODE=1. Ablauf: Voll-Init wie Variante 1 (E9 01), PON, PTLW, DTM, DRF, POF, DSLP. Dass PTLW nach PON kommt, war eine Annahme; es hat funktioniert. Vorher stand das Panel ganz weiß, die Bilddaten waren ganz Schwarz. Nach jedem Versuch folgte ein Voll-Refresh auf Weiß, ebenfalls mit gesendetem PTLW (PMODE=0, ganzes Panel).
+
+| Test | PTLW | DTM | Dauer | Temperatur | Sichtprüfung (Traum) |
+|---|---|---|---|---|---|
+| 4a | 9 Byte | ganzes Bild (10 000 Byte) | 20,55 s | 27,0 °C | schwarzer Streifen in der Mitte, Rest weiß, scharfe Kanten, volle Breite, kein Ghosting |
+| 4b | 9 Byte | nur Fenster (1200 Byte) | 20,55 s | 27,5 °C | Streifen in der Mitte, Rest weiß, sauber |
+| 4c | 5 Byte | ganzes Bild | 20,55 s | 27,8 °C | ganzes Display schwarz, Fenster ignoriert |
+| 4d | 5 Byte | nur Fenster | nicht gemessen | | auf Wunsch von Traum entfallen (nach 4c ohne neue Aussage) |
+| Zurück (3 ×) | 9 oder 5 Byte, PMODE=0 | ganz weiß | 20,55 / 20,55 / 20,55 s | 28,0 / 27,5 / 27,9 °C | alles weiß, kein Rest des Streifens |
+
+Ergebnis:
+
+- **PTLW erwartet 9 Byte**: je ein Nullbyte vor jeder Adresse, danach PMODE (Datenblatt S. 12 und 23). Mit 5 Byte wird das Fenster nicht erkannt. Die Parameterliste A bis E im Datenblatt stimmt so nicht.
+- **DTM liefert bei PMODE=1 beide Formen**: Das ganze Bild (4a) und nur die Fensterdaten (4b) ergeben dasselbe Bild.
+- **Kein Zeitgewinn.** Das Teilfenster braucht 20,55 s wie ein Voll-Refresh, die Fläche ist kleiner, der Refresh nicht schneller. Es ersetzt den schnellen Modus (12,3 s) nicht.
+- Je Versuch ein Teil-Refresh, danach Voll-Refresh auf Weiß; es blieben keine Spuren. Mehrere Teil-Refreshs in Folge (bis 5 nach Hersteller-Hinweis) wurden nicht gemessen.
+- Teilfenster und schneller Modus wurden nicht kombiniert.
 
 ## Am Board geklärt
 
@@ -37,14 +57,15 @@ Die Fast-Init aus ESPHome ist für den JD79660 und wurde am verbauten Panel nich
 
 ## Offen
 
-- Variante 4, Teilfenster 0x83 PTLW: erst klären, ob PTLW 5 oder 9 Byte erwartet. Der Treiber erlaubt den Befehl bisher nicht (Whitelist `ALLOWED`).
 - Reset-Pulsbreiten 2 und 20 ms nicht geprüft; 50 ms funktionieren.
 - GPIO13 als Leseleitung (für 0x70 REV und die MTP-Sicherung) nicht geprüft.
 - Geisterbilder nach mehr als 3 schnellen Läufen in Folge nicht geprüft.
+- Mehrere Teil-Refreshs in Folge und Teilfenster im schnellen Modus nicht geprüft.
+- Standard für die Oberfläche: der schnelle Modus (12,3 s) ist der Kandidat, die Entscheidung liegt bei Traum.
 
 ## Prüfprotokoll mit Log-Auszug vom Board
 
-Firmware v0.1.0, ESP-IDF v5.5.5, Chip ESP32-S3 (v0.2), COM3. Jede Messung wurde einzeln mit BOOT gestartet. Auszug:
+Firmware v0.1.0, ESP-IDF v5.5.5, Chip ESP32-S3 (v0.2), COM3. Jede Messung wurde einzeln mit BOOT gestartet. Auszug Varianten 1 bis 3:
 
 ```
 [221738 ms] MESSUNG variante=1 lauf=1 modus=voll bild=farben temp_c=27.63 drf_ms=20546 busy_fiel=true busy_ohne_strom=true busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=7
@@ -57,4 +78,15 @@ Firmware v0.1.0, ESP-IDF v5.5.5, Chip ESP32-S3 (v0.2), COM3. Jede Messung wurde 
 [1838228 ms] MESSUNG variante=3 lauf=2 modus=schnell bild=halb-invers temp_c=27.94 drf_ms=12313 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=14
 [2141086 ms] MESSUNG variante=3 lauf=3 modus=schnell bild=schach temp_c=27.30 drf_ms=12315 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=15
 [2349634 ms] MESSUNG variante=3-voll lauf=1 modus=voll bild=weiss temp_c=27.10 drf_ms=20550 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=16
+```
+
+Auszug Variante 4 (`--features display-messung-teilfenster`):
+
+```
+[107263 ms] MESSUNG variante=4a-neun-voll lauf=1 modus=teil bild=schwarz temp_c=27.02 drf_ms=20552 busy_fiel=true busy_ohne_strom=true busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=17
+[332210 ms] MESSUNG variante=4-zurueck lauf=1 modus=voll-ptlw bild=weiss temp_c=27.98 drf_ms=20549 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=18
+[570312 ms] MESSUNG variante=4b-neun-fenster lauf=1 modus=teil bild=schwarz temp_c=27.52 drf_ms=20550 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=19
+[858682 ms] MESSUNG variante=4-zurueck lauf=1 modus=voll-ptlw bild=weiss temp_c=27.47 drf_ms=20552 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=20
+[1209009 ms] MESSUNG variante=4c-fuenf-voll lauf=1 modus=teil bild=schwarz temp_c=27.84 drf_ms=20548 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=21
+[1428592 ms] MESSUNG variante=4-zurueck lauf=1 modus=voll-ptlw bild=weiss temp_c=27.94 drf_ms=20545 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=22
 ```

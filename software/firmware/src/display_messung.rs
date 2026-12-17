@@ -9,7 +9,10 @@
 use std::time::{Duration, Instant};
 
 use cerebro_core::shtc3;
-use cerebro_epd::{Color, Epd, Error, FRAME_BYTES, Mode, Port, fill_frame};
+use cerebro_epd::{
+    Color, Epd, Error, FRAME_BYTES, Mode, Partial, PartialData, Port, PtlwFormat, Window,
+    fill_frame,
+};
 use esp_idf_svc::hal::delay::FreeRtos;
 use esp_idf_svc::hal::gpio::{AnyIOPin, Input, Output, Pin, PinDriver, Pull};
 use esp_idf_svc::hal::i2c::{I2cConfig, I2cDriver};
@@ -89,6 +92,8 @@ enum Image {
     Checker,
     /// Ganz weiß.
     White,
+    /// Ganz schwarz.
+    Black,
 }
 
 impl Image {
@@ -99,6 +104,7 @@ impl Image {
             Image::Half { inverted: true } => "halb-invers",
             Image::Checker => "schach",
             Image::White => "weiss",
+            Image::Black => "schwarz",
         }
     }
 
@@ -122,6 +128,7 @@ impl Image {
                 }
             }
             Image::White => Color::White,
+            Image::Black => Color::Black,
         });
         buf
     }
@@ -133,6 +140,87 @@ struct Step {
     run: usize,
     mode: Mode,
     image: Image,
+}
+
+impl Step {
+    /// Bilddaten im Format, das der Modus verlangt.
+    fn frame(&self) -> Vec<u8> {
+        let mut buf = self.image.render();
+        if let Mode::Partial(Partial {
+            data: PartialData::WindowOnly,
+            window: w,
+            ..
+        }) = self.mode
+        {
+            // shortcut: nur für ein schwarzes Bild richtig (alle Bytes 0x00), sonst müsste
+            // das Fenster ausgeschnitten werden; erst bei Bedarf ausbauen.
+            let bytes = usize::from(w.x1 - w.x0 + 1) / 4 * usize::from(w.y1 - w.y0 + 1);
+            buf.truncate(bytes);
+        }
+        buf
+    }
+}
+
+fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Full => "voll",
+        Mode::Fast => "schnell",
+        Mode::Partial(p) if p.enable => "teil",
+        Mode::Partial(_) => "voll-ptlw",
+    }
+}
+
+/// Variante 4 (Feature `display-messung-teilfenster`): Fenster 200 x 24 ab Zeile 88.
+///
+/// Vor jedem Teilversuch steht das Panel ganz weiß; nach jedem folgt ein
+/// Voll-Refresh mit PTLW und PMODE=0 auf ganz weiß (Auftrag Display, Teil 1).
+fn plan_partial() -> Vec<Step> {
+    let window = Window {
+        x0: 0,
+        x1: 199,
+        y0: 88,
+        y1: 111,
+    };
+    let tests = [
+        ("4a-neun-voll", PtlwFormat::Nine, PartialData::FullFrame),
+        ("4b-neun-fenster", PtlwFormat::Nine, PartialData::WindowOnly),
+        ("4c-fuenf-voll", PtlwFormat::Five, PartialData::FullFrame),
+        (
+            "4d-fuenf-fenster",
+            PtlwFormat::Five,
+            PartialData::WindowOnly,
+        ),
+    ];
+    let mut steps = Vec::new();
+    for (variant, format, data) in tests {
+        let partial = |window, enable| {
+            Mode::Partial(Partial {
+                window,
+                format,
+                data: PartialData::FullFrame,
+                enable,
+            })
+        };
+        let teil = Mode::Partial(Partial {
+            window,
+            format,
+            data,
+            enable: true,
+        });
+        steps.push(Step {
+            variant,
+            run: 1,
+            mode: teil,
+            image: Image::Black,
+        });
+        steps.push(Step {
+            variant: "4-zurueck",
+            run: 1,
+            mode: partial(Window::FULL, false),
+            image: Image::White,
+        });
+    }
+    steps
 }
 
 fn plan() -> Vec<Step> {
@@ -270,7 +358,11 @@ pub fn run(p: Peripherals) -> Result<(), EspError> {
         board::EPD_POWER
     );
 
-    let steps = plan();
+    let steps = if cfg!(feature = "display-messung-teilfenster") {
+        plan_partial()
+    } else {
+        plan()
+    };
     let total = steps.len();
     for (index, step) in steps.iter().enumerate() {
         if index > 0 {
@@ -301,11 +393,7 @@ pub fn run(p: Peripherals) -> Result<(), EspError> {
             );
             break;
         }
-        let mode = if step.mode == Mode::Fast {
-            "schnell"
-        } else {
-            "voll"
-        };
+        let mode = mode_name(step.mode);
         info!(
             "Messung {}/{}: Variante {} Lauf {} Modus {mode} Bild {} bei {} °C",
             index + 1,
@@ -327,7 +415,7 @@ pub fn run(p: Peripherals) -> Result<(), EspError> {
         refreshes += 1;
         // Vor dem Refresh zählen: Auch ein abgebrochener Versuch belastet das Panel.
         nvs.set_u32("refreshes", refreshes)?;
-        match epd.refresh(step.mode, &step.image.render()) {
+        match epd.refresh(step.mode, &step.frame()) {
             Ok(report) => info!(
                 "MESSUNG variante={} lauf={} modus={mode} bild={} temp_c={} drf_ms={} busy_fiel={} \
                  busy_ohne_strom={} busy_nach_reset={} reset_bis_busy_ms={} refreshs_nvs={refreshes}",
