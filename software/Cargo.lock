@@ -44,7 +44,6 @@ name = "cerebro-epd"
 version = "0.1.0"
 dependencies = [
  "cerebro-core",
- "embedded-graphics",
 ]
 
 [[package]]

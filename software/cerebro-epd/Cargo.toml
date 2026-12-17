@@ -13,7 +13,3 @@ workspace = true
 [dependencies]
 # Anzeige-Trait und Framebuffer (interne Abhängigkeit, kein neues externes Crate)
 cerebro-core = { path = "../cerebro-core" }
-
-[dev-dependencies]
-# nur für Testbilder; dieselbe Version wie in cerebro-core
-embedded-graphics = "0.8.2"

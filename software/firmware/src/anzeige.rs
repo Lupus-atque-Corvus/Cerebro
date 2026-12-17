@@ -48,16 +48,34 @@ static mut LAST_REFRESH: LastRefresh = LastRefresh {
     unix_s: 0,
 };
 
+/// Was die Anzeige zeigen soll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    /// Statusseite (Info-Bildschirm).
+    Status,
+    /// Bild von der SD-Karte (`sd::IMAGE_PATH`); fehlt es, erscheint die Statusseite.
+    Image,
+}
+
 /// Auftrag an den Task. Klein gehalten: Der Haupttask hat nur 8 KB Stapel, ein
 /// Puffer mit 5 KB samt Kopien läuft dort über (gemessen 17.12.2026). Gezeichnet
 /// wird deshalb im Anzeige-Task.
-struct Latest {
-    free_heap_kb: u32,
-    active: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Request {
+    /// Inhalt.
+    pub content: Content,
+    /// Freier Heap in KB für die Statusseite.
+    pub free_heap_kb: u32,
+    /// Akkustand für die Kopfzeile, `None` ohne Akku.
+    pub battery_percent: Option<u8>,
+    /// Anzeige um 180° drehen.
+    pub rotate_180: bool,
+    /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
+    pub active: bool,
 }
 
 struct Shared {
-    latest: Mutex<Option<Latest>>,
+    latest: Mutex<Option<Request>>,
     changed: Condvar,
 }
 
@@ -85,6 +103,7 @@ impl Anzeige {
             Gpio13<'static>,
         ),
         i2c: (Gpio47<'static>, Gpio48<'static>),
+        nvs: EspDefaultNvsPartition,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             latest: Mutex::new(None),
@@ -95,22 +114,17 @@ impl Anzeige {
             .name("anzeige".into())
             .stack_size(STACK_BYTES)
             .spawn(move || {
-                if let Err(err) = task(&task_shared, spi2, i2c0, epd, i2c) {
+                if let Err(err) = task(&task_shared, spi2, i2c0, epd, i2c, nvs) {
                     error!("Anzeige-Task beendet: {err}");
                 }
             })?;
         Ok(Self { shared })
     }
 
-    /// Gibt den neuesten Stand der Statusseite ab und ersetzt einen noch nicht gezeigten.
-    ///
-    /// `active`: Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
-    pub fn submit(&self, free_heap_kb: u32, active: bool) {
+    /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
+    pub fn submit(&self, request: Request) {
         if let Ok(mut latest) = self.shared.latest.lock() {
-            *latest = Some(Latest {
-                free_heap_kb,
-                active,
-            });
+            *latest = Some(request);
             self.shared.changed.notify_one();
         }
     }
@@ -130,9 +144,10 @@ fn task(
         Gpio13<'static>,
     ),
     i2c: (Gpio47<'static>, Gpio48<'static>),
+    nvs: EspDefaultNvsPartition,
 ) -> Result<(), EspError> {
     let Hw { port, mut i2c } = epd_hw::open(spi2, i2c0, epd, i2c)?;
-    let nvs = EspNvs::new(EspDefaultNvsPartition::take()?, "epd", true)?;
+    let nvs = EspNvs::new(nvs, "epd", true)?;
     let count = nvs.get_u32("refreshes")?.unwrap_or(0);
     info!("Anzeige: bisher {count} Refreshs in NVS");
 
@@ -151,10 +166,7 @@ fn task(
     }
 
     loop {
-        let Latest {
-            free_heap_kb,
-            active,
-        } = {
+        let request = {
             let guard = shared.latest.lock().map_err(|_| poisoned())?;
             let mut guard = shared
                 .changed
@@ -162,7 +174,8 @@ fn task(
                 .map_err(|_| poisoned())?;
             guard.take().ok_or_else(poisoned)?
         };
-        let frame = status_frame(free_heap_kb);
+        let frame = frame_for(&request);
+        let active = request.active;
         let now = now_ms();
         if now < blocked_until_ms {
             continue;
@@ -239,11 +252,22 @@ fn remaining_idle_ms() -> u64 {
     IDLE_MIN_INTERVAL_MS.saturating_sub(elapsed_ms)
 }
 
-/// Statusseite: Info-Bildschirm mit den Daten, die das Gerät heute hat.
-///
-/// Akku, Uhr, WLAN und Host gibt es noch nicht (F8, F5); die Kopfzeile zeigt
-/// „keine Messung“ und kein „Stand“.
-pub fn status_frame(free_heap_kb: u32) -> Framebuffer {
+fn frame_for(request: &Request) -> Framebuffer {
+    if request.content == Content::Image {
+        match load_image(request.rotate_180) {
+            Ok(frame) => return frame,
+            Err(err) => warn!("Anzeige: Bild nicht lesbar ({err}), zeige Statusseite"),
+        }
+    }
+    status_frame(request)
+}
+
+fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
+    let data = std::fs::read(crate::sd::IMAGE_PATH).map_err(|err| err.to_string())?;
+    Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
+}
+
+fn status_frame(request: &Request) -> Framebuffer {
     let data = UiData {
         header: Header {
             battery_percent: None,
@@ -258,14 +282,14 @@ pub fn status_frame(free_heap_kb: u32) -> Framebuffer {
         default_plugin: 0,
         tasks: &[],
         settings: Settings {
-            rotate_180: false,
+            rotate_180: request.rotate_180,
             power_switch: PowerSwitch::Button,
             announcements: false,
             controller: Controller::Ssd2681,
         },
         info: Info {
             firmware: env!("CARGO_PKG_VERSION"),
-            free_heap_kb,
+            free_heap_kb: request.free_heap_kb,
             ip: None,
             host: None,
         },

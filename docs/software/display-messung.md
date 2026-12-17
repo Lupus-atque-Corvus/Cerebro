@@ -15,7 +15,7 @@ Stand dieses Berichts: Varianten 1 bis 4 und die Boardprüfungen sind erledigt. 
 
 - Schwarz/Weiß ist im Voll-Refresh nicht schneller als vier Farben.
 - Der schnelle Modus spart rund 8,2 s je Bildwechsel (12,3 s statt 20,5 s) und blieb nach drei Läufen ohne sichtbare Geisterbilder. Die Regel „nach höchstens 5 schnellen Refreshs ein Voll-Refresh“ gilt weiter; mehr als 3 schnelle in Folge wurden nicht geprüft.
-- Standard für die Oberfläche: der schnelle Modus, siehe „Entscheidung“.
+- Standard für die Oberfläche: der schnelle Modus, siehe „Entscheidung“. In der Oberfläche (F4) liefen 5 schnelle Refreshs in Folge ohne Geisterbild, danach ein Voll-Refresh (`f4-pruefprotokoll.md`).
 - Ausreißer: keine. Alle 16 Refreshs endeten mit BUSY HIGH, kein Timeout.
 
 Frühere Reihe (selbstlaufend, 6 Messungen, ohne Einzelbeschreibung, dann gestoppt): Varianten 1 und 2 mit 20,55 / 20,55 / 20,55 s und 20,55 / 20,55 / 20,55 s bei 26,8 bis 27,6 °C, übereinstimmend mit den Werten oben. Traum sah danach das Schachbrett ohne Auffälligkeit.
@@ -55,12 +55,19 @@ Ergebnis:
 
 Die Fast-Init aus ESPHome ist für den JD79660 und wurde am verbauten Panel nicht gesendet. Die Unterschiede zur F61H-Folge stehen in `display-ssd2681.md`, Abschnitt „Abgleich mit den JD79660-Sequenzen“ (`jd79660.py` MIT; der C++-Teil unter GPLv3 ist nur gelesen). Kern: E6 5D nach PON gegenüber E6 5C vor PON, A5 mit Datenbyte 00 gegenüber A5 ohne Daten, EF und F6 nur beim F61H.
 
+## Reset, Lesbarkeit von GPIO13, MTP (Feature `display-ident`)
+
+| Punkt | Ergebnis |
+|---|---|
+| GPIO13 lesbar | ja: REV (0x70) liefert `48 01 01`, abgetastet auf HIGH, ohne Dummy-Bit (Halbduplex, von Hand getaktet) |
+| Reset 50 ms / 20 ms / 2 ms | alle drei: BUSY HIGH und REV `48 01 01` danach. Das Board schaltet bei keiner Breite ab. Standard bleibt 50 ms (Hersteller) |
+| MTP_STAT / PGM_STAT | `01 06 2d` / `00` |
+| MTP-Sicherung | 4096 Byte, zweimal identisch gelesen, `waveform/werk-mtp.bin` |
+
 ## Offen
 
-- Reset-Pulsbreiten 2 und 20 ms nicht geprüft; 50 ms funktionieren.
-- GPIO13 als Leseleitung (für 0x70 REV und die MTP-Sicherung) nicht geprüft.
-- Geisterbilder nach mehr als 3 schnellen Läufen in Folge nicht geprüft.
-- Mehrere Teil-Refreshs in Folge und Teilfenster im schnellen Modus nicht geprüft.
+- Mehr als 5 schnelle Refreshs in Folge sind laut Hersteller-Hinweis nicht vorgesehen und wurden nicht gemessen.
+- Mehrere Teil-Refreshs in Folge und Teilfenster im schnellen Modus: bewusst nicht gemessen, weil das Teilfenster keine Zeit spart (Variante 4).
 
 ## Entscheidung
 
@@ -92,4 +99,20 @@ Auszug Variante 4 (`--features display-messung-teilfenster`):
 [858682 ms] MESSUNG variante=4-zurueck lauf=1 modus=voll-ptlw bild=weiss temp_c=27.47 drf_ms=20552 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=20
 [1209009 ms] MESSUNG variante=4c-fuenf-voll lauf=1 modus=teil bild=schwarz temp_c=27.84 drf_ms=20548 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=21
 [1428592 ms] MESSUNG variante=4-zurueck lauf=1 modus=voll-ptlw bild=weiss temp_c=27.94 drf_ms=20545 busy_fiel=true busy_ohne_strom=false busy_nach_reset=true reset_bis_busy_ms=0 refreshs_nvs=22
+```
+
+Auszug Lesewerkzeug (`--features display-ident`, ohne die 128 MTP-Zeilen):
+
+```
+[3688 ms] REV (0x70) mit ReadMode { sample_on_low: false, dummy_bits: 0 }: 480101
+[3690 ms] REV (0x70) mit ReadMode { sample_on_low: true, dummy_bits: 0 }: 480101
+[3691 ms] REV (0x70) mit ReadMode { sample_on_low: false, dummy_bits: 1 }: 900202
+[3692 ms] REV (0x70) mit ReadMode { sample_on_low: true, dummy_bits: 1 }: 900202
+[3692 ms] GPIO13 ist lesbar, Leseart ReadMode { sample_on_low: false, dummy_bits: 0 }
+[3818 ms] RESET_PULS ms=50 busy_high=true rev=480101 ok=true
+[3914 ms] RESET_PULS ms=20 busy_high=true rev=480101 ok=true
+[3991 ms] RESET_PULS ms=2 busy_high=true rev=480101 ok=true
+[4116 ms] PGM_STAT (0xA3) 00 | MTP_STAT (0xA4) 01062d
+[5296 ms] MTP gelesen: 4096 Byte, beide Lesungen gleich: true
+[5297 ms] MTP: 4059 Byte ungleich 0x00, 2805 Byte ungleich 0xFF
 ```

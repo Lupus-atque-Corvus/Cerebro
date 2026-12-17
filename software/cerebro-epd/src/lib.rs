@@ -717,24 +717,31 @@ mod tests {
         assert!(epd.port().cmds().is_empty(), "vor der Prüfung kein Befehl");
     }
 
+    /// Testbild: Streifenmuster 0xAA (abwechselnd schwarz und weiß), Pixel (0,0) schwarz.
     fn drawn_frame() -> Framebuffer {
-        use embedded_graphics::pixelcolor::BinaryColor;
-        use embedded_graphics::prelude::*;
-        let mut fb = Framebuffer::new(false);
-        Pixel(Point::new(0, 0), BinaryColor::On)
-            .draw(&mut fb)
-            .unwrap();
-        fb
+        let mut pbm = std::vec::Vec::from(*b"P4\n200 200\n");
+        pbm.extend(core::iter::repeat_n(0xAA, 5000));
+        Framebuffer::from_pbm(&pbm, false).unwrap()
     }
 
     #[test]
     fn pack_framebuffer_maps_black_and_white() {
+        let fb = drawn_frame();
         let mut out = std::vec![0u8; FRAME_BYTES];
-        pack_framebuffer(&drawn_frame(), &mut out);
-        // Pixel (0,0) schwarz = 00, die drei nächsten weiß = 01
-        assert_eq!(out[0], 0b00_01_01_01);
-        assert_eq!(out[1], 0x55);
-        assert_eq!(out[FRAME_BYTES - 1], 0x55);
+        pack_framebuffer(&fb, &mut out);
+        // Pixel (0,0) schwarz = 00, (1,0) weiß = 01, ...
+        assert_eq!(out[0], 0b00_01_00_01);
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let code = out[y * (SIZE / 4) + x / 4] >> (6 - 2 * (x % 4)) & 0b11;
+                let expected = if fb.is_black(x as u32, y as u32) {
+                    0
+                } else {
+                    1
+                };
+                assert_eq!(code, expected, "Pixel {x},{y}");
+            }
+        }
     }
 
     fn panel(mock: Mock, buf: &mut [u8]) -> GPanel<'_, Mock> {

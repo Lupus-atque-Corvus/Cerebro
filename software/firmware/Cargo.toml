@@ -29,6 +29,8 @@ opt-level = "z"
 display-messung = []
 # Variante 4 (PTLW-Teilfenster) statt der Varianten 1 bis 3
 display-messung-teilfenster = ["display-messung"]
+# Lesewerkzeug: REV, Reset-Pulsbreiten, MTP rein lesend (Auftrag Display, Teil 1 und 3)
+display-ident = []
 
 [dependencies]
 esp-idf-svc = "0.54.2"

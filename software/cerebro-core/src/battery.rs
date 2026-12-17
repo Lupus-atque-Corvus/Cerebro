@@ -37,9 +37,88 @@ pub fn mean_mv(samples: &[u16]) -> Option<u16> {
     u16::try_from((sum + count / 2) / count).ok()
 }
 
+/// Entladekurve einer Li-Ion-Zelle (1S) im Ruhezustand: (mV, Prozent).
+///
+/// Annahme: allgemeine Kurve für Li-Ion/LiPo, nicht am verbauten Akku
+/// gemessen. F8 (Akkuwarnung) kalibriert sie mit einer Entladung am Board.
+const DISCHARGE_CURVE: [(u32, u8); 12] = [
+    (3_270, 0),
+    (3_610, 5),
+    (3_690, 10),
+    (3_730, 20),
+    (3_770, 30),
+    (3_800, 40),
+    (3_840, 50),
+    (3_870, 60),
+    (3_950, 70),
+    (4_020, 80),
+    (4_110, 90),
+    (4_200, 100),
+];
+
+/// Unter dieser Spannung gilt: kein Akku angeschlossen, der Pin schwebt.
+const NO_BATTERY_BELOW_MV: u32 = 2_500;
+
+/// Akkustand in Prozent (in 5er-Schritten) aus der Akkuspannung in mV.
+///
+/// `None`, wenn kein Akku erkannt wird. Über 4,2 V zeigt es 100.
+#[must_use]
+pub fn battery_percent(mv: u32) -> Option<u8> {
+    if mv < NO_BATTERY_BELOW_MV {
+        return None;
+    }
+    let (last_mv, last_pct) = DISCHARGE_CURVE[DISCHARGE_CURVE.len() - 1];
+    if mv >= last_mv {
+        return Some(last_pct);
+    }
+    let mut prev = DISCHARGE_CURVE[0];
+    if mv <= prev.0 {
+        return Some(prev.1);
+    }
+    for &(next_mv, next_pct) in &DISCHARGE_CURVE[1..] {
+        if mv <= next_mv {
+            let span = next_mv - prev.0;
+            let pct = u32::from(prev.1) + (mv - prev.0) * u32::from(next_pct - prev.1) / span;
+            // Auf 5 % runden, damit Messrauschen die Anzeige nicht ständig ändert.
+            return Some(u8::try_from((pct + 2) / 5 * 5).unwrap_or(100));
+        }
+        prev = (next_mv, next_pct);
+    }
+    Some(last_pct)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_without_battery_is_none() {
+        assert_eq!(battery_percent(0), None);
+        assert_eq!(battery_percent(2_499), None);
+    }
+
+    #[test]
+    fn percent_follows_curve_in_steps_of_five() {
+        assert_eq!(battery_percent(3_000), Some(0));
+        assert_eq!(battery_percent(3_840), Some(50));
+        assert_eq!(battery_percent(4_200), Some(100));
+        assert_eq!(battery_percent(4_350), Some(100));
+        // zwischen 3840 (50) und 3870 (60): 3855 -> 55
+        assert_eq!(battery_percent(3_855), Some(55));
+        for mv in (2_500..4_400).step_by(7) {
+            assert_eq!(battery_percent(mv).unwrap() % 5, 0, "{mv} mV");
+        }
+    }
+
+    #[test]
+    fn percent_never_decreases_with_voltage() {
+        let mut last = 0;
+        for mv in 2_500..4_400 {
+            let p = battery_percent(mv).unwrap();
+            assert!(p >= last, "{mv} mV: {p} < {last}");
+            last = p;
+        }
+    }
 
     #[test]
     fn divider_doubles_the_adc_voltage() {
