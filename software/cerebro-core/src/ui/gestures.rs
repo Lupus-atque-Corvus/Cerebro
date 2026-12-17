@@ -181,6 +181,23 @@ impl Recognizer {
     }
 }
 
+/// Rohpegel der drei logischen Tasten (HOCH, RUNTER, REC) aus den Pins
+/// (`true` = gedrückt). Auf dem unmodifizierten Board sind nur BOOT und PWR
+/// bestückt (Spezifikation 4): BOOT zählt als REC, und im Modus `taster` zählt
+/// PWR als RUNTER (`pwr_is_down`). Im Modus `schieber` ist PWR der Schalter und
+/// keine Taste.
+#[must_use]
+pub const fn logical_buttons(
+    up: bool,
+    down: bool,
+    rec: bool,
+    boot: bool,
+    pwr: bool,
+    pwr_is_down: bool,
+) -> [bool; 3] {
+    [up, down || (pwr_is_down && pwr), rec || boot]
+}
+
 /// Liest eine Konsolenzeile wie `hoch`, `runter`, `rec`, `rec lang` oder
 /// `hoch doppelt` (Spezifikation 4, Punkt 3). Ohne Zusatz gilt „kurz“.
 #[must_use]
@@ -331,6 +348,28 @@ mod tests {
         let kinds: Vec<_> = events.iter().map(|e| e.1).collect();
         assert!(kinds.contains(&g(Button::Rec, Press::Short)));
         assert!(kinds.contains(&g(Button::Up, Press::Short)));
+    }
+
+    #[test]
+    fn two_button_board_maps_boot_to_rec_and_pwr_to_down() {
+        assert_eq!(
+            logical_buttons(false, false, false, true, false, true),
+            [false, false, true]
+        );
+        assert_eq!(
+            logical_buttons(false, false, false, false, true, true),
+            [false, true, false]
+        );
+        // Schieber: PWR ist keine Taste.
+        assert_eq!(
+            logical_buttons(false, false, false, false, true, false),
+            [false; 3]
+        );
+        // Echte Taster haben Vorrang nicht, sie addieren sich.
+        assert_eq!(
+            logical_buttons(true, true, true, false, false, true),
+            [true; 3]
+        );
     }
 
     #[test]

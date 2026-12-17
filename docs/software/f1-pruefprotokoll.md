@@ -24,6 +24,10 @@ Stand 17.12.2026 (nachts, ohne Nutzer am Board). Firmware v0.1.0, Board ESP32-S3
 | Taste während das SD-Bild steht | verlässt nur das Bild, die Geste verfällt (keine unsichtbare Umstellung) |
 | Mehrere Eingaben während eines Refreshs | werden zusammengefasst, es zählt der neueste Stand |
 
+## Zwei-Tasten-Betrieb am unmodifizierten Board
+
+BOOT ist REC. PWR (GPIO18, am Board fest verlötet) ist im Modus `taster` zugleich RUNTER; PWR zählt erst nach dem ersten Loslassen, damit das Halten zum Einschalten nichts auslöst. HOCH gibt es nur per Konsole. Die Zuordnung ist in `logical_buttons` getestet (Tests grün); der echte Druck auf PWR ist nicht geprüft.
+
 ## Nicht geprüft (braucht Hand am Board)
 
 - Physischer Druck auf BOOT: kurz und lang aus echten Tastenpegeln, Prellen am echten Taster. Die Erkennung ist nur mit simulierten Pegeln getestet.

@@ -18,7 +18,7 @@ use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
 use cerebro_core::ui::data::PowerSwitch;
-use cerebro_core::ui::gestures::{KeyEvent, Recognizer, parse_console};
+use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
 use cerebro_core::ui::state::{Action, Event, Screen, Ui};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
@@ -271,11 +271,12 @@ fn run(
     let mut ui = Ui::new();
     let mut recognizer = Recognizer::new();
     let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
+    let mut pwr_armed = false;
     let console = konsole::start()
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild"
     );
     let mut next_battery = Instant::now();
     loop {
@@ -298,11 +299,17 @@ fn run(
         // Gesten aus den Tasten (BOOT zählt als REC) und aus der Konsole.
         let now = now_ms();
         let mut gestures: Vec<Gesture> = Vec::new();
-        let raw = [
+        // Wer PWR zum Einschalten hält, löst damit keine Taste aus: PWR zählt erst nach dem ersten Loslassen.
+        let pwr_low = inputs[4].1.is_low();
+        pwr_armed |= !pwr_low;
+        let raw = logical_buttons(
             inputs[1].1.is_low(),
             inputs[2].1.is_low(),
-            inputs[0].1.is_low() || inputs[3].1.is_low(),
-        ];
+            inputs[3].1.is_low(),
+            inputs[0].1.is_low(),
+            pwr_low && pwr_armed,
+            request.power_switch == PowerSwitch::Button,
+        );
         recognizer.update(raw, now, &mut |event| match event {
             KeyEvent::Gesture(gesture) => gestures.push(gesture),
             KeyEvent::LongReleased(button) => info!("Taste {button:?}: lang gehalten, losgelassen"),

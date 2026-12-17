@@ -104,7 +104,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 - „Lang“ wird schon beim Halten gemeldet (nach 600 ms), nicht erst beim Loslassen; das Loslassen danach kommt als eigenes Ereignis (`LongReleased`, für Push-to-talk in F6).
 - Ein Druck zwischen 400 und 600 ms ergibt keine Geste.
 - „Doppelt“ gibt es nur bei HOCH. Dort kommt „kurz“ erst nach Ablauf des Fensters von 350 ms; bei REC und RUNTER sofort beim Loslassen.
-- BOOT (GPIO0) zählt als REC. BOOT lang dreht nicht mehr (F4); die Drehung steht in den Einstellungen.
+- BOOT (GPIO0) zählt als REC. Auf dem unmodifizierten Board ist PWR (GPIO18, fest verlötet) im Modus `taster` zugleich RUNTER (kurz: Menü und Blättern; lang ab 600 ms: Status ansagen; 2 s halten: ausschalten, F8). Wer PWR beim Einschalten hält, löst damit nichts aus; PWR zählt erst nach dem ersten Loslassen. HOCH gibt es nur per Konsole, im Menü genügt RUNTER wegen des Umlaufs. BOOT lang dreht nicht mehr (F4); die Drehung steht in den Einstellungen.
 - Konsole: `hoch`, `runter`, `rec`, jeweils mit `kurz`, `lang` oder `doppelt`; dazu `bild` (zeigt das Bild `/sdcard/bild.pbm` im Wechsel mit der Oberfläche).
 - Einschaltlogik: `cerebro_core::power`; das Herunterfahren selbst folgt mit F8, bis dahin steht nur eine Warnung im Log.
 
