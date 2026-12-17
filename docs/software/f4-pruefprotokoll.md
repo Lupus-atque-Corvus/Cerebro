@@ -108,3 +108,16 @@ Auszug zweiter Lauf (SD, Drehung, schnelle Refreshs):
 | Uhr PCF85063 | Control_1 las nach dem Einschalten `0x80` (EXT_TEST gesetzt): die Uhr stand still (zwei Resets im Abstand von 34 s lasen dieselbe Zeit). Die Firmware löscht EXT_TEST und STOP beim Start; danach läuft die Uhr mit der PC-Uhr |
 | Uhr stellen | Bis der Host-Sync (F5) stellt, setzt die Firmware die Uhr auf den Bauzeitpunkt (MEZ/MESZ), wenn sie ungültig ist oder davor steht; sie geht dadurch um die Zeit zwischen Bauen und Flashen nach (rund 30 s) |
 | Drehung zurückgestellt | BOOT 4,6 s gehalten: Drehung aus, Anzeige normal |
+
+Log-Auszug Nachtrag (Uhr, Akku-Diagnose, Endstand):
+
+```
+[3679 ms] Uhr: Control_1 war 0x80, jetzt 0x00: true
+[3682 ms] Uhr: war Some(DateTime { date: Date { year: 2026, month: 12, day: 18 }, time: Time { hour: 0, minute: 12 }, second: 55 }), auf Bauzeitpunkt gestellt: true
+[3715 ms] AKKU_DIAG vorheriger Lauf, mV je Sekunde ab Start: [4110, 4118, 4114, 4114, 4114, 4116, 4114, 4114, 4114, 4114, 4112, 4112, 4114, 4108, 4114, 4114, 4116, 4116, 4114, 4114, 4112, 41
+[3733 ms] Uhr: 00:07:49 18.12.2026
+[3767 ms] AKKU_DIAG vorheriger Lauf, mV je Sekunde ab Start: [4156, 4158, 4156, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4156, 4158, 4158, 4158, 4158, 4160, 4158, 4158, 41
+[3679 ms] Uhr: 00:15:55 18.12.2026
+[183771 ms] Anzeige: Refresh 49 bei 26.65 °C
+[204704 ms] Anzeige: fertig nach 20932 ms
+```
