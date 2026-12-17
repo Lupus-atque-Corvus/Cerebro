@@ -3,6 +3,7 @@
 //! RUNTER, REC und PWR sowie die Akkuspannung im Log.
 
 mod board;
+mod display_messung;
 
 use std::time::{Duration, Instant};
 
@@ -132,6 +133,11 @@ fn run(
     let reset_reason_text = reset_reason_name(reset_reason);
 
     let p = Peripherals::take()?;
+
+    // Messreihe statt F0-Protokoll: Die Pins gehören dann dem Display-Treiber.
+    if cfg!(feature = "display-messung") {
+        return display_messung::run(p);
+    }
 
     // Status-LED aus (aktiv LOW) und Motor-Gate aus. Auf dem unmodifizierten
     // Board hängt an beiden Pins nichts; konfiguriert werden sie trotzdem.

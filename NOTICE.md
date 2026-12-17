@@ -31,6 +31,7 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - Schriften Archivo und IBM Plex Mono (SIL Open Font License 1.1), eingebettet in die Bauanleitung
 - Board-Maße, STEP-Daten und Schaltplan-Angaben des Waveshare ESP32-S3-ePaper-1.54G (Apache-2.0, Waveshare)
 - Flash- und PSRAM-Einstellungen in `software/firmware/sdkconfig.defaults` und die ADC-Einstellung der Akkumessung, übernommen aus den ESP-IDF-Beispielen 01, 08 und 09 des Repos waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f (Apache-2.0, Waveshare)
+- Befehlsfolge des E-Paper-Treibers `software/cerebro-epd` (E9 01, PON, DTM, DRF, POF, DSLP und die schnelle Folge EF/F6/E0/E6/A5): eigene Umsetzung nach SSD2681-Datenblatt und Spezifikation GDEM0154F61H (Good Display); die Bytefolge ist belegt durch Waveshare `epd1in54g_V2.py` (MIT, Waveshare). Der Beispielcode von Good Display (ohne Lizenzangabe) diente nur als Referenz, es ist nichts übernommen.
 - Build-Gerüst der Firmware (`build.rs`, `.cargo/config.toml`, `rust-toolchain.toml`) nach der Vorlage esp-rs/esp-idf-template (Apache-2.0, esp-rs)
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.
