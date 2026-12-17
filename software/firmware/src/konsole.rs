@@ -21,9 +21,11 @@ pub fn start() -> Result<Receiver<String>, EspError> {
     let (tx, rx) = channel();
     std::thread::Builder::new()
         .name("konsole".into())
-        .stack_size(4096)
+        .stack_size(8192)
         .spawn(move || {
             let mut line = Vec::with_capacity(MAX_LINE);
+            // Nach einer zu langen Zeile alles bis zum Zeilenende verwerfen, sonst liefe der Rest als Befehl.
+            let mut skipping = false;
             let mut byte = 0u8;
             loop {
                 // Die Standardkonsole liest ohne Treiber nicht blockierend: 0 oder -1 heißt „nichts da“.
@@ -37,7 +39,9 @@ pub fn start() -> Result<Receiver<String>, EspError> {
                 }
                 match byte {
                     b'\n' | b'\r' => {
-                        if !line.is_empty() {
+                        if skipping {
+                            skipping = false;
+                        } else if !line.is_empty() {
                             let text = String::from_utf8_lossy(&line).into_owned();
                             line.clear();
                             if tx.send(text).is_err() {
@@ -50,6 +54,7 @@ pub fn start() -> Result<Receiver<String>, EspError> {
                     _ => {
                         warn!("Konsole: Zeile zu lang, verworfen");
                         line.clear();
+                        skipping = true;
                     }
                 }
             }

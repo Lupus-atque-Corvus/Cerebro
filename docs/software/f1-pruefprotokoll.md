@@ -20,6 +20,8 @@ Stand 17.12.2026 (nachts, ohne Nutzer am Board). Firmware v0.1.0, Board ESP32-S3
 | Menü schließt nach 30 s ohne Eingabe | Rückkehr zum Start, Refresh ohne 180-s-Wartezeit (aktive Bedienung) |
 | Konsole: `bild` | Bild von der SD und zurück, schnelle Refreshs mit 12,77 s |
 | Unbekannte Zeilen (`blah`, `rec lang extra`) | Warnung, keine Wirkung |
+| Zeile über 64 Zeichen mit `hoch lang` am Ende | Warnung, auch der Rest der Zeile verfällt |
+| Taste während das SD-Bild steht | verlässt nur das Bild, die Geste verfällt (keine unsichtbare Umstellung) |
 | Mehrere Eingaben während eines Refreshs | werden zusammengefasst, es zählt der neueste Stand |
 
 ## Nicht geprüft (braucht Hand am Board)

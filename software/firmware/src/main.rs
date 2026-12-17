@@ -316,6 +316,13 @@ fn run(
             }
         }
         let mut changed = false;
+        // Solange das Bild von der Karte steht, verlässt jede Taste nur das Bild; die Geste
+        // selbst verfällt, damit nichts unsichtbar umgestellt wird.
+        if request.content == anzeige::Content::Image && !gestures.is_empty() {
+            request.content = anzeige::Content::Screen;
+            gestures.clear();
+            changed = true;
+        }
         for gesture in gestures {
             let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
             let output = ui.handle(Event::Gesture(gesture), now, &data);

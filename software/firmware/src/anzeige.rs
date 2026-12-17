@@ -130,7 +130,13 @@ impl Anzeige {
     /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
     pub fn submit(&self, request: Request) {
         if let Ok(mut latest) = self.shared.latest.lock() {
-            *latest = Some(request);
+            // Ein noch nicht gezeigter Auftrag aus der Bedienung behält „aktiv“, auch wenn
+            // der 60-s-Auftrag ihn ersetzt; sonst griffe die 180-s-Grenze für die Eingabe.
+            let was_active = latest.is_some_and(|old| old.active);
+            *latest = Some(Request {
+                active: request.active || was_active,
+                ..request
+            });
             self.shared.changed.notify_one();
         }
     }
@@ -160,6 +166,7 @@ fn task(
     crate::uhr::init(&mut i2c);
     // „Stand“: Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr.
     let mut stand: Option<Time> = None;
+    let mut last_today: Option<Date> = None;
     let mut buf = vec![0u8; FRAME_BYTES];
     let mut panel = GPanel::new(Epd::new(port), &mut buf);
     let mut planner = RefreshPlanner::new(count);
@@ -184,7 +191,12 @@ fn task(
             guard.take().ok_or_else(poisoned)?
         };
         let clock = crate::uhr::read(&mut i2c);
-        let today = clock.map(|dt| dt.date);
+        if clock.is_none() {
+            warn!("Anzeige: Uhr nicht lesbar");
+        }
+        // Fällt eine Lesung aus, bleibt das zuletzt gelesene Datum stehen, sonst änderte sich das Bild.
+        let today = clock.map(|dt| dt.date).or(last_today);
+        last_today = today;
         let mut frame = frame_for(&request, stand, today);
         let active = request.active;
         let now = now_ms();

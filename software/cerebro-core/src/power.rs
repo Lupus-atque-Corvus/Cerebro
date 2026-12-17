@@ -20,6 +20,10 @@ pub struct PowerWatch {
     /// sonst führte ein falsch gewählter Modus beim Start sofort zum Abschalten.
     armed: bool,
     fired: bool,
+    /// Modus des letzten Aufrufs. Ein Wechsel (Einstellungsseite) beginnt neu:
+    /// Drücken im alten Modus scharf zu zählen, löste sonst beim Umschalten auf
+    /// `schieber` sofort das Abschalten aus.
+    mode: Option<PowerSwitch>,
 }
 
 impl PowerWatch {
@@ -31,12 +35,17 @@ impl PowerWatch {
             pressed,
             armed: pressed,
             fired: false,
+            mode: None,
         }
     }
 
     /// Nimmt einen Messwert (`pressed`: PWR gedrückt, also LOW). `true`, genau
     /// einmal je Vorgang, wenn das Gerät herunterfahren soll.
     pub fn update(&mut self, mode: PowerSwitch, pressed: bool, now_ms: u64) -> bool {
+        if self.mode.is_some_and(|old| old != mode) {
+            *self = Self::new(pressed, now_ms);
+        }
+        self.mode = Some(mode);
         if pressed != self.pressed {
             self.pressed = pressed;
             self.since_ms = now_ms;
@@ -92,6 +101,21 @@ mod tests {
         assert!(!watch.update(PowerSwitch::Slider, false, 1_150));
         assert!(!watch.update(PowerSwitch::Slider, true, 1_190)); // wieder an, bevor 200 ms um sind
         assert!(!watch.update(PowerSwitch::Slider, true, 9_000));
+    }
+
+    #[test]
+    fn switching_to_slider_does_not_fire_from_earlier_presses() {
+        let mut watch = PowerWatch::new(false, 0);
+        // Im Taster-Modus gedrückt und losgelassen.
+        assert!(!watch.update(PowerSwitch::Button, true, 100));
+        assert!(!watch.update(PowerSwitch::Button, false, 900));
+        // Einstellung auf `schieber` umgeschaltet, PWR bleibt losgelassen.
+        assert!(!watch.update(PowerSwitch::Slider, false, 30_000));
+        assert!(!watch.update(PowerSwitch::Slider, false, 31_000));
+        // Erst ein Druck im neuen Modus macht scharf.
+        assert!(!watch.update(PowerSwitch::Slider, true, 32_000));
+        assert!(!watch.update(PowerSwitch::Slider, false, 33_000));
+        assert!(watch.update(PowerSwitch::Slider, false, 33_200));
     }
 
     #[test]
