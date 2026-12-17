@@ -15,6 +15,9 @@
 
 #![cfg_attr(not(test), no_std)]
 
+use cerebro_core::ui::display::{Capabilities, Display};
+use cerebro_core::ui::framebuffer::{Area, Framebuffer, HEIGHT, WIDTH};
+
 /// Breite und Höhe des Panels in Pixeln.
 pub const SIZE: usize = 200;
 
@@ -107,6 +110,8 @@ pub enum Error {
     NotAllowed(u8),
     /// Das Bild hat nicht die zum Modus passende Länge.
     BadFrame,
+    /// Die Temperatur liegt außerhalb von [`OPERATING_TEMP_CENTI`]; gesendet wurde nichts.
+    OutOfTemperature,
 }
 
 /// Teilfenster in Pixeln, Grenzen einschließlich, Ursprung oben links.
@@ -371,6 +376,117 @@ fn elapsed_ms(from: u64, to: u64) -> u32 {
     u32::try_from(to.saturating_sub(from)).unwrap_or(u32::MAX)
 }
 
+/// Erwartete Dauer eines schnellen Refreshs in ms (gemessen 12,31 s, `display-messung.md`).
+pub const FAST_REFRESH_MS: u32 = 12_400;
+
+/// Nach so vielen schnellen Refreshs in Folge kommt ein Voll-Refresh
+/// (Auftrag Display, Teil 1, Variante 3).
+pub const FAST_BEFORE_FULL: u32 = 5;
+
+/// Temperaturbereich für den schnellen Modus in Hundertstel °C (feste Temperatur im Modus).
+pub const FAST_TEMP_CENTI: core::ops::RangeInclusive<i32> = 1500..=3500;
+
+/// Betriebsbereich des Panels in Hundertstel °C (CLAUDE.md).
+pub const OPERATING_TEMP_CENTI: core::ops::RangeInclusive<i32> = 0..=4000;
+
+/// Wandelt einen 1-Bit-Puffer (1 = schwarz) ins Panelformat (00 Schwarz, 01 Weiß).
+///
+/// # Panics
+///
+/// Wenn `out` nicht [`FRAME_BYTES`] lang ist.
+pub fn pack_framebuffer(frame: &Framebuffer, out: &mut [u8]) {
+    assert_eq!(SIZE, WIDTH as usize, "Panelbreite");
+    assert_eq!(SIZE, HEIGHT as usize, "Panelhöhe");
+    fill_frame(out, |x, y| {
+        if frame.is_black(x as u32, y as u32) {
+            Color::Black
+        } else {
+            Color::White
+        }
+    });
+}
+
+/// Das verbaute G-Panel als [`Display`] der Oberfläche.
+///
+/// Nur Schwarz und Weiß. Das Panel kann kein schnelles Teilfenster
+/// (0x83 braucht 20,5 s, `display-messung.md`), deshalb zeigt `show` immer
+/// das ganze Bild: der erste Refresh voll, danach bis zu [`FAST_BEFORE_FULL`]
+/// schnelle, dann wieder ein Voll-Refresh. Der schnelle Modus läuft nur im
+/// Bereich [`FAST_TEMP_CENTI`]; ohne bekannte Temperatur wird voll aufgefrischt,
+/// außerhalb von [`OPERATING_TEMP_CENTI`] gar nicht.
+pub struct GPanel<'a, P: Port> {
+    epd: Epd<P>,
+    buf: &'a mut [u8],
+    fast_in_a_row: u32,
+    temp_centi: Option<i32>,
+    next_full: bool,
+}
+
+impl<'a, P: Port> GPanel<'a, P> {
+    /// `buf` ist der Arbeitspuffer, genau [`FRAME_BYTES`] lang (hier liegt er
+    /// beim Aufrufer, weil 10 KB nicht auf den Stapel des Haupttasks passen).
+    ///
+    /// # Panics
+    ///
+    /// Wenn `buf` nicht [`FRAME_BYTES`] lang ist.
+    pub fn new(epd: Epd<P>, buf: &'a mut [u8]) -> Self {
+        assert_eq!(buf.len(), FRAME_BYTES, "Arbeitspuffer hat falsche Größe");
+        Self {
+            epd,
+            buf,
+            fast_in_a_row: 0,
+            temp_centi: None,
+            next_full: true,
+        }
+    }
+
+    /// Letzte gemessene Temperatur in Hundertstel °C.
+    pub fn set_temperature(&mut self, temp_centi: Option<i32>) {
+        self.temp_centi = temp_centi;
+    }
+
+    /// Zugriff auf den Treiber, etwa für Pegelabfragen.
+    pub fn epd(&mut self) -> &mut Epd<P> {
+        &mut self.epd
+    }
+}
+
+impl<P: Port> Display for GPanel<'_, P> {
+    type Error = Error;
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            refresh_ms: FAST_REFRESH_MS,
+            partial_refresh_ms: None,
+        }
+    }
+
+    fn show(&mut self, frame: &Framebuffer, _area: Option<Area>) -> Result<(), Error> {
+        if let Some(t) = self.temp_centi
+            && !OPERATING_TEMP_CENTI.contains(&t)
+        {
+            return Err(Error::OutOfTemperature);
+        }
+        let fast_ok = self
+            .temp_centi
+            .is_some_and(|t| FAST_TEMP_CENTI.contains(&t));
+        let mode = if self.next_full || !fast_ok {
+            Mode::Full
+        } else {
+            Mode::Fast
+        };
+        pack_framebuffer(frame, self.buf);
+        self.epd.refresh(mode, self.buf)?;
+        if mode == Mode::Fast {
+            self.fast_in_a_row += 1;
+        } else {
+            self.fast_in_a_row = 0;
+        }
+        self.next_full = self.fast_in_a_row >= FAST_BEFORE_FULL;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -599,6 +715,91 @@ mod tests {
         let mode = partial(PtlwFormat::Nine, PartialData::WindowOnly, true);
         assert_eq!(epd.refresh(mode, &frame()), Err(Error::BadFrame));
         assert!(epd.port().cmds().is_empty(), "vor der Prüfung kein Befehl");
+    }
+
+    fn drawn_frame() -> Framebuffer {
+        use embedded_graphics::pixelcolor::BinaryColor;
+        use embedded_graphics::prelude::*;
+        let mut fb = Framebuffer::new(false);
+        Pixel(Point::new(0, 0), BinaryColor::On)
+            .draw(&mut fb)
+            .unwrap();
+        fb
+    }
+
+    #[test]
+    fn pack_framebuffer_maps_black_and_white() {
+        let mut out = std::vec![0u8; FRAME_BYTES];
+        pack_framebuffer(&drawn_frame(), &mut out);
+        // Pixel (0,0) schwarz = 00, die drei nächsten weiß = 01
+        assert_eq!(out[0], 0b00_01_01_01);
+        assert_eq!(out[1], 0x55);
+        assert_eq!(out[FRAME_BYTES - 1], 0x55);
+    }
+
+    fn panel(mock: Mock, buf: &mut [u8]) -> GPanel<'_, Mock> {
+        GPanel::new(Epd::new(mock), buf)
+    }
+
+    fn modes(p: &mut GPanel<'_, Mock>) -> Vec<bool> {
+        // true = schneller Lauf (enthält EF)
+        let cmds = p.epd().port().cmds();
+        cmds.split(|&c| c == 0xE9)
+            .skip(1)
+            .map(|run| run.contains(&0xEF))
+            .collect()
+    }
+
+    #[test]
+    fn gpanel_full_then_five_fast_then_full() {
+        let mut buf = std::vec![0u8; FRAME_BYTES];
+        let mut p = panel(Mock::new(), &mut buf);
+        p.set_temperature(Some(2500));
+        let fb = drawn_frame();
+        for _ in 0..8 {
+            p.show(&fb, None).unwrap();
+        }
+        assert_eq!(
+            modes(&mut p),
+            [false, true, true, true, true, true, false, true]
+        );
+    }
+
+    #[test]
+    fn gpanel_without_temperature_is_always_full() {
+        let mut buf = std::vec![0u8; FRAME_BYTES];
+        let mut p = panel(Mock::new(), &mut buf);
+        let fb = drawn_frame();
+        p.show(&fb, None).unwrap();
+        p.show(&fb, None).unwrap();
+        assert_eq!(modes(&mut p), [false, false]);
+        p.set_temperature(Some(3600)); // über 35 °C: kein schneller Modus
+        p.show(&fb, None).unwrap();
+        assert_eq!(modes(&mut p), [false, false, false]);
+    }
+
+    #[test]
+    fn gpanel_refuses_outside_operating_range() {
+        let mut buf = std::vec![0u8; FRAME_BYTES];
+        let mut p = panel(Mock::new(), &mut buf);
+        let fb = drawn_frame();
+        for t in [-1, 4001] {
+            p.set_temperature(Some(t));
+            assert_eq!(p.show(&fb, None), Err(Error::OutOfTemperature));
+        }
+        assert!(
+            p.epd().port().events.is_empty(),
+            "nichts gesendet, kein Strom"
+        );
+    }
+
+    #[test]
+    fn gpanel_reports_fast_refresh_time() {
+        let mut buf = std::vec![0u8; FRAME_BYTES];
+        let p = panel(Mock::new(), &mut buf);
+        let caps = p.capabilities();
+        assert_eq!(caps.refresh_ms, FAST_REFRESH_MS);
+        assert_eq!(caps.partial_refresh_ms, None);
     }
 
     #[test]

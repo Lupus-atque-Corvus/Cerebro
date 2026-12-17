@@ -2,8 +2,10 @@
 //! Power-Hold auf GPIO17, Log über USB-Serial-JTAG, Pegel von BOOT, HOCH,
 //! RUNTER, REC und PWR sowie die Akkuspannung im Log.
 
+mod anzeige;
 mod board;
 mod display_messung;
+mod epd_hw;
 
 use std::time::{Duration, Instant};
 
@@ -19,6 +21,9 @@ use log::{info, warn};
 
 /// Abtastintervall der Tasten in ms.
 const POLL_MS: u32 = 10;
+
+/// Abstand, in dem der Statuspuffer erneut abgegeben wird (Planer prüft das tägliche Auffrischen).
+const STATUS_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Abstand zwischen zwei Akkumessungen im Log.
 const BATTERY_INTERVAL: Duration = Duration::from_secs(10);
@@ -143,6 +148,31 @@ fn run(
     // Board hängt an beiden Pins nichts; konfiguriert werden sie trotzdem.
     // Die Pegel stehen seit secure_outputs() im Ausgangsregister; der Treiber
     // setzt nur die Richtung, set_high/set_low bestätigen den Pegel.
+    // Anzeige-Task: Statusseite beim Start, danach alle 60 s derselbe Puffer, damit
+    // der Planer das tägliche Auffrischen auslösen kann (Spezifikation 2.3).
+    let anzeige = anzeige::Anzeige::spawn(
+        p.spi2,
+        p.i2c0,
+        (
+            p.pins.gpio6,
+            p.pins.gpio8,
+            p.pins.gpio9,
+            p.pins.gpio10,
+            p.pins.gpio11,
+            p.pins.gpio12,
+            p.pins.gpio13,
+        ),
+        (p.pins.gpio47, p.pins.gpio48),
+    )
+    .map_err(|err| {
+        log::error!("Anzeige-Task startet nicht: {err}");
+        sys::EspError::from_infallible::<{ sys::ESP_FAIL }>()
+    })?;
+    // SAFETY: Liest nur die Heap-Größe.
+    let free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
+    anzeige.submit(free_heap_kb, false);
+    let mut next_status = Instant::now() + STATUS_INTERVAL;
+
     let mut led = PinDriver::output(p.pins.gpio43)?;
     expect_pin("Status-LED", led.pin(), board::STATUS_LED)?;
     led.set_high()?;
@@ -205,7 +235,19 @@ fn run(
                     change.held_ms,
                     watch.changes()
                 );
+                // BOOT ist bis F1 der Ersatz-REC: Statusseite mit aktuellem Heap zeigen,
+                // als Bedienung (dann gilt die 180-s-Grenze nicht).
+                if *name == "BOOT" && change.to == Level::Low {
+                    // SAFETY: Liest nur die Heap-Größe.
+                    let kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
+                    anzeige.submit(kb, true);
+                }
             }
+        }
+
+        if Instant::now() >= next_status {
+            next_status += STATUS_INTERVAL;
+            anzeige.submit(free_heap_kb, false);
         }
 
         if Instant::now() >= next_battery {
