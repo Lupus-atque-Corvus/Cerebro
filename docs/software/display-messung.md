@@ -61,7 +61,10 @@ Die Fast-Init aus ESPHome ist für den JD79660 und wurde am verbauten Panel nich
 - GPIO13 als Leseleitung (für 0x70 REV und die MTP-Sicherung) nicht geprüft.
 - Geisterbilder nach mehr als 3 schnellen Läufen in Folge nicht geprüft.
 - Mehrere Teil-Refreshs in Folge und Teilfenster im schnellen Modus nicht geprüft.
-- Standard für die Oberfläche: der schnelle Modus (12,3 s) ist der Kandidat, die Entscheidung liegt bei Traum.
+
+## Entscheidung
+
+Traum, 17.12.2026: Der schnelle Modus (12,3 s) ist Standard für die Oberfläche, mit einem Voll-Refresh nach höchstens 5 schnellen Refreshs (Auftrag Display, Teil 1, Variante 3). Das neue Crate `cerebro-epd` ist freigegeben.
 
 ## Prüfprotokoll mit Log-Auszug vom Board
 
