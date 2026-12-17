@@ -1,6 +1,6 @@
 //! Tastengesten als Eingang der Oberfläche.
 //!
-//! Die Gestenerkennung selbst (Entprellung, kurz, lang, doppelt) folgt mit F1;
+//! Die Gestenerkennung selbst (Entprellung, kurz, lang, doppelt) steht in `gestures`;
 //! die Oberfläche bekommt nur das Ergebnis. BOOT zählt als REC
 //! (Spezifikation 4, Punkt 2).
 

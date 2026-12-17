@@ -2,6 +2,7 @@
 //!
 //! Aufbau:
 //! - [`input`]: Tastengesten als Eingang.
+//! - [`gestures`]: Gestenerkennung aus Tastenpegeln und virtuelle Tasten der Konsole.
 //! - [`data`]: Daten, die die Firmware für die Anzeige bereitstellt.
 //! - [`state`]: Zustandsautomat. Zustand plus Ereignis ergibt neuen Zustand,
 //!   eine Rückmeldung (Klick) und höchstens eine Aktion für die Firmware.
@@ -19,6 +20,7 @@
 pub mod data;
 pub mod display;
 pub mod framebuffer;
+pub mod gestures;
 pub mod input;
 pub mod render;
 pub mod state;
