@@ -2,23 +2,38 @@
 //! Power-Hold auf GPIO17, Log über USB-Serial-JTAG, Pegel von BOOT, HOCH,
 //! RUNTER, REC und PWR sowie die Akkuspannung im Log.
 
+mod anzeige;
 mod board;
 mod display_messung;
+mod epd_hw;
+mod ident;
+mod sd;
 
 use std::time::{Duration, Instant};
 
-use cerebro_core::battery::{battery_mv, mean_mv};
+use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
 use cerebro_core::levels::{Level, LevelWatch};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
 use esp_idf_svc::hal::gpio::{Input, Pin, PinDriver, Pull};
 use esp_idf_svc::hal::peripherals::Peripherals;
+use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::sys;
 use log::{info, warn};
 
 /// Abtastintervall der Tasten in ms.
 const POLL_MS: u32 = 10;
+
+/// Abstand, in dem der Statuspuffer erneut abgegeben wird (Planer prüft das tägliche Auffrischen).
+const STATUS_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Ab dieser Haltedauer wirkt BOOT als „lang“ (Drehung umschalten).
+const LONG_PRESS_MS: u64 = 2000;
+
+/// Der Akkuwert in der Kopfzeile ändert sich erst ab dieser Differenz (in %),
+/// damit Messrauschen keine Refreshs auslöst.
+const BATTERY_HYSTERESIS: u8 = 10;
 
 /// Abstand zwischen zwei Akkumessungen im Log.
 const BATTERY_INTERVAL: Duration = Duration::from_secs(10);
@@ -135,6 +150,9 @@ fn run(
     let p = Peripherals::take()?;
 
     // Messreihe statt F0-Protokoll: Die Pins gehören dann dem Display-Treiber.
+    if cfg!(feature = "display-ident") {
+        return ident::run(p);
+    }
     if cfg!(feature = "display-messung") {
         return display_messung::run(p);
     }
@@ -143,6 +161,51 @@ fn run(
     // Board hängt an beiden Pins nichts; konfiguriert werden sie trotzdem.
     // Die Pegel stehen seit secure_outputs() im Ausgangsregister; der Treiber
     // setzt nur die Richtung, set_high/set_low bestätigen den Pegel.
+    // Karte und NVS vor dem Anzeige-Task: Der Task liest das Bild von der Karte.
+    let _sd = sd::mount(p.sdmmc0, p.pins.gpio39, p.pins.gpio40, p.pins.gpio41)
+        .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
+        .ok();
+    let nvs_partition = EspDefaultNvsPartition::take()?;
+    let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
+    let mut rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
+    info!(
+        "Einstellung Drehung: {}",
+        if rotate_180 { "180°" } else { "aus" }
+    );
+
+    // Anzeige-Task: Statusseite beim Start, danach alle 60 s derselbe Auftrag, damit
+    // der Planer das tägliche Auffrischen auslösen kann (Spezifikation 2.3).
+    let anzeige = anzeige::Anzeige::spawn(
+        p.spi2,
+        p.i2c0,
+        (
+            p.pins.gpio6,
+            p.pins.gpio8,
+            p.pins.gpio9,
+            p.pins.gpio10,
+            p.pins.gpio11,
+            p.pins.gpio12,
+            p.pins.gpio13,
+        ),
+        (p.pins.gpio47, p.pins.gpio48),
+        nvs_partition,
+    )
+    .map_err(|err| {
+        log::error!("Anzeige-Task startet nicht: {err}");
+        sys::EspError::from_infallible::<{ sys::ESP_FAIL }>()
+    })?;
+    // SAFETY: Liest nur die Heap-Größe.
+    let free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
+    let mut request = anzeige::Request {
+        content: anzeige::Content::Status,
+        free_heap_kb,
+        battery_percent: None,
+        rotate_180,
+        active: false,
+    };
+    anzeige.submit(request);
+    let mut next_status = Instant::now() + STATUS_INTERVAL;
+
     let mut led = PinDriver::output(p.pins.gpio43)?;
     expect_pin("Status-LED", led.pin(), board::STATUS_LED)?;
     led.set_high()?;
@@ -205,17 +268,58 @@ fn run(
                     change.held_ms,
                     watch.changes()
                 );
+                // BOOT ist bis F1 der Ersatz-REC, gewertet beim Loslassen:
+                // kurz = Statusseite und Bild von der SD-Karte im Wechsel (ohne Bild
+                // nur neu zeichnen), lang (ab 2 s) = Drehung umschalten und in NVS merken.
+                // Beides gilt als Bedienung, die 180-s-Grenze entfällt dann.
+                if *name == "BOOT" && change.to == Level::High && change.from == Level::Low {
+                    if change.held_ms >= LONG_PRESS_MS {
+                        rotate_180 = !rotate_180;
+                        if let Err(err) = settings.set_u8("rotate_180", u8::from(rotate_180)) {
+                            warn!("Drehung nicht gespeichert: {err}");
+                        }
+                    } else if request.content == anzeige::Content::Status
+                        && std::path::Path::new(sd::IMAGE_PATH).exists()
+                    {
+                        request.content = anzeige::Content::Image;
+                    } else {
+                        request.content = anzeige::Content::Status;
+                    }
+                    // SAFETY: Liest nur die Heap-Größe.
+                    request.free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
+                    request.rotate_180 = rotate_180;
+                    request.active = true;
+                    anzeige.submit(request);
+                    request.active = false;
+                }
             }
+        }
+
+        if Instant::now() >= next_status {
+            next_status += STATUS_INTERVAL;
+            anzeige.submit(request);
         }
 
         if Instant::now() >= next_battery {
             next_battery += BATTERY_INTERVAL;
             let battery_text = match (adc.as_ref(), battery.as_mut()) {
                 (Some(adc), Some(channel)) => match measure_battery_mv(adc, channel) {
-                    Ok(adc_mv) => format!(
-                        "Akku {} mV (ADC {adc_mv} mV)",
-                        battery_mv(u32::from(adc_mv))
-                    ),
+                    Ok(adc_mv) => {
+                        let mv = battery_mv(u32::from(adc_mv));
+                        let percent = battery_percent(mv);
+                        let changed = match (request.battery_percent, percent) {
+                            (None, None) => false,
+                            (Some(shown), Some(now)) => shown.abs_diff(now) >= BATTERY_HYSTERESIS,
+                            _ => true,
+                        };
+                        if changed {
+                            request.battery_percent = percent;
+                        }
+                        format!(
+                            "Akku {mv} mV (ADC {adc_mv} mV), Anzeige {:?} %",
+                            request.battery_percent
+                        )
+                    }
                     Err(err) => format!("Akku: Messung fehlgeschlagen ({err})"),
                 },
                 _ => "Akku: keine Messung".to_owned(),

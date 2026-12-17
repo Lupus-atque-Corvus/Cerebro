@@ -1,0 +1,301 @@
+//! Anzeige-Task (Spezifikation 2.3, Auftrag Display Teil 2, Meilenstein F4).
+//!
+//! Der Task gehört dem Panel. Andere Tasks geben nur den neuesten Stand ab
+//! ([`Anzeige::submit`]); der Task zeichnet ihn selbst. Zwischenstände werden
+//! überschrieben, es gibt keine Warteschlange. Ob und wie aufgefrischt wird, entscheidet der `RefreshPlanner`
+//! aus `cerebro-core`, den Modus (voll oder schnell) der `GPanel`-Treiber.
+
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use cerebro_core::ui::data::{Controller, Header, Info, PowerSwitch, Settings, UiData};
+use cerebro_core::ui::display::{Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner};
+use cerebro_core::ui::framebuffer::Framebuffer;
+use cerebro_core::ui::render::render_screen;
+use cerebro_core::ui::state::Screen;
+use cerebro_epd::{Epd, FRAME_BYTES, GPanel};
+use esp_idf_svc::hal::gpio::{Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48};
+use esp_idf_svc::hal::i2c::I2C0;
+use esp_idf_svc::hal::spi::SPI2;
+use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
+use esp_idf_svc::sys::{self, EspError};
+use log::{error, info, warn};
+
+use crate::epd_hw::{self, Hw, centi, read_temperature};
+
+/// Wartezeit nach einem Fehler, bevor der Task das Panel erneut anspricht.
+const RETRY_AFTER: Duration = Duration::from_secs(600);
+
+/// Stapel des Tasks. 16 KB liefen über (gemessen 17.12.2026): Puffer mit je 5 KB liegen mehrfach auf dem Stapel.
+const STACK_BYTES: usize = 48 * 1024;
+
+/// Kennung für gültige Daten in `LAST_REFRESH`.
+const LAST_REFRESH_MAGIC: u32 = 0xE9D1_5B1A;
+
+/// Zeitpunkt des letzten Refreshs im RTC-Speicher, damit auch ein Reset
+/// (etwa das Öffnen des COM-Ports) die 180 s im Ruhezustand nicht umgeht.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct LastRefresh {
+    magic: u32,
+    /// Sekunden seit 1970 laut Systemzeit, die ein Software-Reset übersteht.
+    unix_s: u64,
+}
+
+#[unsafe(link_section = ".rtc_noinit")]
+static mut LAST_REFRESH: LastRefresh = LastRefresh {
+    magic: 0,
+    unix_s: 0,
+};
+
+/// Was die Anzeige zeigen soll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    /// Statusseite (Info-Bildschirm).
+    Status,
+    /// Bild von der SD-Karte (`sd::IMAGE_PATH`); fehlt es, erscheint die Statusseite.
+    Image,
+}
+
+/// Auftrag an den Task. Klein gehalten: Der Haupttask hat nur 8 KB Stapel, ein
+/// Puffer mit 5 KB samt Kopien läuft dort über (gemessen 17.12.2026). Gezeichnet
+/// wird deshalb im Anzeige-Task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Request {
+    /// Inhalt.
+    pub content: Content,
+    /// Freier Heap in KB für die Statusseite.
+    pub free_heap_kb: u32,
+    /// Akkustand für die Kopfzeile, `None` ohne Akku.
+    pub battery_percent: Option<u8>,
+    /// Anzeige um 180° drehen.
+    pub rotate_180: bool,
+    /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
+    pub active: bool,
+}
+
+struct Shared {
+    latest: Mutex<Option<Request>>,
+    changed: Condvar,
+}
+
+/// Handle auf den Anzeige-Task.
+pub struct Anzeige {
+    shared: Arc<Shared>,
+}
+
+impl Anzeige {
+    /// Startet den Task. Panel und Sensor werden im Task eingerichtet.
+    ///
+    /// # Errors
+    ///
+    /// Wenn der Task nicht startet.
+    pub fn spawn(
+        spi2: SPI2<'static>,
+        i2c0: I2C0<'static>,
+        epd: (
+            Gpio6<'static>,
+            Gpio8<'static>,
+            Gpio9<'static>,
+            Gpio10<'static>,
+            Gpio11<'static>,
+            Gpio12<'static>,
+            Gpio13<'static>,
+        ),
+        i2c: (Gpio47<'static>, Gpio48<'static>),
+        nvs: EspDefaultNvsPartition,
+    ) -> std::io::Result<Self> {
+        let shared = Arc::new(Shared {
+            latest: Mutex::new(None),
+            changed: Condvar::new(),
+        });
+        let task_shared = Arc::clone(&shared);
+        std::thread::Builder::new()
+            .name("anzeige".into())
+            .stack_size(STACK_BYTES)
+            .spawn(move || {
+                if let Err(err) = task(&task_shared, spi2, i2c0, epd, i2c, nvs) {
+                    error!("Anzeige-Task beendet: {err}");
+                }
+            })?;
+        Ok(Self { shared })
+    }
+
+    /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
+    pub fn submit(&self, request: Request) {
+        if let Ok(mut latest) = self.shared.latest.lock() {
+            *latest = Some(request);
+            self.shared.changed.notify_one();
+        }
+    }
+}
+
+fn task(
+    shared: &Shared,
+    spi2: SPI2<'static>,
+    i2c0: I2C0<'static>,
+    epd: (
+        Gpio6<'static>,
+        Gpio8<'static>,
+        Gpio9<'static>,
+        Gpio10<'static>,
+        Gpio11<'static>,
+        Gpio12<'static>,
+        Gpio13<'static>,
+    ),
+    i2c: (Gpio47<'static>, Gpio48<'static>),
+    nvs: EspDefaultNvsPartition,
+) -> Result<(), EspError> {
+    let Hw { port, mut i2c } = epd_hw::open(spi2, i2c0, epd, i2c)?;
+    let nvs = EspNvs::new(nvs, "epd", true)?;
+    let count = nvs.get_u32("refreshes")?.unwrap_or(0);
+    info!("Anzeige: bisher {count} Refreshs in NVS");
+
+    let mut buf = vec![0u8; FRAME_BYTES];
+    let mut panel = GPanel::new(Epd::new(port), &mut buf);
+    let mut planner = RefreshPlanner::new(count);
+    let start = Instant::now();
+    let now_ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    // Der Planer kennt den Refresh vor dem Reset nicht: Erst warten, falls der zu kurz her ist.
+    let mut blocked_until_ms = remaining_idle_ms();
+    if blocked_until_ms > 0 {
+        warn!(
+            "Anzeige: letzter Refresh vor dem Reset, erstes Bild in {} s",
+            blocked_until_ms / 1000
+        );
+    }
+
+    loop {
+        let request = {
+            let guard = shared.latest.lock().map_err(|_| poisoned())?;
+            let mut guard = shared
+                .changed
+                .wait_while(guard, |latest| latest.is_none())
+                .map_err(|_| poisoned())?;
+            guard.take().ok_or_else(poisoned)?
+        };
+        let frame = frame_for(&request);
+        let active = request.active;
+        let now = now_ms();
+        if now < blocked_until_ms {
+            continue;
+        }
+        let temp = read_temperature(&mut i2c);
+        panel.set_temperature(temp);
+        let plan = planner.plan(&frame, now, active, panel.capabilities());
+        let area = match plan {
+            Plan::Wait => continue,
+            Plan::Full => None,
+            Plan::Partial(area) => Some(area),
+        };
+        info!(
+            "Anzeige: Refresh {} bei {} °C",
+            planner.count() + 1,
+            temp.map_or("?".to_owned(), centi)
+        );
+        let t0 = Instant::now();
+        match panel.show(&frame, area) {
+            Ok(()) => {
+                planner.mark_shown(&frame, plan, now_ms());
+                remember_refresh();
+                if let Err(err) = nvs.set_u32("refreshes", planner.count()) {
+                    warn!("Anzeige: Zähler nicht gespeichert: {err}");
+                }
+                info!("Anzeige: fertig nach {} ms", t0.elapsed().as_millis());
+            }
+            Err(err) => {
+                error!(
+                    "Anzeige: Refresh fehlgeschlagen ({err:?}), nächster Versuch in {} s",
+                    RETRY_AFTER.as_secs()
+                );
+                blocked_until_ms =
+                    now_ms() + u64::try_from(RETRY_AFTER.as_millis()).unwrap_or(u64::MAX);
+            }
+        }
+    }
+}
+
+fn poisoned() -> EspError {
+    EspError::from_infallible::<{ sys::ESP_FAIL }>()
+}
+
+fn unix_s() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Hält den Zeitpunkt des Refreshs im RTC-Speicher fest.
+fn remember_refresh() {
+    let record = LastRefresh {
+        magic: LAST_REFRESH_MAGIC,
+        unix_s: unix_s(),
+    };
+    // SAFETY: Nur der Anzeige-Task greift auf LAST_REFRESH zu.
+    unsafe { core::ptr::write_volatile(&raw mut LAST_REFRESH, record) };
+}
+
+/// Restliche Sperrzeit in ms nach einem Reset. Ist die Systemzeit zurückgesetzt
+/// (Zeit kleiner als beim letzten Refresh), gilt vorsichtig die volle Frist.
+fn remaining_idle_ms() -> u64 {
+    // SAFETY: Nur der Anzeige-Task greift auf LAST_REFRESH zu, und erst nach dem Start.
+    let record = unsafe { core::ptr::read_volatile(&raw const LAST_REFRESH) };
+    if record.magic != LAST_REFRESH_MAGIC {
+        return 0;
+    }
+    let now = unix_s();
+    let elapsed_ms = if now >= record.unix_s {
+        (now - record.unix_s) * 1000
+    } else {
+        0
+    };
+    IDLE_MIN_INTERVAL_MS.saturating_sub(elapsed_ms)
+}
+
+fn frame_for(request: &Request) -> Framebuffer {
+    if request.content == Content::Image {
+        match load_image(request.rotate_180) {
+            Ok(frame) => return frame,
+            Err(err) => warn!("Anzeige: Bild nicht lesbar ({err}), zeige Statusseite"),
+        }
+    }
+    status_frame(request)
+}
+
+fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
+    let data = std::fs::read(crate::sd::IMAGE_PATH).map_err(|err| err.to_string())?;
+    Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
+}
+
+fn status_frame(request: &Request) -> Framebuffer {
+    let data = UiData {
+        header: Header {
+            battery_percent: None,
+            wifi: false,
+            pending: 0,
+            stand: None,
+        },
+        today: None,
+        next: None,
+        briefing: "",
+        plugins: &[],
+        default_plugin: 0,
+        tasks: &[],
+        settings: Settings {
+            rotate_180: request.rotate_180,
+            power_switch: PowerSwitch::Button,
+            announcements: false,
+            controller: Controller::Ssd2681,
+        },
+        info: Info {
+            firmware: env!("CARGO_PKG_VERSION"),
+            free_heap_kb: request.free_heap_kb,
+            ip: None,
+            host: None,
+        },
+    };
+    let mut frame = Framebuffer::new(data.settings.rotate_180);
+    // Der Framebuffer meldet keine Zeichenfehler (Infallible).
+    let _ = render_screen(Screen::Info, &data, &mut frame);
+    frame
+}

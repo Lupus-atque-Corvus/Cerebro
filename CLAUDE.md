@@ -75,11 +75,11 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 6 | E-Paper Power-Enable | LOW = Panel an (am Board bestätigt 17.12.2026) |
 | 7, 21 | Touch | reserviert, nicht benutzen |
 | 8 | E-Paper BUSY | LOW = beschäftigt, HIGH = bereit (am Board bestätigt 17.12.2026) |
-| 9 | E-Paper RST | |
+| 9 | E-Paper RST | Impuls 50, 20 und 2 ms getestet, alle gehen |
 | 10 | E-Paper D/C | |
 | 11 | E-Paper CS | |
 | 12 | E-Paper SCLK | |
-| 13 | E-Paper SDI | |
+| 13 | E-Paper SDI | lesbar (Halbduplex, REV `48 01 01`, 17.12.2026) |
 | 14 | I²S MCLK | |
 | 15 | I²S SCLK | |
 | 16 | I²S ASDOUT | Mikrofondaten vom Codec |

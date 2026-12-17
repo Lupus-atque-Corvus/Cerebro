@@ -1,0 +1,54 @@
+//! microSD über SDMMC, 1 Bit (CLAUDE.md: kein SPI-Modus), FAT über VFS unter `/sdcard`.
+
+use esp_idf_svc::fs::fatfs::Fatfs;
+use esp_idf_svc::hal::gpio::{AnyIOPin, Gpio39, Gpio40, Gpio41, Pin};
+use esp_idf_svc::hal::sd::mmc::{SDMMC0, SdMmcHostDriver, config::Configuration as HostConfig};
+use esp_idf_svc::hal::sd::{SdCardDriver, config::Configuration as CardConfig};
+use esp_idf_svc::io::vfs::MountedFatfs;
+use esp_idf_svc::sys::EspError;
+
+use crate::{board, expect_pin};
+
+/// Einhängepunkt der Karte.
+pub const MOUNT_POINT: &str = "/sdcard";
+
+/// Bild für „Bild aus Datei“: PBM P4, 200 × 200, 1 = schwarz.
+pub const IMAGE_PATH: &str = "/sdcard/bild.pbm";
+
+type Card = MountedFatfs<Fatfs<SdCardDriver<SdMmcHostDriver<'static>>>>;
+
+/// Eingehängte Karte; beim Löschen wird ausgehängt.
+pub struct Sd {
+    _card: Card,
+}
+
+/// Hängt die Karte ein.
+///
+/// # Errors
+///
+/// Fehlt die Karte oder ist sie nicht FAT-formatiert, kommt ein Fehler zurück;
+/// die Firmware läuft dann ohne Karte weiter.
+pub fn mount(
+    slot: SDMMC0<'static>,
+    clk: Gpio39<'static>,
+    d0: Gpio40<'static>,
+    cmd: Gpio41<'static>,
+) -> Result<Sd, EspError> {
+    expect_pin("SD CLK", clk.pin(), board::SD_CLK)?;
+    expect_pin("SD D0", d0.pin(), board::SD_D0)?;
+    expect_pin("SD CMD", cmd.pin(), board::SD_CMD)?;
+    let host = SdMmcHostDriver::new_1bit(
+        slot,
+        cmd,
+        clk,
+        d0,
+        None::<AnyIOPin>,
+        None::<AnyIOPin>,
+        &HostConfig::new(),
+    )?;
+    let driver = SdCardDriver::new_mmc(host, &CardConfig::new())?;
+    let fatfs = Fatfs::new_sdcard(0, driver)?;
+    Ok(Sd {
+        _card: MountedFatfs::mount(fatfs, MOUNT_POINT, 4)?,
+    })
+}

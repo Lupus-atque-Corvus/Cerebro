@@ -94,10 +94,10 @@ Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befe
 
 Am Board:
 - Pegel von BUSY an GPIO8 und Pegel von GPIO6, mit dem die Versorgung einschaltet.
-- Reset-Pulsbreite: Ob das Board bei 50 ms LOW abschaltet, ist unbekannt. Hersteller und Waveshare V2 nutzen 50 ms, die JD79660-Varianten 2 ms; ESPHome begründet die 2 ms mit einem „clever reset“ älterer Waveshare-Boards.
+- (erledigt 17.12.2026) Reset-Pulsbreite: 50, 20 und 2 ms funktionieren am Board, es schaltet bei keiner ab (`display-messung.md`).
 - Farbzuordnung mit Vollflächen.
 - Refresh-Zeiten bei Raumtemperatur.
-- Ob GPIO13 lesbar ist (3-Draht-Halbduplex). Davon hängen die Lesebefehle ab, zum Beispiel 0x70 REV für die Controller-Kennung.
+- (erledigt 17.12.2026) GPIO13 ist lesbar, REV liefert `48 01 01`. Das MTP ist gesichert (`waveform/werk-mtp.bin`).
 - (erledigt) 0x83 PTLW: Fenster funktioniert, aber ohne Zeitgewinn, siehe `display-messung.md`.
 
 Entschieden von Traum am 17.12.2026:

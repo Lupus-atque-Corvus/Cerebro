@@ -60,3 +60,12 @@ pub const I2C_SDA: gpio_num_t = 47;
 
 /// I²C-Takt.
 pub const I2C_SCL: gpio_num_t = 48;
+
+/// microSD Takt (SDMMC, 1 Bit).
+pub const SD_CLK: gpio_num_t = 39;
+
+/// microSD Daten 0.
+pub const SD_D0: gpio_num_t = 40;
+
+/// microSD Befehl.
+pub const SD_CMD: gpio_num_t = 41;

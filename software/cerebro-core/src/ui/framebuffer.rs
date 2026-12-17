@@ -19,6 +19,17 @@ pub const ROW_BYTES: usize = (WIDTH as usize).div_ceil(8);
 /// Größe des Puffers in Byte (5000).
 pub const BYTES: usize = ROW_BYTES * HEIGHT as usize;
 
+/// Fehler beim Lesen eines PBM-Bildes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PbmError {
+    /// Kein gültiger Kopf (erwartet: `P4`, Breite, Höhe).
+    Header,
+    /// Das Bild ist nicht 200 × 200.
+    Size(u32, u32),
+    /// Weniger Pixeldaten als im Kopf angegeben.
+    Short,
+}
+
 /// Rechteckiger Bereich in Panel-Koordinaten, waagrecht auf ganze Bytes
 /// ausgerichtet (Vielfache von 8 Pixel), wie es Teilfenster-Befehle verlangen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +139,63 @@ impl Framebuffer {
         }
     }
 
+    /// Liest ein Bild im Format PBM P4 (binär, 1 = schwarz), genau 200 × 200.
+    ///
+    /// Das Bild wird wie beim Zeichnen gedreht, wenn `rotate_180` gesetzt ist.
+    ///
+    /// # Errors
+    ///
+    /// [`PbmError`] bei falschem Kopf, falscher Größe oder zu wenig Daten.
+    pub fn from_pbm(data: &[u8], rotate_180: bool) -> Result<Self, PbmError> {
+        let mut pos = 0;
+        let mut next_token = |data: &[u8]| -> Option<(usize, usize)> {
+            loop {
+                while data.get(pos).is_some_and(u8::is_ascii_whitespace) {
+                    pos += 1;
+                }
+                if data.get(pos) == Some(&b'#') {
+                    while data.get(pos).is_some_and(|&b| b != b'\n') {
+                        pos += 1;
+                    }
+                    continue;
+                }
+                let start = pos;
+                while data.get(pos).is_some_and(|b| !b.is_ascii_whitespace()) {
+                    pos += 1;
+                }
+                return (pos > start).then_some((start, pos));
+            }
+        };
+        let (a, b) = next_token(data).ok_or(PbmError::Header)?;
+        if &data[a..b] != b"P4" {
+            return Err(PbmError::Header);
+        }
+        let mut dims = [0u32; 2];
+        for dim in &mut dims {
+            let (a, b) = next_token(data).ok_or(PbmError::Header)?;
+            *dim = core::str::from_utf8(&data[a..b])
+                .ok()
+                .and_then(|t| t.parse().ok())
+                .ok_or(PbmError::Header)?;
+        }
+        if dims != [WIDTH, HEIGHT] {
+            return Err(PbmError::Size(dims[0], dims[1]));
+        }
+        // Genau ein Leerzeichen trennt den Kopf von den Pixeln.
+        let pixels = data.get(pos + 1..).ok_or(PbmError::Short)?;
+        if pixels.len() < BYTES {
+            return Err(PbmError::Short);
+        }
+        let mut fb = Self::new(rotate_180);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                let byte = pixels[y as usize * ROW_BYTES + x as usize / 8];
+                fb.set(x, y, byte & (0x80 >> (x % 8)) != 0);
+            }
+        }
+        Ok(fb)
+    }
+
     /// Kleinster byte-ausgerichteter Bereich, in dem sich `self` und `other`
     /// unterscheiden. `None`, wenn beide gleich sind.
     #[must_use]
@@ -186,6 +254,48 @@ mod tests {
     use super::*;
     use embedded_graphics::prelude::*;
     use embedded_graphics::primitives::PrimitiveStyle;
+
+    fn pbm(width: u32, height: u32, fill: u8, len: usize) -> Vec<u8> {
+        let mut v = format!("P4\n# Kommentar\n{width} {height}\n").into_bytes();
+        v.extend(core::iter::repeat_n(fill, len));
+        v
+    }
+
+    #[test]
+    fn pbm_black_and_white() {
+        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0xFF, BYTES), false).unwrap();
+        assert!(fb.is_black(0, 0) && fb.is_black(199, 199));
+        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0x00, BYTES), false).unwrap();
+        assert!(!fb.is_black(0, 0));
+    }
+
+    #[test]
+    fn pbm_first_pixel_and_rotation() {
+        let mut data = pbm(200, 200, 0, BYTES);
+        let first = data.len() - BYTES;
+        data[first] = 0x80; // Pixel (0,0) schwarz
+        let fb = Framebuffer::from_pbm(&data, false).unwrap();
+        assert!(fb.is_black(0, 0) && !fb.is_black(1, 0));
+        let fb = Framebuffer::from_pbm(&data, true).unwrap();
+        assert!(fb.is_black(199, 199) && !fb.is_black(0, 0));
+    }
+
+    #[test]
+    fn pbm_rejects_wrong_input() {
+        assert_eq!(
+            Framebuffer::from_pbm(b"P5\n200 200\n", false),
+            Err(PbmError::Header)
+        );
+        assert_eq!(Framebuffer::from_pbm(b"", false), Err(PbmError::Header));
+        assert_eq!(
+            Framebuffer::from_pbm(&pbm(100, 100, 0, 1250), false),
+            Err(PbmError::Size(100, 100))
+        );
+        assert_eq!(
+            Framebuffer::from_pbm(&pbm(200, 200, 0, BYTES - 1), false),
+            Err(PbmError::Short)
+        );
+    }
 
     #[test]
     fn size_is_5000_bytes() {

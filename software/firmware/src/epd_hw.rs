@@ -1,0 +1,170 @@
+//! Hardware des E-Paper-Panels und des Temperatursensors (SHTC3), gemeinsam
+//! für die Messreihe und den Anzeige-Task.
+
+use std::time::Instant;
+
+use cerebro_core::shtc3;
+use cerebro_epd::{FRAME_BYTES, Port};
+use esp_idf_svc::hal::delay::FreeRtos;
+use esp_idf_svc::hal::gpio::{
+    AnyIOPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48, Input, Output,
+    Pin, PinDriver, Pull,
+};
+use esp_idf_svc::hal::i2c::{I2C0, I2cConfig, I2cDriver};
+use esp_idf_svc::hal::spi::config::{Config as SpiConfig, DriverConfig};
+use esp_idf_svc::hal::spi::{Dma, SPI2, SpiDeviceDriver, SpiDriver};
+use esp_idf_svc::hal::units::FromValueType;
+use esp_idf_svc::sys::EspError;
+use log::error;
+
+use crate::{board, expect_pin};
+
+/// Hardware des Panels für den Treiber.
+pub struct EpdPort<'d> {
+    spi: SpiDeviceDriver<'d, SpiDriver<'d>>,
+    dc: PinDriver<'d, Output>,
+    rst: PinDriver<'d, Output>,
+    power: PinDriver<'d, Output>,
+    busy: PinDriver<'d, Input>,
+    start: Instant,
+}
+
+impl Port for EpdPort<'_> {
+    fn set_power(&mut self, on: bool) {
+        // LOW = an. Pegel setzen kann nicht fehlschlagen, solange der Treiber lebt.
+        let _ = if on {
+            self.power.set_low()
+        } else {
+            self.power.set_high()
+        };
+    }
+    fn set_reset(&mut self, high: bool) {
+        let _ = if high {
+            self.rst.set_high()
+        } else {
+            self.rst.set_low()
+        };
+    }
+    fn busy_high(&mut self) -> bool {
+        self.busy.is_high()
+    }
+    fn command(&mut self, cmd: u8) {
+        let _ = self.dc.set_low();
+        if let Err(err) = self.spi.write(&[cmd]) {
+            error!("SPI-Fehler bei Befehl {cmd:#04x}: {err}");
+        }
+    }
+    fn data(&mut self, data: &[u8]) {
+        let _ = self.dc.set_high();
+        if let Err(err) = self.spi.write(data) {
+            error!("SPI-Fehler bei {} Datenbyte: {err}", data.len());
+        }
+    }
+    fn delay_ms(&mut self, ms: u32) {
+        FreeRtos::delay_ms(ms);
+    }
+    fn now_ms(&mut self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+/// Liest die Temperatur des SHTC3 in Hundertstel °C.
+pub fn read_temperature(i2c: &mut I2cDriver<'_>) -> Option<i32> {
+    const TIMEOUT: u32 = 1000;
+    let addr = shtc3::ADDRESS;
+    i2c.write(addr, &[0x35, 0x17], TIMEOUT).ok()?; // Wakeup
+    FreeRtos::delay_ms(2);
+    // Messung, Temperatur zuerst, normaler Modus, ohne Clock-Stretching
+    i2c.write(addr, &[0x78, 0x66], TIMEOUT).ok()?;
+    FreeRtos::delay_ms(20);
+    let mut buf = [0u8; 6];
+    let read = i2c.read(addr, &mut buf, TIMEOUT);
+    let _ = i2c.write(addr, &[0xB0, 0x98], TIMEOUT); // Sleep
+    read.ok()?;
+    shtc3::temperature_centi_c([buf[0], buf[1], buf[2]])
+}
+
+pub fn centi(value: i32) -> String {
+    format!(
+        "{}{}.{:02}",
+        if value < 0 { "-" } else { "" },
+        value.abs() / 100,
+        value.abs() % 100
+    )
+}
+
+/// Panel und Sensor, bereit zum Betrieb.
+pub struct Hw {
+    /// Port für den Treiber `cerebro-epd`.
+    pub port: EpdPort<'static>,
+    /// I²C-Bus mit dem SHTC3.
+    pub i2c: I2cDriver<'static>,
+}
+
+/// Panel-Pins GPIO6 (Versorgung), 8 (BUSY), 9 (RST), 10 (D/C), 11 (CS), 12 (SCLK), 13 (SDI).
+type EpdPins = (
+    Gpio6<'static>,
+    Gpio8<'static>,
+    Gpio9<'static>,
+    Gpio10<'static>,
+    Gpio11<'static>,
+    Gpio12<'static>,
+    Gpio13<'static>,
+);
+
+/// Richtet SPI, Steuerleitungen und I²C ein. Prüft zuerst die Pinbelegung gegen `board.rs`.
+/// Die Versorgung ist danach aus (HIGH), Reset HIGH.
+pub fn open(
+    spi2: SPI2<'static>,
+    i2c0: I2C0<'static>,
+    epd: EpdPins,
+    i2c: (Gpio47<'static>, Gpio48<'static>),
+) -> Result<Hw, EspError> {
+    let (g6, g8, g9, g10, g11, g12, g13) = epd;
+    for (name, actual, expected) in [
+        ("EPD Versorgung", g6.pin(), board::EPD_POWER),
+        ("EPD BUSY", g8.pin(), board::EPD_BUSY),
+        ("EPD RST", g9.pin(), board::EPD_RST),
+        ("EPD D/C", g10.pin(), board::EPD_DC),
+        ("EPD CS", g11.pin(), board::EPD_CS),
+        ("EPD SCLK", g12.pin(), board::EPD_SCLK),
+        ("EPD SDI", g13.pin(), board::EPD_SDI),
+        ("I2C SDA", i2c.0.pin(), board::I2C_SDA),
+        ("I2C SCL", i2c.1.pin(), board::I2C_SCL),
+    ] {
+        expect_pin(name, actual, expected)?;
+    }
+    // Versorgung zuerst aus (HIGH), Reset HIGH, bevor irgendetwas anderes passiert.
+    let mut power = PinDriver::output(g6)?;
+    power.set_high()?;
+    let mut rst = PinDriver::output(g9)?;
+    rst.set_high()?;
+    let dc = PinDriver::output(g10)?;
+    let busy = PinDriver::input(g8, Pull::Floating)?;
+
+    let bus = SpiDriver::new(
+        spi2,
+        g12,
+        g13,
+        None::<AnyIOPin>,
+        &DriverConfig::new().dma(Dma::Auto(FRAME_BYTES)),
+    )?;
+    let spi = SpiDeviceDriver::new(bus, Some(g11), &SpiConfig::new().baudrate(10.MHz().into()))?;
+    let i2c = I2cDriver::new(
+        i2c0,
+        i2c.0,
+        i2c.1,
+        &I2cConfig::new().baudrate(100.kHz().into()),
+    )?;
+    Ok(Hw {
+        port: EpdPort {
+            spi,
+            dc,
+            rst,
+            power,
+            busy,
+            start: Instant::now(),
+        },
+        i2c,
+    })
+}

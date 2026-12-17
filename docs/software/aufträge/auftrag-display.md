@@ -6,7 +6,8 @@ Stand 11.12.2026 · von Traum
 > - 12.12.2026: Auf dem Panel steht „F61H“. Verbaut ist damit das GDEM0154F61H mit Controller **SSD2681**, nicht der JD79660. Wie unter KONTEXT vorgesehen, gilt der SSD2681.
 > - 12.12.2026: Traum hat freigegeben, dass PRs nach grünen Prüfungen ohne Rückfrage gemergt werden (CLAUDE.md). „Nicht selbst mergen“ unter REIHENFOLGE entfällt. Die Freigabe vor dem ersten Refresh mit eigener LUT bleibt.
 > - 17.12.2026, Entscheidungen von Traum: Die undokumentierten Herstellerbefehle E9, EF, F6 und A5 dürfen in der Folge des Herstellers gesendet werden. Der Treiber entsteht als eigene Umsetzung ohne neues Crate. Das MTP darf mit 0x92, 0xA3 und 0xA4 rein lesend gesichert werden. BUSY-Zeitgrenze 60 s.
-> - 17.12.2026: KONTEXT, Teil 1 und Teil 3 (Schritt 1) auf den SSD2681 umgestellt. Grundlage ist die Auswertung in `docs/software/display-ssd2681.md`. Die absoluten Regeln aus Teil 3 gelten unverändert. Die frühere Regel „SSD2681-Code nie auf das verbaute Panel“ setzte einen JD79660 voraus und ist ersetzt durch: JD79660-Code nie auf das verbaute Panel.
+> - 17.12.2026: Teil 1 ist gemessen (`docs/software/display-messung.md`). GPIO13 ist lesbar und das MTP gesichert (`docs/software/waveform/werk-mtp.bin`). Teil 3 ruht weiter, bis ein dokumentierter, flüchtiger LUT-Weg vorliegt.
+- 17.12.2026: KONTEXT, Teil 1 und Teil 3 (Schritt 1) auf den SSD2681 umgestellt. Grundlage ist die Auswertung in `docs/software/display-ssd2681.md`. Die absoluten Regeln aus Teil 3 gelten unverändert. Die frühere Regel „SSD2681-Code nie auf das verbaute Panel“ setzte einen JD79660 voraus und ist ersetzt durch: JD79660-Code nie auf das verbaute Panel.
 
 Lies vorher CLAUDE.md und docs/software/spezifikation.md. Dieser Auftrag ergänzt beide. Wo er abweicht, gilt dieser Auftrag, und CLAUDE.md und Spezifikation werden im selben PR angepasst.
 

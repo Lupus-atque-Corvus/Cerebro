@@ -42,6 +42,9 @@ dependencies = [
 [[package]]
 name = "cerebro-epd"
 version = "0.1.0"
+dependencies = [
+ "cerebro-core",
+]
 
 [[package]]
 name = "cerebro-host"
