@@ -35,11 +35,10 @@ Der Planer kennt nach einem Reset nicht, was auf dem Display steht, und zeichnet
 | 5 schnelle Refreshs in Folge (Refresh 29 bis 33) | je 12,74 bis 12,75 s, sauber, keine Geisterbilder |
 | Refresh 34 danach | Voll-Refresh, 20,92 s, sauber |
 | Zusammenfassen von Aufträgen | Vier Drücke innerhalb von 1,5 s lösten zwei Refreshs aus (erster sofort, die drei übrigen zusammengefasst) |
-| Akku in der Kopfzeile | 4152 mV gemessen, 95 % angezeigt; die Kurve ist eine Annahme (`battery.rs`), F8 kalibriert sie. Die erste Messung beim Start lag einmal bei 3882 mV (60 %), danach stabil; Ursache offen |
+| Akku in der Kopfzeile | **Berichtigung 18.12.2026:** In F4 stand der Wert nur im Log, die Statusseite bekam ihn nicht (`battery_percent: None`); die Angabe „95 % angezeigt“ war falsch. Behoben in `fw/akku-uhr`, siehe unten |
 
 ## Nicht in F4
 
-- „Stand HH:MM“ in der Kopfzeile: gehört zu den Daten vom Host (F5), bleibt bis dahin leer.
 - Drehung als Menü-Einstellung: kommt mit dem Einstellungs-Bildschirm (F7). Bis dahin dreht BOOT lang.
 
 ## Log-Auszug vom Board
@@ -98,3 +97,14 @@ Auszug zweiter Lauf (SD, Drehung, schnelle Refreshs):
 [367497 ms] Anzeige: Refresh 34 bei 28.89 °C
 [388418 ms] Anzeige: fertig nach 20920 ms
 ```
+
+## Nachtrag 18.12.2026 (Branch `fw/akku-uhr`)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Akku-Prozent in der Kopfzeile | angezeigt, 85 % bei 4084 mV (Sichtprüfung) |
+| „Stand HH:MM“ in der Kopfzeile | angezeigt, Uhrzeit stimmt (Sichtprüfung); Stand = Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr |
+| Akku-Sprung beim Kaltstart (3882 mV einmalig, sonst 4070 bis 4160) | nicht reproduzierbar: Kaltstart mit 30 Messungen im Sekundentakt blieb bei 4156 bis 4162 mV; warme Starts ±2 mV. Der Einzelwert trat direkt nach dem Einlegen der SD-Karte und dem Einschalten auf, Ursache offen |
+| Uhr PCF85063 | Control_1 las nach dem Einschalten `0x80` (EXT_TEST gesetzt): die Uhr stand still (zwei Resets im Abstand von 34 s lasen dieselbe Zeit). Die Firmware löscht EXT_TEST und STOP beim Start; danach läuft die Uhr mit der PC-Uhr |
+| Uhr stellen | Bis der Host-Sync (F5) stellt, setzt die Firmware die Uhr auf den Bauzeitpunkt (MEZ/MESZ), wenn sie ungültig ist oder davor steht; sie geht dadurch um die Zeit zwischen Bauen und Flashen nach (rund 30 s) |
+| Drehung zurückgestellt | BOOT 4,6 s gehalten: Drehung aus, Anzeige normal |

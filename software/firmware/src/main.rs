@@ -8,6 +8,7 @@ mod display_messung;
 mod epd_hw;
 mod ident;
 mod sd;
+mod uhr;
 
 use std::time::{Duration, Instant};
 
