@@ -35,11 +35,10 @@ Der Planer kennt nach einem Reset nicht, was auf dem Display steht, und zeichnet
 | 5 schnelle Refreshs in Folge (Refresh 29 bis 33) | je 12,74 bis 12,75 s, sauber, keine Geisterbilder |
 | Refresh 34 danach | Voll-Refresh, 20,92 s, sauber |
 | Zusammenfassen von Aufträgen | Vier Drücke innerhalb von 1,5 s lösten zwei Refreshs aus (erster sofort, die drei übrigen zusammengefasst) |
-| Akku in der Kopfzeile | 4152 mV gemessen, 95 % angezeigt; die Kurve ist eine Annahme (`battery.rs`), F8 kalibriert sie. Die erste Messung beim Start lag einmal bei 3882 mV (60 %), danach stabil; Ursache offen |
+| Akku in der Kopfzeile | **Berichtigung 18.12.2026:** In F4 stand der Wert nur im Log, die Statusseite bekam ihn nicht (`battery_percent: None`); die Angabe „95 % angezeigt“ war falsch. Behoben in `fw/akku-uhr`, siehe unten |
 
 ## Nicht in F4
 
-- „Stand HH:MM“ in der Kopfzeile: gehört zu den Daten vom Host (F5), bleibt bis dahin leer.
 - Drehung als Menü-Einstellung: kommt mit dem Einstellungs-Bildschirm (F7). Bis dahin dreht BOOT lang.
 
 ## Log-Auszug vom Board
@@ -97,4 +96,28 @@ Auszug zweiter Lauf (SD, Drehung, schnelle Refreshs):
 [367432 ms] Pegel BOOT GPIO0: LOW -> HIGH bei 363701 ms, vorher 190 ms gehalten, Wechsel 16
 [367497 ms] Anzeige: Refresh 34 bei 28.89 °C
 [388418 ms] Anzeige: fertig nach 20920 ms
+```
+
+## Nachtrag 18.12.2026 (Branch `fw/akku-uhr`)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Akku-Prozent in der Kopfzeile | angezeigt, 85 % bei 4084 mV (Sichtprüfung) |
+| „Stand HH:MM“ in der Kopfzeile | angezeigt, Uhrzeit stimmt (Sichtprüfung); Stand = Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr |
+| Akku-Sprung beim Kaltstart (3882 mV einmalig, sonst 4070 bis 4160) | nicht reproduzierbar: Kaltstart mit 30 Messungen im Sekundentakt blieb bei 4156 bis 4162 mV; warme Starts ±2 mV. Der Einzelwert trat direkt nach dem Einlegen der SD-Karte und dem Einschalten auf, Ursache offen |
+| Uhr PCF85063 | Control_1 las nach dem Einschalten `0x80` (EXT_TEST gesetzt): die Uhr stand still (zwei Resets im Abstand von 34 s lasen dieselbe Zeit). Die Firmware löscht EXT_TEST und STOP beim Start; danach läuft die Uhr mit der PC-Uhr |
+| Uhr stellen | Bis der Host-Sync (F5) stellt, setzt die Firmware die Uhr auf den Bauzeitpunkt (MEZ/MESZ), wenn sie ungültig ist oder davor steht; sie geht dadurch um die Zeit zwischen Bauen und Flashen nach (rund 30 s) |
+| Drehung zurückgestellt | BOOT 4,6 s gehalten: Drehung aus, Anzeige normal |
+
+Log-Auszug Nachtrag (Uhr, Akku-Diagnose, Endstand):
+
+```
+[3679 ms] Uhr: Control_1 war 0x80, jetzt 0x00: true
+[3682 ms] Uhr: war Some(DateTime { date: Date { year: 2026, month: 12, day: 18 }, time: Time { hour: 0, minute: 12 }, second: 55 }), auf Bauzeitpunkt gestellt: true
+[3715 ms] AKKU_DIAG vorheriger Lauf, mV je Sekunde ab Start: [4110, 4118, 4114, 4114, 4114, 4116, 4114, 4114, 4114, 4114, 4112, 4112, 4114, 4108, 4114, 4114, 4116, 4116, 4114, 4114, 4112, 41
+[3733 ms] Uhr: 00:07:49 18.12.2026
+[3767 ms] AKKU_DIAG vorheriger Lauf, mV je Sekunde ab Start: [4156, 4158, 4156, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4158, 4156, 4158, 4158, 4158, 4158, 4160, 4158, 4158, 41
+[3679 ms] Uhr: 00:15:55 18.12.2026
+[183771 ms] Anzeige: Refresh 49 bei 26.65 °C
+[204704 ms] Anzeige: fertig nach 20932 ms
 ```
