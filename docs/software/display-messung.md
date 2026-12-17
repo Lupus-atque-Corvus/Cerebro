@@ -15,7 +15,7 @@ Stand dieses Berichts: Varianten 1 bis 4 und die Boardprüfungen sind erledigt. 
 
 - Schwarz/Weiß ist im Voll-Refresh nicht schneller als vier Farben.
 - Der schnelle Modus spart rund 8,2 s je Bildwechsel (12,3 s statt 20,5 s) und blieb nach drei Läufen ohne sichtbare Geisterbilder. Die Regel „nach höchstens 5 schnellen Refreshs ein Voll-Refresh“ gilt weiter; mehr als 3 schnelle in Folge wurden nicht geprüft.
-- Standard für die Oberfläche: Der schnelle Modus ist der Kandidat. Die Entscheidung fällt nach Variante 4.
+- Standard für die Oberfläche: der schnelle Modus, siehe „Entscheidung“.
 - Ausreißer: keine. Alle 16 Refreshs endeten mit BUSY HIGH, kein Timeout.
 
 Frühere Reihe (selbstlaufend, 6 Messungen, ohne Einzelbeschreibung, dann gestoppt): Varianten 1 und 2 mit 20,55 / 20,55 / 20,55 s und 20,55 / 20,55 / 20,55 s bei 26,8 bis 27,6 °C, übereinstimmend mit den Werten oben. Traum sah danach das Schachbrett ohne Auffälligkeit.
