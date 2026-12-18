@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerebro</title>
+<style>
+  :root {
+    --paper: #f4f1ea; --ink: #1b1a17; --muted: #5d5a52; --line: #d6d0c4;
+    --accent: #8a3b12; --card: #fffdf8;
+    font: 16px/1.5 ui-serif, Georgia, "Iowan Old Style", serif;
+    color: var(--ink); background: var(--paper);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #15140f; --ink: #ece7db; --muted: #a8a294; --line: #37342c; --accent: #e59a6b; --card: #1d1c16; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 52rem; padding: 2rem 1.25rem 4rem; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; border-bottom: 2px solid var(--ink); padding-bottom: .5rem; }
+  h1 { font-size: 1.75rem; margin: 0; letter-spacing: .02em; }
+  nav { display: flex; gap: .25rem; }
+  button, input { font: inherit; color: inherit; }
+  nav button, .play { background: none; border: 1px solid var(--line); border-radius: .25rem; padding: .25rem .75rem; cursor: pointer; }
+  nav button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .search { width: 100%; margin: 1.25rem 0; padding: .6rem .8rem; border: 1px solid var(--line); background: var(--card); border-radius: .25rem; }
+  ol { list-style: none; padding: 0; margin: 0; }
+  li.rec { background: var(--card); border: 1px solid var(--line); border-radius: .25rem; padding: 1rem 1.1rem; margin-bottom: .9rem; }
+  .meta { color: var(--muted); font: .85rem/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; }
+  .text { margin: .5rem 0 0; white-space: pre-wrap; }
+  .tags { margin: .6rem 0 0; padding: 0; display: grid; gap: .2rem; }
+  .tag::before { content: attr(data-art) " · "; color: var(--accent); font-variant: small-caps; }
+  .empty, .status { color: var(--muted); }
+  form.login { margin-top: 2rem; display: grid; gap: .6rem; max-width: 24rem; }
+  form.login input { padding: .6rem .8rem; border: 1px solid var(--line); background: var(--card); border-radius: .25rem; }
+  form.login button { justify-self: start; padding: .45rem 1rem; background: var(--ink); color: var(--paper); border: 0; border-radius: .25rem; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cerebro</h1>
+  <nav aria-label="Ansicht" hidden id="nav">
+    <button type="button" data-view="recs" aria-pressed="true">Aufnahmen</button>
+    <button type="button" data-view="tasks" aria-pressed="false">Aufgaben</button>
+  </nav>
+</header>
+<main id="main">
+  <form class="login" id="login">
+    <label for="token">Token des Hosts (<code>CEREBRO_TOKEN</code>)</label>
+    <input id="token" type="password" autocomplete="current-password" required>
+    <button>Anmelden</button>
+    <p class="status" id="login-status" role="status"></p>
+  </form>
+</main>
+<script>
+"use strict";
+const main = document.getElementById("main");
+let token = sessionStorage.getItem("cerebro-token") || "";
+let recs = [];
+let view = "recs";
+
+const api = (path) => fetch(path, { headers: { Authorization: "Bearer " + token } });
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+async function load() {
+  const r = await api("/v1/recordings");
+  if (r.status === 401) { sessionStorage.removeItem("cerebro-token"); token = ""; return false; }
+  recs = await r.json();
+  return true;
+}
+
+function entriesOf(rec) { return (rec.einordnung && rec.einordnung.eintraege) || []; }
+
+function renderRecs(filter) {
+  const q = filter.trim().toLowerCase();
+  const list = el("ol", { "aria-label": "Aufnahmen" });
+  for (const rec of recs) {
+    const hay = [rec.transcript || "", rec.id, ...entriesOf(rec).map(e => e.text)].join(" ").toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    const m = rec.meta || {};
+    const meta = el("div", { className: "meta" },
+      el("time", { dateTime: m.start || "" , textContent: (m.start || rec.id).replace("T", " ").slice(0, 16) }),
+      el("span", { textContent: "Plugin " + (m.plugin || "auto") }),
+      el("span", { textContent: Math.round((m.dauer_ms || 0) / 1000) + " s" }));
+    if (rec.audio) {
+      const btn = el("button", { className: "play", type: "button", textContent: "Anhören" });
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        const r = await api(`/v1/recordings/${rec.id}/audio`);
+        const url = URL.createObjectURL(await r.blob());
+        btn.replaceWith(el("audio", { controls: true, autoplay: true, src: url, "aria-label": "Aufnahme " + rec.id }),
+                        el("a", { href: url, download: rec.id + ".wav", textContent: "Herunterladen" }));
+      });
+      meta.append(btn);
+    }
+    const item = el("li", { className: "rec" }, meta,
+      el("p", { className: "text", textContent: rec.transcript ?? "Noch kein Transkript." }));
+    const tags = entriesOf(rec);
+    if (tags.length) item.append(el("ul", { className: "tags" }, ...tags.map(t =>
+      el("li", { className: "tag", textContent: t.text + (t.faellig ? " (" + t.faellig.replace("T", " ") + ")" : "") }, ))));
+    tags.forEach((t, i) => item.querySelectorAll(".tag")[i].dataset.art = t.art);
+    list.append(item);
+  }
+  if (!list.children.length) list.append(el("li", { className: "empty", textContent: q ? "Keine Treffer." : "Noch keine Aufnahmen." }));
+  return list;
+}
+
+function renderTasks() {
+  const items = recs.flatMap(r => entriesOf(r).filter(e => e.art !== "notiz").map(e => ({ ...e, id: r.id })));
+  items.sort((a, b) => (a.faellig || "9999").localeCompare(b.faellig || "9999"));
+  const list = el("ol", { "aria-label": "Aufgaben, Termine und Erinnerungen" });
+  for (const t of items) {
+    const li = el("li", { className: "rec" },
+      el("div", { className: "meta" }, el("span", { textContent: t.art }), el("span", { textContent: t.faellig ? t.faellig.replace("T", " ") : "ohne Datum" })),
+      el("p", { className: "text", textContent: t.text }));
+    list.append(li);
+  }
+  if (!items.length) list.append(el("li", { className: "empty", textContent: "Keine Aufgaben, Termine oder Erinnerungen." }));
+  return list;
+}
+
+function render() {
+  document.getElementById("nav").hidden = false;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  main.replaceChildren();
+  if (view === "recs") {
+    const label = el("label", { className: "sr", htmlFor: "q", textContent: "Suche in Transkripten" });
+    const search = el("input", { id: "q", className: "search", type: "search", placeholder: "Suchen …" });
+    let list = renderRecs("");
+    search.addEventListener("input", () => { const n = renderRecs(search.value); list.replaceWith(n); list = n; });
+    main.append(label, search, list);
+  } else {
+    main.append(renderTasks());
+  }
+}
+
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; render(); }));
+
+document.getElementById("login").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  token = document.getElementById("token").value;
+  if (await load()) { sessionStorage.setItem("cerebro-token", token); render(); }
+  else document.getElementById("login-status").textContent = "Token falsch.";
+});
+
+if (token) load().then(ok => ok && render());
+</script>
+</body>
+</html>

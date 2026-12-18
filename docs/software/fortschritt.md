@@ -12,7 +12,7 @@ Stand 18.12.2026. Wird nach jeder erledigten Aufgabe aktualisiert.
 | 6 | H2: Transkription über OpenAI | erledigt (PR H2), mit echtem Schlüssel noch nicht gelaufen |
 | 7 | H3: Einordnung und Plugins über OpenAI | erledigt (Dateien statt SQLite), mit echtem Schlüssel noch nicht gelaufen |
 | 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | offen |
-| 9 | H6: Web-Oberfläche | offen |
+| 9 | H6: Web-Oberfläche | Grundversion erledigt (Liste, Suche, Anhören, Aufgaben); Kalender und Plugin-Verwaltung offen |
 | 10 | Android-App | offen |
 | 11 | F6/F7: Fragen, Antworten, Plugin-Menü am Gerät | offen, braucht 4 und 5 |
 | 12 | F8 Ruhezustand, F9 Update per WLAN | offen |

@@ -14,6 +14,7 @@ use axum::Router;
 
 pub mod classify;
 pub mod transcribe;
+pub mod web;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -52,9 +53,12 @@ pub fn app(config: Config) -> Result<Router, &'static str> {
     let state = Arc::new(config);
     Ok(Router::new()
         .route("/v1/recordings/{id}/meta", put(put_meta))
-        .route("/v1/recordings/{id}/audio", put(put_audio))
+        .route("/v1/recordings", get(web::list))
+        .route("/v1/recordings/{id}/audio", put(put_audio).get(web::audio))
         .route("/v1/manifest", get(get_manifest))
         .layer(middleware::from_fn_with_state(Arc::clone(&state), auth))
+        // Nach der Schicht angehängt: die Seite selbst braucht kein Token.
+        .route("/", get(web::index))
         .with_state(state))
 }
 
