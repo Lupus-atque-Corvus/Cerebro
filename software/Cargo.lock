@@ -170,6 +170,7 @@ name = "cerebro-host"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "cerebro-core",
  "reqwest",
  "tokio",
 ]
