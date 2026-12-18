@@ -1,12 +1,14 @@
-//! Firmware für Cerebro, Stand Meilenstein F0 (Spezifikation 10):
+//! Firmware für Cerebro, Stand Meilenstein F1 (Spezifikation 10):
 //! Power-Hold auf GPIO17, Log über USB-Serial-JTAG, Pegel von BOOT, HOCH,
-//! RUNTER, REC und PWR sowie die Akkuspannung im Log.
+//! RUNTER, REC und PWR sowie die Akkuspannung im Log; Tasten und Konsole
+//! gehen über die Gestenerkennung in die Oberfläche (`cerebro-core`).
 
 mod anzeige;
 mod board;
 mod display_messung;
 mod epd_hw;
 mod ident;
+mod konsole;
 mod sd;
 mod uhr;
 
@@ -14,6 +16,11 @@ use std::time::{Duration, Instant};
 
 use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
 use cerebro_core::levels::{Level, LevelWatch};
+use cerebro_core::power::PowerWatch;
+use cerebro_core::ui::data::PowerSwitch;
+use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
+use cerebro_core::ui::input::Gesture;
+use cerebro_core::ui::state::{Action, Event, Screen, Ui};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
@@ -28,9 +35,6 @@ const POLL_MS: u32 = 10;
 
 /// Abstand, in dem der Statuspuffer erneut abgegeben wird (Planer prüft das tägliche Auffrischen).
 const STATUS_INTERVAL: Duration = Duration::from_secs(60);
-
-/// Ab dieser Haltedauer wirkt BOOT als „lang“ (Drehung umschalten).
-const LONG_PRESS_MS: u64 = 2000;
 
 /// Der Akkuwert in der Kopfzeile ändert sich erst ab dieser Differenz (in %),
 /// damit Messrauschen keine Refreshs auslöst.
@@ -168,10 +172,17 @@ fn run(
         .ok();
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
-    let mut rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
+    let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
+    let power_switch = if settings.get_u8("einschalter")?.unwrap_or(0) == 1 {
+        PowerSwitch::Slider
+    } else {
+        PowerSwitch::Button
+    };
+    let announcements = settings.get_u8("ansagen")?.unwrap_or(0) != 0;
     info!(
-        "Einstellung Drehung: {}",
-        if rotate_180 { "180°" } else { "aus" }
+        "Einstellungen: Drehung {}, Einschalter {power_switch:?}, Ansagen {}",
+        if rotate_180 { "180°" } else { "aus" },
+        if announcements { "an" } else { "aus" }
     );
 
     // Anzeige-Task: Statusseite beim Start, danach alle 60 s derselbe Auftrag, damit
@@ -198,10 +209,13 @@ fn run(
     // SAFETY: Liest nur die Heap-Größe.
     let free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
     let mut request = anzeige::Request {
-        content: anzeige::Content::Status,
+        content: anzeige::Content::Screen,
+        screen: Screen::Start,
         free_heap_kb,
         battery_percent: None,
         rotate_180,
+        power_switch,
+        announcements,
         active: false,
     };
     anzeige.submit(request);
@@ -254,6 +268,16 @@ fn run(
         LevelWatch::new(level, now_ms())
     });
 
+    let mut ui = Ui::new();
+    let mut recognizer = Recognizer::new();
+    let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
+    let mut pwr_armed = false;
+    let console = konsole::start()
+        .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
+        .ok();
+    info!(
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild"
+    );
     let mut next_battery = Instant::now();
     loop {
         write_run_record(reset_reason);
@@ -269,31 +293,81 @@ fn run(
                     change.held_ms,
                     watch.changes()
                 );
-                // BOOT ist bis F1 der Ersatz-REC, gewertet beim Loslassen:
-                // kurz = Statusseite und Bild von der SD-Karte im Wechsel (ohne Bild
-                // nur neu zeichnen), lang (ab 2 s) = Drehung umschalten und in NVS merken.
-                // Beides gilt als Bedienung, die 180-s-Grenze entfällt dann.
-                if *name == "BOOT" && change.to == Level::High && change.from == Level::Low {
-                    if change.held_ms >= LONG_PRESS_MS {
-                        rotate_180 = !rotate_180;
-                        if let Err(err) = settings.set_u8("rotate_180", u8::from(rotate_180)) {
-                            warn!("Drehung nicht gespeichert: {err}");
-                        }
-                    } else if request.content == anzeige::Content::Status
-                        && std::path::Path::new(sd::IMAGE_PATH).exists()
-                    {
-                        request.content = anzeige::Content::Image;
-                    } else {
-                        request.content = anzeige::Content::Status;
-                    }
-                    // SAFETY: Liest nur die Heap-Größe.
-                    request.free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
-                    request.rotate_180 = rotate_180;
-                    request.active = true;
-                    anzeige.submit(request);
-                    request.active = false;
-                }
             }
+        }
+
+        // Gesten aus den Tasten (BOOT zählt als REC) und aus der Konsole.
+        let now = now_ms();
+        let mut gestures: Vec<Gesture> = Vec::new();
+        // Wer PWR zum Einschalten hält, löst damit keine Taste aus: PWR zählt erst nach dem ersten Loslassen.
+        let pwr_low = inputs[4].1.is_low();
+        pwr_armed |= !pwr_low;
+        let raw = logical_buttons(
+            inputs[1].1.is_low(),
+            inputs[2].1.is_low(),
+            inputs[3].1.is_low(),
+            inputs[0].1.is_low(),
+            pwr_low && pwr_armed,
+            request.power_switch == PowerSwitch::Button,
+        );
+        recognizer.update(raw, now, &mut |event| match event {
+            KeyEvent::Gesture(gesture) => gestures.push(gesture),
+            KeyEvent::LongReleased(button) => info!("Taste {button:?}: lang gehalten, losgelassen"),
+        });
+        let mut toggle_image = false;
+        while let Some(line) = console.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            match parse_console(&line) {
+                Some(gesture) => gestures.push(gesture),
+                None if line.trim().eq_ignore_ascii_case("bild") => toggle_image = true,
+                None => warn!("Konsole: unbekannter Befehl {line:?}"),
+            }
+        }
+        let mut changed = false;
+        // Solange das Bild von der Karte steht, verlässt jede Taste nur das Bild; die Geste
+        // selbst verfällt, damit nichts unsichtbar umgestellt wird.
+        if request.content == anzeige::Content::Image && !gestures.is_empty() {
+            request.content = anzeige::Content::Screen;
+            gestures.clear();
+            changed = true;
+        }
+        for gesture in gestures {
+            let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+            let output = ui.handle(Event::Gesture(gesture), now, &data);
+            info!(
+                "Geste {:?} {:?}: Bildschirm {:?}, Rückmeldung {:?}, Aktion {:?}",
+                gesture.button,
+                gesture.press,
+                ui.screen(),
+                output.feedback,
+                output.action
+            );
+            if let Some(action) = output.action {
+                apply_action(action, &mut request, &settings);
+            }
+            changed = true;
+        }
+        let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+        ui.handle(Event::Tick, now, &data);
+        if toggle_image {
+            request.content = if request.content == anzeige::Content::Screen
+                && std::path::Path::new(sd::IMAGE_PATH).exists()
+            {
+                anzeige::Content::Image
+            } else {
+                anzeige::Content::Screen
+            };
+            changed = true;
+        }
+        if changed || ui.screen() != request.screen {
+            request.screen = ui.screen();
+            // SAFETY: Liest nur die Heap-Größe.
+            request.free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
+            request.active = ui.is_active(now) || toggle_image;
+            anzeige.submit(request);
+            request.active = false;
+        }
+        if power.update(request.power_switch, inputs[4].1.is_low(), now) {
+            warn!("Einschalter: Herunterfahren ausgelöst (Umsetzung folgt mit F8)");
         }
 
         if Instant::now() >= next_status {
@@ -340,6 +414,42 @@ fn run(
         }
 
         esp_idf_svc::hal::delay::FreeRtos::delay_ms(POLL_MS);
+    }
+}
+
+/// Führt eine Aktion der Oberfläche aus. Einstellungen gelten sofort und stehen in NVS;
+/// Aufnahme, Wiedergabe und Sync folgen mit F2 bis F7.
+fn apply_action(
+    action: Action,
+    request: &mut anzeige::Request,
+    settings: &EspNvs<esp_idf_svc::nvs::NvsDefault>,
+) {
+    let saved = match action {
+        Action::ToggleRotation => {
+            request.rotate_180 = !request.rotate_180;
+            settings.set_u8("rotate_180", u8::from(request.rotate_180))
+        }
+        Action::TogglePowerSwitch => {
+            request.power_switch = match request.power_switch {
+                PowerSwitch::Button => PowerSwitch::Slider,
+                PowerSwitch::Slider => PowerSwitch::Button,
+            };
+            settings.set_u8(
+                "einschalter",
+                u8::from(request.power_switch == PowerSwitch::Slider),
+            )
+        }
+        Action::ToggleAnnouncements => {
+            request.announcements = !request.announcements;
+            settings.set_u8("ansagen", u8::from(request.announcements))
+        }
+        other => {
+            warn!("Aktion {other:?} ist noch nicht umgesetzt (F2 bis F7)");
+            return;
+        }
+    };
+    if let Err(err) = saved {
+        warn!("Einstellung nicht gespeichert: {err}");
     }
 }
 

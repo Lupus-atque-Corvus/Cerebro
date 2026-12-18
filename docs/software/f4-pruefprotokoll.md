@@ -39,7 +39,7 @@ Der Planer kennt nach einem Reset nicht, was auf dem Display steht, und zeichnet
 
 ## Nicht in F4
 
-- Drehung als Menü-Einstellung: kommt mit dem Einstellungs-Bildschirm (F7). Bis dahin dreht BOOT lang.
+- Drehung als Menü-Einstellung: seit F1 über Menü, Einstellungen (siehe `f1-pruefprotokoll.md`); BOOT ist dort REC.
 
 ## Log-Auszug vom Board
 

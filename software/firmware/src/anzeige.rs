@@ -8,7 +8,7 @@
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cerebro_core::ui::data::{Controller, Header, Info, PowerSwitch, Settings, Time, UiData};
+use cerebro_core::ui::data::{Controller, Date, Header, Info, PowerSwitch, Settings, Time, UiData};
 use cerebro_core::ui::display::{Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner};
 use cerebro_core::ui::framebuffer::Framebuffer;
 use cerebro_core::ui::render::render_screen;
@@ -51,8 +51,8 @@ static mut LAST_REFRESH: LastRefresh = LastRefresh {
 /// Was die Anzeige zeigen soll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Content {
-    /// Statusseite (Info-Bildschirm).
-    Status,
+    /// Bildschirm der Oberfläche (`Request::screen`).
+    Screen,
     /// Bild von der SD-Karte (`sd::IMAGE_PATH`); fehlt es, erscheint die Statusseite.
     Image,
 }
@@ -64,12 +64,18 @@ pub enum Content {
 pub struct Request {
     /// Inhalt.
     pub content: Content,
+    /// Bildschirm der Oberfläche, gezeichnet bei `Content::Screen` und als Ersatz für ein fehlendes Bild.
+    pub screen: Screen,
     /// Freier Heap in KB für die Statusseite.
     pub free_heap_kb: u32,
     /// Akkustand für die Kopfzeile, `None` ohne Akku.
     pub battery_percent: Option<u8>,
     /// Anzeige um 180° drehen.
     pub rotate_180: bool,
+    /// Einschaltlogik (Einstellungsseite).
+    pub power_switch: PowerSwitch,
+    /// Ansagen im Menü (Einstellungsseite).
+    pub announcements: bool,
     /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
     pub active: bool,
 }
@@ -124,7 +130,13 @@ impl Anzeige {
     /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
     pub fn submit(&self, request: Request) {
         if let Ok(mut latest) = self.shared.latest.lock() {
-            *latest = Some(request);
+            // Ein noch nicht gezeigter Auftrag aus der Bedienung behält „aktiv“, auch wenn
+            // der 60-s-Auftrag ihn ersetzt; sonst griffe die 180-s-Grenze für die Eingabe.
+            let was_active = latest.is_some_and(|old| old.active);
+            *latest = Some(Request {
+                active: request.active || was_active,
+                ..request
+            });
             self.shared.changed.notify_one();
         }
     }
@@ -154,6 +166,7 @@ fn task(
     crate::uhr::init(&mut i2c);
     // „Stand“: Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr.
     let mut stand: Option<Time> = None;
+    let mut last_today: Option<Date> = None;
     let mut buf = vec![0u8; FRAME_BYTES];
     let mut panel = GPanel::new(Epd::new(port), &mut buf);
     let mut planner = RefreshPlanner::new(count);
@@ -177,7 +190,14 @@ fn task(
                 .map_err(|_| poisoned())?;
             guard.take().ok_or_else(poisoned)?
         };
-        let mut frame = frame_for(&request, stand);
+        let clock = crate::uhr::read(&mut i2c);
+        if clock.is_none() {
+            warn!("Anzeige: Uhr nicht lesbar");
+        }
+        // Fällt eine Lesung aus, bleibt das zuletzt gelesene Datum stehen, sonst änderte sich das Bild.
+        let today = clock.map(|dt| dt.date).or(last_today);
+        last_today = today;
+        let mut frame = frame_for(&request, stand, today);
         let active = request.active;
         let now = now_ms();
         if now < blocked_until_ms {
@@ -190,10 +210,10 @@ fn task(
         let new_stand = if plan == Plan::Wait {
             stand
         } else {
-            crate::uhr::read(&mut i2c).map(|dt| dt.time).or(stand)
+            clock.map(|dt| dt.time).or(stand)
         };
         if new_stand != stand {
-            frame = frame_for(&request, new_stand);
+            frame = frame_for(&request, new_stand, today);
             plan = planner.plan(&frame, now, active, panel.capabilities());
         }
         let area = match plan {
@@ -266,14 +286,14 @@ fn remaining_idle_ms() -> u64 {
     IDLE_MIN_INTERVAL_MS.saturating_sub(elapsed_ms)
 }
 
-fn frame_for(request: &Request, stand: Option<Time>) -> Framebuffer {
+fn frame_for(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
     if request.content == Content::Image {
         match load_image(request.rotate_180) {
             Ok(frame) => return frame,
             Err(err) => warn!("Anzeige: Bild nicht lesbar ({err}), zeige Statusseite"),
         }
     }
-    status_frame(request, stand)
+    screen_frame(request, stand, today)
 }
 
 fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
@@ -281,15 +301,11 @@ fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
     Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
 }
 
-fn status_frame(request: &Request, stand: Option<Time>) -> Framebuffer {
-    let data = UiData {
-        header: Header {
-            battery_percent: request.battery_percent,
-            wifi: false,
-            pending: 0,
-            stand,
-        },
-        today: None,
+/// Daten für die Oberfläche; leer bis Manifest und Host-Sync (F5, F7) sie liefern.
+pub fn ui_data(request: &Request, header: Header, today: Option<Date>) -> UiData<'static> {
+    UiData {
+        header,
+        today,
         next: None,
         briefing: "",
         plugins: &[],
@@ -297,8 +313,8 @@ fn status_frame(request: &Request, stand: Option<Time>) -> Framebuffer {
         tasks: &[],
         settings: Settings {
             rotate_180: request.rotate_180,
-            power_switch: PowerSwitch::Button,
-            announcements: false,
+            power_switch: request.power_switch,
+            announcements: request.announcements,
             controller: Controller::Ssd2681,
         },
         info: Info {
@@ -307,9 +323,29 @@ fn status_frame(request: &Request, stand: Option<Time>) -> Framebuffer {
             ip: None,
             host: None,
         },
+    }
+}
+
+/// Kopfzeile ohne Inhalt, für Aufrufe, die nur den Zustandsautomaten brauchen.
+pub const fn blank_header() -> Header {
+    Header {
+        battery_percent: None,
+        wifi: false,
+        pending: 0,
+        stand: None,
+    }
+}
+
+fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
+    let header = Header {
+        battery_percent: request.battery_percent,
+        wifi: false,
+        pending: 0,
+        stand,
     };
+    let data = ui_data(request, header, today);
     let mut frame = Framebuffer::new(data.settings.rotate_180);
     // Der Framebuffer meldet keine Zeichenfehler (Infallible).
-    let _ = render_screen(Screen::Info, &data, &mut frame);
+    let _ = render_screen(request.screen, &data, &mut frame);
     frame
 }

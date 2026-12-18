@@ -100,6 +100,14 @@ Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff
 
 Erkennung: kurz unter 400 ms, lang ab 600 ms gehalten, doppelt bei zwei kurzen Drücken innerhalb von 350 ms. Entprellung 30 ms. Alle Zeiten sind Konstanten in `cerebro-core`.
 
+Umsetzung (F1, `cerebro_core::ui::gestures`):
+- „Lang“ wird schon beim Halten gemeldet (nach 600 ms), nicht erst beim Loslassen; das Loslassen danach kommt als eigenes Ereignis (`LongReleased`, für Push-to-talk in F6).
+- Ein Druck zwischen 400 und 600 ms ergibt keine Geste.
+- „Doppelt“ gibt es nur bei HOCH. Dort kommt „kurz“ erst nach Ablauf des Fensters von 350 ms; bei REC und RUNTER sofort beim Loslassen.
+- BOOT (GPIO0) zählt als REC. Auf dem unmodifizierten Board ist PWR (GPIO18, fest verlötet) im Modus `taster` zugleich RUNTER (kurz: Menü und Blättern; lang ab 600 ms: Status ansagen; 2 s halten: ausschalten, F8). Wer PWR beim Einschalten hält, löst damit nichts aus; PWR zählt erst nach dem ersten Loslassen. HOCH gibt es nur per Konsole, im Menü genügt RUNTER wegen des Umlaufs. BOOT lang dreht nicht mehr (F4); die Drehung steht in den Einstellungen.
+- Konsole: `hoch`, `runter`, `rec`, jeweils mit `kurz`, `lang` oder `doppelt`; dazu `bild` (zeigt das Bild `/sdcard/bild.pbm` im Wechsel mit der Oberfläche).
+- Einschaltlogik: `cerebro_core::power`; das Herunterfahren selbst folgt mit F8, bis dahin steht nur eine Warnung im Log.
+
 **Ruhezustand**
 
 | Geste | Wirkung |
@@ -311,7 +319,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend zum Start | Ollama für die Entwicklung, Claude-API nach OK und mit Kostenlimit |
-| Display: G-Panel oder Schwarz/Weiß | nach dem Teil-Refresh-Test in F4 |
+| Display: G-Panel oder Schwarz/Weiß | Teil-Refresh-Test am G-Panel ergab keinen Zeitgewinn (12,3 s schnell). Wechsel auf das Waveshare-Board ohne G (Teil-Refresh 0,3 s) wird erwogen; Vergleich und Treiber-Vorbereitung in `docs/software/display-bw.md`, Entscheidung offen |
 | Aufnahmeformat | WAV, Opus nach Messung |
 | Companion-App | Modul in TRAUM oder eigene App, nach H6 |
 
