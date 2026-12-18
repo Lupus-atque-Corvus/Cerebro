@@ -73,7 +73,12 @@ async fn send(
     content_length: bool,
 ) -> (u16, String) {
     let mut stream = TcpStream::connect(server.addr).await.unwrap();
-    let mut head = format!("PUT {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n");
+    let method = if body.is_empty() && path.ends_with("manifest") {
+        "GET"
+    } else {
+        "PUT"
+    };
+    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n");
     if let Some(t) = token {
         head.push_str(&format!("Authorization: Bearer {t}\r\n"));
     }
@@ -339,4 +344,22 @@ async fn real_api_answers_over_tls() {
         .await
         .unwrap_err();
     assert!(err.contains("401"), "{err}");
+}
+
+#[tokio::test]
+async fn manifest_defaults_and_serves_file() {
+    let s = start("manifest").await;
+    assert_eq!(send(&s, "/v1/manifest", None, b"", true).await.0, 401);
+    let (code, body) = send(&s, "/v1/manifest", Some(TOKEN), b"", true).await;
+    assert_eq!(code, 200);
+    let m = cerebro_core::manifest::Manifest::parse(&body).unwrap();
+    assert_eq!(m.plugins()[m.default_index()].id, "auto");
+    std::fs::create_dir_all(&s.dir).unwrap();
+    std::fs::write(
+        s.dir.join("manifest.json"),
+        r#"{"version":2,"plugins":[{"id":"e","name":"Einkauf"}]}"#,
+    )
+    .unwrap();
+    let (_, body) = send(&s, "/v1/manifest", Some(TOKEN), b"", true).await;
+    assert!(body.contains("Einkauf"), "{body}");
 }

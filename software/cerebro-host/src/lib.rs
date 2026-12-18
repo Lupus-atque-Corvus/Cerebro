@@ -18,7 +18,7 @@ use axum::extract::{Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::put;
+use axum::routing::{get, put};
 use transcribe::SttConfig;
 
 /// Größte erlaubte Audiodatei (rund 4,4 Stunden bei 16 kHz, 16 Bit, mono).
@@ -52,6 +52,7 @@ pub fn app(config: Config) -> Result<Router, &'static str> {
     Ok(Router::new()
         .route("/v1/recordings/{id}/meta", put(put_meta))
         .route("/v1/recordings/{id}/audio", put(put_audio))
+        .route("/v1/manifest", get(get_manifest))
         .layer(middleware::from_fn_with_state(Arc::clone(&state), auth))
         .with_state(state))
 }
@@ -199,6 +200,19 @@ async fn put_audio(
         }
         Err(_) => StatusCode::INSUFFICIENT_STORAGE.into_response(),
     }
+}
+
+/// Manifest ohne eigene Datei: nur das Standard-Plugin.
+const DEFAULT_MANIFEST: &str = "{\"version\":1,\"standard\":\"auto\",\"plugins\":[{\"id\":\"auto\",\"name\":\"Automatisch\"}]}";
+
+/// `GET /v1/manifest`: `<data_dir>/manifest.json`, ohne Datei das Standard-Manifest.
+async fn get_manifest(State(config): State<Arc<Config>>) -> Response {
+    let body = match tokio::fs::read_to_string(config.data_dir.join("manifest.json")).await {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => DEFAULT_MANIFEST.to_owned(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
 #[cfg(test)]
