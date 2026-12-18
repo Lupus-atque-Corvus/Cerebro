@@ -89,11 +89,11 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 33 bis 37 | PSRAM | nicht benutzen |
 | 38 | I²S LRCK | |
 | 39, 40, 41 | microSD CLK, D0, CMD | SDMMC 1-Bit, kein SPI-Modus |
-| 42 | Verstärker PA_EN | LOW = an |
+| 42 | Audio-Versorgung | LOW = an (Waveshare `Audio_PWR_PIN`); erst damit liefert das Mikrofon Signal, am Board bestätigt 18.12.2026. Der ES8311 antwortet auf I²C auch ohne |
 | 43 | Status-LED | aktiv LOW |
 | 44 | Motor-Gate (AO3400A) | PWM über LEDC |
 | 45 | I²S DSDIN | Wiedergabedaten zum Codec |
-| 46 | Verstärker PA_CTRL | |
+| 46 | Verstärker | HIGH = an (Waveshare `pa: 46`) |
 | 47, 48 | I²C SDA, SCL | ES8311 0x18, PCF85063 0x51, SHTC3 0x70 |
 
 Quelle: `hardware/rev-h/README.md` (Zusatzelektronik) und Projektübersicht vom 08.12.2026 (Board). Pin 1 von J1 ist am Board noch nicht bestätigt.

@@ -5,7 +5,7 @@
 //! eine Aufnahme läuft, und die LED leuchtet während jeder Aufnahme (Grundzustand
 //! an); nur Muster der Spezifikation 3.3 dürfen sie kurz unterbrechen.
 
-use cerebro_core::feedback::{Cue, LedBase, Player, Tone};
+use cerebro_core::feedback::{Cue, LedBase, Player};
 use esp_idf_svc::hal::gpio::{Output, PinDriver};
 use esp_idf_svc::hal::ledc::LedcDriver;
 use esp_idf_svc::sys::EspError;
@@ -22,6 +22,7 @@ pub struct Rueckmeldung {
     base: LedBase,
     recording: bool,
     last: (bool, bool),
+    audio: Option<crate::audio::Audio>,
 }
 
 impl Rueckmeldung {
@@ -29,6 +30,7 @@ impl Rueckmeldung {
     pub fn new(
         mut led: PinDriver<'static, Output>,
         mut motor: LedcDriver<'static>,
+        audio: Option<crate::audio::Audio>,
     ) -> Result<Self, EspError> {
         led.set_high()?;
         motor.set_duty(0)?;
@@ -39,6 +41,7 @@ impl Rueckmeldung {
             base: LedBase::Off,
             recording: false,
             last: (false, false),
+            audio,
         })
     }
 
@@ -94,14 +97,12 @@ impl Rueckmeldung {
             warn!("LED nicht gesetzt: {err}");
         }
         if let Some(tone) = out.tone {
-            log_tone(tone);
+            match &self.audio {
+                Some(audio) => audio.tone(tone),
+                None => info!("Ton {tone:?} (kein Codec)"),
+            }
         }
     }
-}
-
-// shortcut: Töne nur im Log, der Codec (ES8311) fehlt noch; Ausgabe folgt mit dem Audio-Treiber
-fn log_tone(tone: Tone) {
-    info!("Ton {tone:?} (noch ohne Codec, nur Log)");
 }
 
 /// Zeit in 32 Bit; der Spieler rechnet mit Überlauf.

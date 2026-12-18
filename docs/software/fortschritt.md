@@ -10,7 +10,8 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 
 | Nr. | Aufgabe | Stand |
 |---|---|---|
-| 1 | ES8311: Wiedergabe (Töne, WAV) und Mikrofon statt Prüfquelle | offen |
+| 1 | ES8311: Wiedergabe (Töne, WAV) und Mikrofon statt Prüfquelle | erledigt bis auf Hörprobe (`audio-pruefprotokoll.md`) |
+| 1a | Neustart durch Interrupt-Watchdog während langer Aufnahmen | offen, nächste Aufgabe |
 | 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | offen |
 | 3 | Am Gerät: Transkription und Einordnung über OpenAI direkt nach der Aufnahme, offline nachholen | offen |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |

@@ -4,6 +4,7 @@
 //! gehen über die Gestenerkennung in die Oberfläche (`cerebro-core`).
 
 mod anzeige;
+mod audio;
 mod aufnahme;
 mod board;
 mod bus;
@@ -251,8 +252,23 @@ fn run(
     let motor_timer =
         LedcTimerDriver::new(p.ledc.timer0, &TimerConfig::new().frequency(5.kHz().into()))?;
     let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
-    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
-    let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone());
+    let audio = audio::Audio::open(
+        p.i2s0,
+        (
+            p.pins.gpio14,
+            p.pins.gpio15,
+            p.pins.gpio38,
+            p.pins.gpio16,
+            p.pins.gpio45,
+            p.pins.gpio42,
+            p.pins.gpio46,
+        ),
+        &bus,
+    )
+    .inspect_err(|err| warn!("Audio nicht verfügbar, Aufnahme mit Prüfquelle: {err}"))
+    .ok();
+    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor, audio.clone())?;
+    let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone(), audio.clone());
     if let Some(loaded) = plugins::load() {
         apply_plugins(loaded, &mut request, &mut recording);
         anzeige.submit(request);
@@ -362,6 +378,17 @@ fn run(
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),
+                        "quelle zaehler" => recording.use_ramp = true,
+                        "quelle mikro" => recording.use_ramp = false,
+                        "ton start" | "ton fehler" => {
+                            if let Some(a) = &audio {
+                                a.tone(if line.ends_with("start") {
+                                    cerebro_core::feedback::Tone::Start
+                                } else {
+                                    cerebro_core::feedback::Tone::Error
+                                });
+                            }
+                        }
                         // Prüfung F8: Herunterfahren wie mit PWR, Wecken nach 15 s.
                         "aus" => {
                             recording.action(Action::StopRecording, now, &mut feedback);
@@ -382,6 +409,11 @@ fn run(
                         None => warn!("Konsole: Manifest ungültig oder nicht gespeichert"),
                     }
                 }
+                // Prüfung Wiedergabe: WAV von der Karte über den Lautsprecher.
+                None if line.trim().starts_with("spiele ") => match &audio {
+                    Some(a) => a.play_wav(line.trim()["spiele ".len()..].trim()),
+                    None => warn!("Konsole: kein Codec"),
+                },
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
                 }
