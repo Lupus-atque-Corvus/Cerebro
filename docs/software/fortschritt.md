@@ -11,7 +11,7 @@ Stand 18.12.2026. Wird nach jeder erledigten Aufgabe aktualisiert.
 | 5 | F5: WLAN, Upload zum Host, Manifest | gebaut und geflasht; Test braucht WLAN-Daten (Konsole), Einrichtungsseite offen |
 | 6 | H2: Transkription über OpenAI | erledigt (PR H2), mit echtem Schlüssel noch nicht gelaufen |
 | 7 | H3: Einordnung und Plugins über OpenAI | erledigt (Dateien statt SQLite), mit echtem Schlüssel noch nicht gelaufen |
-| 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | offen |
+| 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | Host erledigt (Briefing auf Abruf, Zeitplan offen); Gerät folgt mit F6 |
 | 9 | H6: Web-Oberfläche | Grundversion erledigt (Liste, Suche, Anhören, Aufgaben); Kalender und Plugin-Verwaltung offen |
 | 10 | Android-App | offen |
 | 11 | F6/F7: Fragen, Antworten, Plugin-Menü am Gerät | offen, braucht 4 und 5 |

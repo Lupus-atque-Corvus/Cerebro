@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use axum::Router;
 
+pub mod answers;
 pub mod classify;
+pub mod speech;
 pub mod transcribe;
 pub mod web;
 use axum::body::{Body, to_bytes};
@@ -20,7 +22,7 @@ use axum::extract::{Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use transcribe::SttConfig;
 
 /// Größte erlaubte Audiodatei (rund 4,4 Stunden bei 16 kHz, 16 Bit, mono).
@@ -56,6 +58,9 @@ pub fn app(config: Config) -> Result<Router, &'static str> {
         .route("/v1/recordings", get(web::list))
         .route("/v1/recordings/{id}/audio", put(put_audio).get(web::audio))
         .route("/v1/manifest", get(get_manifest))
+        .route("/v1/questions", post(answers::question))
+        .route("/v1/briefings/{kind}", post(answers::briefing))
+        .route("/v1/files/briefings/{name}", get(answers::briefing_file))
         .layer(middleware::from_fn_with_state(Arc::clone(&state), auth))
         // Nach der Schicht angehängt: die Seite selbst braucht kein Token.
         .route("/", get(web::index))

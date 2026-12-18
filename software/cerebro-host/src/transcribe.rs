@@ -17,6 +17,10 @@ pub struct SttConfig {
     pub model: String,
     /// Sprachmodell für Einordnung (H3), Standard `gpt-4o-mini`.
     pub chat_model: String,
+    /// Modell der Sprachausgabe (H4, H5), Standard `gpt-4o-mini-tts`.
+    pub tts_model: String,
+    /// Stimme der Sprachausgabe, Standard `alloy`.
+    pub voice: String,
 }
 
 impl SttConfig {
@@ -34,6 +38,9 @@ impl SttConfig {
                 .unwrap_or_else(|_| "gpt-4o-mini-transcribe".to_owned()),
             chat_model: std::env::var("CEREBRO_CHAT_MODEL")
                 .unwrap_or_else(|_| "gpt-4o-mini".to_owned()),
+            tts_model: std::env::var("CEREBRO_TTS_MODEL")
+                .unwrap_or_else(|_| "gpt-4o-mini-tts".to_owned()),
+            voice: std::env::var("CEREBRO_TTS_VOICE").unwrap_or_else(|_| "alloy".to_owned()),
         })
     }
 }

@@ -56,14 +56,45 @@ pub async fn classify(
         system.push_str("\nZusätzliche Anweisung des Plugins: ");
         system.push_str(&extra);
     }
-    let body = json!({
+    let content = chat(
+        client,
+        config,
+        &system,
+        &format!("Aufnahmezeitpunkt: {start}\nPlugin: {plugin}\nTranskript:\n{transcript}"),
+        true,
+    )
+    .await?;
+    let result: Value =
+        serde_json::from_str(&content).map_err(|e| format!("Einordnung kein JSON: {e}"))?;
+    if !result.get("eintraege").is_some_and(Value::is_array) {
+        return Err("Einordnung ohne Liste „eintraege“".into());
+    }
+    Ok(json!({"plugin": plugin, "eintraege": result["eintraege"]}))
+}
+
+/// Eine Anfrage an `/chat/completions`; liefert den Text der Antwort.
+/// `json` verlangt eine JSON-Antwort.
+///
+/// # Errors
+///
+/// Netzfehler, Fehlerantwort der API oder Antwort ohne Inhalt.
+pub async fn chat(
+    client: &reqwest::Client,
+    config: &SttConfig,
+    system: &str,
+    user: &str,
+    json: bool,
+) -> Result<String, String> {
+    let mut body = json!({
         "model": config.chat_model,
-        "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": format!("Aufnahmezeitpunkt: {start}\nPlugin: {plugin}\nTranskript:\n{transcript}")},
+            {"role": "user", "content": user},
         ],
     });
+    if json {
+        body["response_format"] = json!({"type": "json_object"});
+    }
     let response = client
         .post(format!(
             "{}/chat/completions",
@@ -85,16 +116,11 @@ pub async fn classify(
     }
     let answer: Value =
         serde_json::from_str(&text).map_err(|e| format!("Antwort kein JSON: {e}"))?;
-    let content = answer
+    answer
         .pointer("/choices/0/message/content")
         .and_then(Value::as_str)
-        .ok_or("Antwort ohne Inhalt")?;
-    let result: Value =
-        serde_json::from_str(content).map_err(|e| format!("Einordnung kein JSON: {e}"))?;
-    if !result.get("eintraege").is_some_and(Value::is_array) {
-        return Err("Einordnung ohne Liste „eintraege“".into());
-    }
-    Ok(json!({"plugin": plugin, "eintraege": result["eintraege"]}))
+        .map(str::to_owned)
+        .ok_or_else(|| "Antwort ohne Inhalt".to_owned())
 }
 
 /// Ordnet das Transkript von `<dir>/<id>` ein und schreibt `<id>.einordnung.json`.

@@ -273,7 +273,8 @@ async fn fake_openai() -> std::net::SocketAddr {
             );
         }
         let ok = body.contains("gpt-4o-mini-transcribe")
-            && body.contains("filename=\"20261211-193012-a1b2.wav\"")
+            && (body.contains("filename=\"20261211-193012-a1b2.wav\"")
+                || body.contains("filename=\"frage.wav\""))
             && body.contains("RIFF");
         if ok {
             (axum::http::StatusCode::OK, "Milch kaufen.\n".into())
@@ -284,13 +285,21 @@ async fn fake_openai() -> std::net::SocketAddr {
     /// Einordnung: erwartet Transkript und Startzeit, antwortet mit einem Eintrag.
     async fn chat(headers: HeaderMap, body: String) -> (axum::http::StatusCode, String) {
         let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
-        if auth != Some("Bearer sk-test")
-            || !body.contains("Milch kaufen.")
-            || !body.contains("2026-12-11T19:30:12")
-        {
+        if auth != Some("Bearer sk-test") || !body.contains("Milch kaufen.") {
             return (axum::http::StatusCode::BAD_REQUEST, "unerwartet".into());
         }
-        let content = r#"{"eintraege":[{"art":"aufgabe","text":"Milch kaufen","faellig":null}]}"#;
+        // Einordnung verlangt JSON und braucht den Aufnahmezeitpunkt; Fragen und Briefings nicht.
+        let content = if body.contains("json_object") {
+            if !body.contains("2026-12-11T19:30:12") {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    "Zeitpunkt fehlt".into(),
+                );
+            }
+            r#"{"eintraege":[{"art":"aufgabe","text":"Milch kaufen","faellig":null}]}"#
+        } else {
+            "Du wolltest Milch kaufen."
+        };
         (
             axum::http::StatusCode::OK,
             serde_json::json!({"choices":[{"message":{"content":content}}]}).to_string(),
@@ -298,7 +307,18 @@ async fn fake_openai() -> std::net::SocketAddr {
     }
     let router = axum::Router::new()
         .route("/v1/audio/transcriptions", axum::routing::post(handler))
-        .route("/v1/chat/completions", axum::routing::post(chat));
+        .route("/v1/chat/completions", axum::routing::post(chat))
+        .route(
+            "/v1/audio/speech",
+            axum::routing::post(|body: String| async move {
+                // 0,1 s Stille bei 24 kHz, wenn Text und Format stimmen.
+                if body.contains("Milch") && body.contains("\"pcm\"") {
+                    (axum::http::StatusCode::OK, vec![0u8; 4800])
+                } else {
+                    (axum::http::StatusCode::BAD_REQUEST, Vec::new())
+                }
+            }),
+        );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -315,6 +335,8 @@ async fn audio_upload_writes_transcript() {
             base_url: format!("http://{api}/v1"),
             model: "gpt-4o-mini-transcribe".into(),
             chat_model: "gpt-4o-mini".into(),
+            tts_model: "gpt-4o-mini-tts".into(),
+            voice: "alloy".into(),
         }),
     )
     .await;
@@ -360,6 +382,8 @@ async fn transcribe_reports_api_errors() {
         base_url: format!("http://{api}/v1"),
         model: "gpt-4o-mini-transcribe".into(),
         chat_model: "gpt-4o-mini".into(),
+        tts_model: "gpt-4o-mini-tts".into(),
+        voice: "alloy".into(),
     };
     let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
         .await
@@ -377,6 +401,8 @@ async fn real_api_answers_over_tls() {
         base_url: "https://api.openai.com/v1".into(),
         model: "gpt-4o-mini-transcribe".into(),
         chat_model: "gpt-4o-mini".into(),
+        tts_model: "gpt-4o-mini-tts".into(),
+        voice: "alloy".into(),
     };
     let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
         .await
@@ -450,4 +476,84 @@ async fn web_page_is_public_and_list_needs_token() {
     )
     .await;
     assert_eq!(code, 200);
+}
+
+/// Host mit nachgebauter API und einer Aufnahme samt Transkript.
+async fn start_with_note(name: &str) -> Server {
+    let api = fake_openai().await;
+    let s = start_with(
+        name,
+        Some(SttConfig {
+            api_key: "sk-test".into(),
+            base_url: format!("http://{api}/v1"),
+            model: "gpt-4o-mini-transcribe".into(),
+            chat_model: "gpt-4o-mini".into(),
+            tts_model: "gpt-4o-mini-tts".into(),
+            voice: "alloy".into(),
+        }),
+    )
+    .await;
+    std::fs::create_dir_all(stored(&s, "").parent().unwrap().join("2026-12-11")).unwrap();
+    std::fs::write(stored(&s, &format!("{ID}.txt")), "Milch kaufen.").unwrap();
+    s
+}
+
+/// POST mit Rumpf; liefert Status, Kopf und Rumpf als Bytes.
+async fn post(server: &Server, path: &str, body: &[u8]) -> (u16, String, Vec<u8>) {
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    let head = format!(
+        "POST {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\nAuthorization: Bearer {TOKEN}\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body).await.unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, head, raw[split + 4..].to_vec())
+}
+
+#[tokio::test]
+async fn question_is_answered_with_speech() {
+    let s = start_with_note("frage").await;
+    let (code, head, body) = post(&s, "/v1/questions", &wav(1600)).await;
+    assert_eq!(code, 200, "{head}");
+    assert!(
+        head.to_lowercase()
+            .contains("x-cerebro-antwort: du wolltest milch kaufen."),
+        "{head}"
+    );
+    // 2400 Proben bei 24 kHz werden 1600 bei 16 kHz.
+    assert!(super::check_wav(&body).is_ok());
+    assert_eq!(body.len(), 44 + 1600 * 2);
+    assert_eq!(post(&s, "/v1/questions", b"kein wav").await.0, 422);
+}
+
+#[tokio::test]
+async fn briefing_is_stored_and_served() {
+    let s = start_with_note("briefing").await;
+    let (code, _, body) = post(&s, "/v1/briefings/tag", b"").await;
+    assert_eq!(code, 200);
+    let answer: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(answer["audio"], "briefings/tag-2026-12-11.wav");
+    assert_eq!(answer["text"], "Du wolltest Milch kaufen.");
+    let (code, wav_body) = send(
+        &s,
+        "/v1/files/briefings/tag-2026-12-11.wav",
+        Some(TOKEN),
+        b"",
+        true,
+    )
+    .await;
+    assert_eq!(code, 200);
+    assert!(!wav_body.is_empty());
+    assert_eq!(
+        send(&s, "/v1/files/briefings/..%2Fx.wav", Some(TOKEN), b"", true)
+            .await
+            .0,
+        400
+    );
+    assert_eq!(post(&s, "/v1/briefings/jahr", b"").await.0, 404);
 }
