@@ -43,3 +43,18 @@ Entscheidungen im Treiber:
 | Teil-Refresh 0,3 s statt 12 bis 20 s: Menü fühlt sich wie ein Menü an, Wartezeiten im Alltag fast weg | Keine Farben (waren ohnehin ungenutzt, Oberfläche ist Schwarz/Weiß) |
 | Voll-Refresh 2 s, weniger Strom je Bild, einfachere Regeln (keine 180-s-Pausen nötig, Datenblatt nennt nur „mindestens alle 24 h auffrischen“) | Neuer Treiber ungetestet; Gehäusemaße des Panels nicht geprüft |
 | Ein Controller, der in tausenden Projekten läuft | Board-Version V2 muss bestellt werden (V1 ist nicht austauschbar) |
+
+## Gehäuse-Abgleich (18.12.2026, STEP von Waveshare gegen Datenpaket 1.54G Rev 1.1)
+
+Das STEP des S/W-Boards (`ESP32-S3-ePaper-1.54.zip`, Stand 20250818, 48 Körper) wurde mit CadQuery eingelesen und mit dem Datenpaket des G-Boards verglichen. Gleich:
+
+- Platine 34,0 × 47,8 mm, Dicke bis 2,5 mm mit Bauteilen.
+- Steckverbinder unten (USB-C-Seite) 11,54 × 7,2 mm, FPC-Buchse 7,1 × 15,74 mm, Chip-Antenne 15,0 × 16,1 mm, Taster 4,0 × 7,6 × 5,5 mm bei Xf 30 bis 34 (BOOT und PWR, Yf 4,7 bis 12,3 und 31,6 bis 39,2 laut Bauteilliste des Datenpakets), 4 Eckbohrungen Ø 2,1 im Raster 28 × 44.
+
+Abweichend oder zu prüfen:
+
+- Panelkörper im STEP: 31,8 × 38,62 und 31,8 × 35,82 mm, beim G-Panel 31,8 × 37,32 mm. Ob die 38,62 mm eine Flexleitung einschließen, ist aus dem Modell nicht eindeutig.
+- Abstand Panel-Vorderkante bis Platinenvorderseite im STEP rund 3,0 mm, im Datenpaket des G-Boards 3,5 mm. Das wäre etwa 0,5 mm flacher; das Sichtfenster (Luft 0,2 zur Displayfront) und die Fensterscheibe brauchen den echten Wert.
+- Lage der aktiven Fläche zum Sichtfenster (27,8 × 27,8 bei Xf 17,0 / Yf 26,2): am echten Panel nachmessen.
+
+Folge: Das Gehäuse passt nach den Außenmaßen der Platine unverändert. Vor dem Druck am gelieferten Board messen: Panelvorderkante bis Platine, aktive Fläche (Kante links, unten, Breite, Höhe), Höhe des Panels über der Platine. Die Rev-H-Prüfskripte (`checkH*.py`) rechnen noch gegen das G-Datenpaket.
