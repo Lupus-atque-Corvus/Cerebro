@@ -172,6 +172,7 @@ dependencies = [
  "axum",
  "cerebro-core",
  "reqwest",
+ "serde_json",
  "tokio",
 ]
 

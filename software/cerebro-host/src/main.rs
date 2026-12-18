@@ -5,7 +5,7 @@
 //! - `CEREBRO_ADDR` (Standard `127.0.0.1:8484`): Adresse; für das Heimnetz `0.0.0.0:8484`
 //! - `CEREBRO_DATA` (Standard `daten`): Ordner der Ablage
 //! - `OPENAI_API_KEY` (optional): schaltet die Transkription ein (H2); dazu optional
-//!   `OPENAI_BASE_URL` und `CEREBRO_STT_MODEL`
+//!   `OPENAI_BASE_URL`, `CEREBRO_STT_MODEL` und `CEREBRO_CHAT_MODEL` (Einordnung, H3)
 
 use std::path::PathBuf;
 
@@ -23,7 +23,10 @@ async fn main() -> std::process::ExitCode {
         PathBuf::from(std::env::var("CEREBRO_DATA").unwrap_or_else(|_| "daten".to_owned()));
     let stt = SttConfig::from_env();
     match &stt {
-        Some(c) => println!("Transkription an: {} ({})", c.model, c.base_url),
+        Some(c) => println!(
+            "Transkription und Einordnung an: {}, {} ({})",
+            c.model, c.chat_model, c.base_url
+        ),
         None => println!("Transkription aus (OPENAI_API_KEY nicht gesetzt)"),
     }
     let router = match app(Config {

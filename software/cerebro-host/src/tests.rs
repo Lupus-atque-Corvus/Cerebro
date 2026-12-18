@@ -284,8 +284,24 @@ async fn fake_openai() -> std::net::SocketAddr {
             (axum::http::StatusCode::BAD_REQUEST, "unerwartet".into())
         }
     }
-    let router =
-        axum::Router::new().route("/v1/audio/transcriptions", axum::routing::post(handler));
+    /// Einordnung: erwartet Transkript und Startzeit, antwortet mit einem Eintrag.
+    async fn chat(headers: HeaderMap, body: String) -> (axum::http::StatusCode, String) {
+        let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+        if auth != Some("Bearer sk-test")
+            || !body.contains("Milch kaufen.")
+            || !body.contains("2026-12-11T19:30:12")
+        {
+            return (axum::http::StatusCode::BAD_REQUEST, "unerwartet".into());
+        }
+        let content = r#"{"eintraege":[{"art":"aufgabe","text":"Milch kaufen","faellig":null}]}"#;
+        (
+            axum::http::StatusCode::OK,
+            serde_json::json!({"choices":[{"message":{"content":content}}]}).to_string(),
+        )
+    }
+    let router = axum::Router::new()
+        .route("/v1/audio/transcriptions", axum::routing::post(handler))
+        .route("/v1/chat/completions", axum::routing::post(chat));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -301,19 +317,42 @@ async fn audio_upload_writes_transcript() {
             api_key: "sk-test".into(),
             base_url: format!("http://{api}/v1"),
             model: "gpt-4o-mini-transcribe".into(),
+            chat_model: "gpt-4o-mini".into(),
         }),
     )
     .await;
+    let meta_body = format!(
+        "{{\"id\": \"{ID}\", \"start\": \"2026-12-11T19:30:12+01:00\", \"plugin\": \"auto\"}}"
+    );
+    assert_eq!(
+        send(
+            &s,
+            &format!("/v1/recordings/{ID}/meta"),
+            Some(TOKEN),
+            meta_body.as_bytes(),
+            true
+        )
+        .await
+        .0,
+        201
+    );
     let path = format!("/v1/recordings/{ID}/audio");
     assert_eq!(send(&s, &path, Some(TOKEN), &wav(1600), true).await.0, 201);
-    let txt = stored(&s, &format!("{ID}.txt"));
+    let txt = stored(&s, &format!("{ID}.einordnung.json"));
     for _ in 0..50 {
         if txt.exists() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert_eq!(std::fs::read_to_string(&txt).unwrap(), "Milch kaufen.");
+    let result: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&txt).unwrap()).unwrap();
+    assert_eq!(result["eintraege"][0]["art"], "aufgabe");
+    assert_eq!(result["plugin"], "auto");
+    assert_eq!(
+        std::fs::read_to_string(stored(&s, &format!("{ID}.txt"))).unwrap(),
+        "Milch kaufen."
+    );
 }
 
 #[tokio::test]
@@ -323,6 +362,7 @@ async fn transcribe_reports_api_errors() {
         api_key: "sk-falsch".into(),
         base_url: format!("http://{api}/v1"),
         model: "gpt-4o-mini-transcribe".into(),
+        chat_model: "gpt-4o-mini".into(),
     };
     let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
         .await
@@ -339,6 +379,7 @@ async fn real_api_answers_over_tls() {
         api_key: "ungueltig".into(),
         base_url: "https://api.openai.com/v1".into(),
         model: "gpt-4o-mini-transcribe".into(),
+        chat_model: "gpt-4o-mini".into(),
     };
     let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
         .await

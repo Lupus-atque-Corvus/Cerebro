@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use axum::Router;
 
+pub mod classify;
 pub mod transcribe;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path as UrlPath, Request, State};

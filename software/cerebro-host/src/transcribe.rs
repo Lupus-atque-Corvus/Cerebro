@@ -15,6 +15,8 @@ pub struct SttConfig {
     pub base_url: String,
     /// Modell, Standard `gpt-4o-mini-transcribe`.
     pub model: String,
+    /// Sprachmodell für Einordnung (H3), Standard `gpt-4o-mini`.
+    pub chat_model: String,
 }
 
 impl SttConfig {
@@ -30,6 +32,8 @@ impl SttConfig {
                 .unwrap_or_else(|_| "https://api.openai.com/v1".to_owned()),
             model: std::env::var("CEREBRO_STT_MODEL")
                 .unwrap_or_else(|_| "gpt-4o-mini-transcribe".to_owned()),
+            chat_model: std::env::var("CEREBRO_CHAT_MODEL")
+                .unwrap_or_else(|_| "gpt-4o-mini".to_owned()),
         })
     }
 }
@@ -90,6 +94,7 @@ pub async fn transcribe_and_store(
                 eprintln!("Transkript {id} nicht gespeichert: {err}");
             } else {
                 println!("Transkript {id}: {} Zeichen", text.chars().count());
+                crate::classify::classify_and_store(&client, &config, dir, id, &text).await;
             }
         }
         Err(err) => eprintln!("Transkription {id} gescheitert: {err}"),
