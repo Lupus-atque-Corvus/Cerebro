@@ -263,7 +263,7 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 
 | Anfrage | Zweck |
 |---|---|
-| `POST /v1/recordings` | Aufnahme hochladen: WAV und Metadaten-JSON; Antwort `201` mit Host-ID |
+| `PUT /v1/recordings/<id>/meta` und `PUT /v1/recordings/<id>/audio` | Aufnahme hochladen: erst Metadaten-JSON, dann WAV (Content-Length Pflicht); Antwort `201`. Wiederholen überschreibt dieselbe Aufnahme. Ersetzt das frühere `POST /v1/recordings` (H1, 18.12.2026): zwei Anfragen lassen sich auf dem Gerät streamen und nach Abbruch einzeln wiederholen, ohne Multipart |
 | `POST /v1/questions` | Frage hochladen; Antwort enthält die Antwort-WAV oder `202` mit Abfrage-URL |
 | `GET /v1/device/state?manifest=<version>` | Manifest, Liste neuer Seiten und Audiodateien, aktuelle Zeit |
 | `GET /v1/files/<pfad>` | einzelne Datei aus dem Eingang laden |
@@ -320,7 +320,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend zum Start | Ollama für die Entwicklung, Claude-API nach OK und mit Kostenlimit |
 | Display: G-Panel oder Schwarz/Weiß | **Entschieden 18.12.2026: Wechsel auf das Waveshare ESP32-S3-ePaper-1.54 Schwarz/Weiß, SKU 32298 (ohne Touch, mit Akkuanschluss), Version V2.** Bestellt. Treiber `cerebro_epd::bw` vorbereitet (ungetestet), Vergleich in `docs/software/display-bw.md`; Firmware-Verdrahtung und erster Test am Panel nach Lieferung |
-| Host-Server | **Entschieden 18.12.2026: axum** (neue Abhängigkeit, Einführung im PR zu H1) |
+| Host-Server | **Entschieden 18.12.2026: axum** mit tokio, eingeführt in H1 (`cerebro-host`) |
 | ES8311-Treiber | **Entschieden 18.12.2026: nur nach ES8311-Datenblatt**, kein Beispielcode aus den Waveshare-Repos |
 | Aufnahmeformat | WAV, Opus nach Messung |
 | Companion-App | Modul in TRAUM oder eigene App, nach H6 |
