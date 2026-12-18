@@ -9,12 +9,14 @@ mod display_messung;
 mod epd_hw;
 mod ident;
 mod konsole;
+mod rueckmeldung;
 mod sd;
 mod uhr;
 
 use std::time::{Duration, Instant};
 
 use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
+use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
 use cerebro_core::ui::data::PowerSwitch;
@@ -25,7 +27,10 @@ use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
 use esp_idf_svc::hal::gpio::{Input, Pin, PinDriver, Pull};
+use esp_idf_svc::hal::ledc::config::TimerConfig;
+use esp_idf_svc::hal::ledc::{LedcDriver, LedcTimerDriver};
 use esp_idf_svc::hal::peripherals::Peripherals;
+use esp_idf_svc::hal::units::FromValueType;
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::sys;
 use log::{info, warn};
@@ -221,12 +226,14 @@ fn run(
     anzeige.submit(request);
     let mut next_status = Instant::now() + STATUS_INTERVAL;
 
-    let mut led = PinDriver::output(p.pins.gpio43)?;
+    let led = PinDriver::output(p.pins.gpio43)?;
     expect_pin("Status-LED", led.pin(), board::STATUS_LED)?;
-    led.set_high()?;
-    let mut motor = PinDriver::output(p.pins.gpio44)?;
-    expect_pin("Motor", motor.pin(), board::MOTOR)?;
-    motor.set_low()?;
+    let motor_pin = p.pins.gpio44;
+    expect_pin("Motor", motor_pin.pin(), board::MOTOR)?;
+    let motor_timer =
+        LedcTimerDriver::new(p.ledc.timer0, &TimerConfig::new().frequency(5.kHz().into()))?;
+    let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
+    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
 
     // Eingänge mit internem Pull-up, aktiv LOW (Pinbelegung CLAUDE.md).
     let mut inputs: [(&str, PinDriver<'_, Input>); 5] = [
@@ -276,7 +283,7 @@ fn run(
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick"
     );
     let mut next_battery = Instant::now();
     loop {
@@ -319,6 +326,22 @@ fn run(
             match parse_console(&line) {
                 Some(gesture) => gestures.push(gesture),
                 None if line.trim().eq_ignore_ascii_case("bild") => toggle_image = true,
+                // Prüfhilfe für F2: Aufnahme und Warten auf Antwort ohne echte Aufnahme nachstellen.
+                None if line.trim().starts_with("test ") => {
+                    match line.trim()["test ".len()..].trim() {
+                        "aufnahme an" => feedback.set_recording(true),
+                        "aufnahme aus" => feedback.set_recording(false),
+                        "warten an" => feedback.set_waiting_for_answer(true),
+                        "warten aus" => feedback.set_waiting_for_answer(false),
+                        _ => warn!("Konsole: unbekannter Test {line:?}"),
+                    }
+                }
+                None if line.trim().starts_with("muster ") => {
+                    match Cue::parse(&line.trim()["muster ".len()..]) {
+                        Some(cue) => feedback.cue(cue, now),
+                        None => warn!("Konsole: unbekanntes Muster {line:?}"),
+                    }
+                }
                 None => warn!("Konsole: unbekannter Befehl {line:?}"),
             }
         }
@@ -341,6 +364,9 @@ fn run(
                 output.feedback,
                 output.action
             );
+            if output.feedback.is_some() {
+                feedback.cue(Cue::KeyClick, now);
+            }
             if let Some(action) = output.action {
                 apply_action(action, &mut request, &settings);
             }
@@ -413,6 +439,7 @@ fn run(
             );
         }
 
+        feedback.poll(now_ms());
         esp_idf_svc::hal::delay::FreeRtos::delay_ms(POLL_MS);
     }
 }
