@@ -1,6 +1,6 @@
 # F3: Aufnahme auf die microSD, Prüfprotokoll
 
-Stand 18.12.2026, Board Waveshare ESP32-S3-ePaper-1.54G, microSD eingelegt. **Teilweise geprüft**, siehe „Offen“.
+Stand 18.12.2026, Board Waveshare ESP32-S3-ePaper-1.54G, microSD eingelegt. Weg bis zur Karte geprüft (10 Minuten lückenlos); echter Ton fehlt noch, siehe „Offen“.
 
 ## Umfang
 
@@ -28,13 +28,27 @@ Befund: 31 745 ms gesamt minus rund 8 000 ms Pause ergibt 23 747 ms Ton; genau e
 
 Aufnahme 113 s ohne Pause (Thread mit 32 KB Stapel): `112934 ms, 3615382 Byte Ton, längster Schreibvorgang 42 ms`. 3 615 382 Byte sind 112,98 s Ton. Rückprüfung mit `pruefe` für diese Datei nicht gelaufen.
 
+## 10-Minuten-Lauf
+
+Stand mit F5 bis F7 und Fehlersuche (Branch `fw/absturz`): Aufnahme mit zwei Markern und drei Pausen zu je 10 s, Bildschirmwechsel währenddessen (fünf Refreshs).
+
+```
+Aufnahme gespeichert: 20261218-104350-a1af ... (604654 ms, 18392422 Byte Ton, längster Schreibvorgang 465 ms)
+Aufnahme prüfen: ... Datei 18392466 Byte, Kopf ok (Länge 18392422), 9196211 Proben = 574763 ms, Sprünge im Zähler: 3
+Aufnahme: ..., Stapelreserve 26820 B        (Aufnahme-Thread, 32 KB)
+Anzeige: fertig nach 12774 ms, Stapelreserve 21212 B
+Laufzeit ... | Stapelreserve Haupttask 3848 B, Heap intern frei 98 KB, kleinster 66 KB
+```
+
+Befund: 604,7 s minus 30 s Pause ergibt 574,7 s Ton, gemessen 574,763 s; genau drei Sprünge (die Pausen), keine verlorene Probe. Der längste Schreibvorgang dauerte 465 ms; der Aufnahme-Thread holt das auf, weil die Quelle im Echtzeittakt nachliefert. Mit dem echten Codec braucht der I²S-DMA-Puffer deshalb mindestens 0,5 s (16 000 Byte).
+
 ## Gefundener Fehler
 
 Mit 16 KB Stapel stürzte das Board 17 bis 40 s nach Aufnahmebeginn ab („Guru Meditation Error: Cache error, MMU entry fault“, Rücksprungadresse im Backtrace zeigte in den Datenspeicher, also zerstörter Stapel). Mit 32 KB lief die Aufnahme 92 s und 113 s ohne Absturz.
 
 ## Offen
 
-- Fertig-Kriterium „10 Minuten ohne Aussetzer“: Der Lauf brach ab, weil das Board während des Tests nicht mehr am PC hing (kein COM-Port, keine Ausgabe). Muss wiederholt werden.
+- Zwei Abstürze in früheren 10-Minuten-Läufen (3 s und 31 s nach Aufnahmebeginn: „Unhandled debug exception“ mit zerstörtem Backtrace, einmal Neustart durch den Interrupt-Watchdog ohne Meldung). Stapel sind nicht die Ursache (Reserven oben). Seit dem Absturzabbild im Flash nicht wieder aufgetreten; tritt er auf, liegt ein Abbild in der Partition `coredump`.
 - Metadaten-JSON: geschrieben, Inhalt am Board noch nicht zurückgelesen (`pruefe` zeigt ihn seit dem letzten Stand mit an).
 - Echter Ton: braucht den ES8311-Treiber; bis dahin nur die Prüfquelle.
 - LED und Motor sind am Board nicht bestückt (siehe F2).
