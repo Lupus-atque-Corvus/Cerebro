@@ -276,15 +276,15 @@ Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-
 ## 8. Host auf dem PC (Vorschlag)
 
 - Server in Rust (axum), Datenbank SQLite mit Volltextsuche (FTS5), Ablage der Audiodateien im Dateisystem.
-- Transkription lokal mit whisper.cpp; Sprache Deutsch, Englisch automatisch erkannt.
-- KI-Backend als austauschbare Schnittstelle:
-  - **Claude-API**: Einordnung, Antworten, Briefings, Plugin-Auswertung. Braucht einen eigenen API-Schlüssel; Abrechnung nach Verbrauch, nicht im Claude-Abo enthalten. Einsatz nur mit ausdrücklichem OK von Traum.
-  - **Ollama**: lokal, ohne Kosten, ohne Cloud.
-- Sprachausgabe lokal (zum Beispiel Piper mit deutscher Stimme) erzeugt Antworten, Briefings und Plugin-Ansagen als WAV, 16 kHz mono.
+- Transkription über die OpenAI-API (Entscheidung Traum 18.12.2026); Sprache Deutsch, Englisch automatisch erkannt.
+- KI-Backend: OpenAI-API für alle Funktionen (Entscheidung Traum 18.12.2026, Abrechnung nach Anfragen). Schlüssel nur als Umgebungsvariable `OPENAI_API_KEY` auf dem PC, nie im Repository oder auf dem Gerät. Die Schnittstelle bleibt austauschbar:
+  - **OpenAI-API**: Transkription, Einordnung, Antworten, Briefings, Plugin-Auswertung, Sprachausgabe. Kostenlimit im OpenAI-Konto setzen.
+  - **Ollama** (optional): lokal, ohne Kosten, ohne Cloud, für Tests ohne Schlüssel.
+- Sprachausgabe über die OpenAI-API erzeugt Antworten, Briefings und Plugin-Ansagen; der Host wandelt sie in WAV, 16 kHz mono.
 - Web-Oberfläche: Suche, Audio anhören und herunterladen, Aufgaben, Kalender, Plugins anlegen und bearbeiten.
 - Briefings: Tagesbriefing täglich zu einer festen Uhrzeit, Wochenbriefing sonntags, beide auch auf Abruf.
 
-Hinweis: Die README verspricht „Keine Cloud“. Mit der Claude-API verlassen Transkripte den PC. Die README muss das ehrlich angeben, sobald die Claude-API genutzt wird.
+Hinweis: Die README verspricht „Keine Cloud“. Mit der OpenAI-API verlassen Audio und Transkripte den PC. Die README muss das ehrlich angeben, bevor die OpenAI-Anbindung in Betrieb geht.
 
 ## 9. Energie (Vorschlag)
 
@@ -318,12 +318,12 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 |---|---|
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
-| KI-Backend zum Start | Ollama für die Entwicklung, Claude-API nach OK und mit Kostenlimit |
+| KI-Backend | **Entschieden 18.12.2026: OpenAI-API** für alle KI-Funktionen, Schlüssel als Umgebungsvariable, Kostenlimit im Konto |
 | Display: G-Panel oder Schwarz/Weiß | **Entschieden 18.12.2026: Wechsel auf das Waveshare ESP32-S3-ePaper-1.54 Schwarz/Weiß, SKU 32298 (ohne Touch, mit Akkuanschluss), Version V2.** Bestellt. Treiber `cerebro_epd::bw` vorbereitet (ungetestet), Vergleich in `docs/software/display-bw.md`; Firmware-Verdrahtung und erster Test am Panel nach Lieferung |
 | Host-Server | **Entschieden 18.12.2026: axum** mit tokio, eingeführt in H1 (`cerebro-host`) |
 | ES8311-Treiber | **Entschieden 18.12.2026: nur nach ES8311-Datenblatt**, kein Beispielcode aus den Waveshare-Repos |
 | Aufnahmeformat | WAV, Opus nach Messung |
-| Companion-App | Modul in TRAUM oder eigene App, nach H6 |
+| Companion-App | **Entschieden 18.12.2026: Android-App** und Web-Oberfläche. Vorschlag: Web-Oberfläche auf dem Host (H6), die App zeigt sie und bekommt Benachrichtigungen; das Gerät bietet nur die Einrichtungsseite (WLAN, Host). Rückfrage an Traum offen |
 
 ## Quellen
 

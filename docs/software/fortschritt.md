@@ -1,0 +1,23 @@
+# Fortschritt (To-do-Liste)
+
+Stand 18.12.2026. Wird nach jeder erledigten Aufgabe aktualisiert.
+
+| Nr. | Aufgabe | Stand |
+|---|---|---|
+| 1 | Spezifikation: OpenAI-API, Web-Oberfläche, Android-App | erledigt (dieser PR) |
+| 2 | Board anstecken; F3 10-Minuten-Test, PR #25 und #26 am Board prüfen | wartet: Board nicht am PC |
+| 3 | Merge #21, dann #24, #25, #26; dazu #22 und #23 | wartet auf Go von Traum |
+| 4 | ES8311-Treiber (Ton, Mikrofon) | wartet: Registerquelle entscheiden |
+| 5 | F5: WLAN, Einrichtungsseite am Gerät, Upload zum Host | offen |
+| 6 | H2: Transkription über OpenAI | offen |
+| 7 | H3: Einordnung und Plugins über OpenAI | offen |
+| 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | offen |
+| 9 | H6: Web-Oberfläche | offen |
+| 10 | Android-App | offen |
+| 11 | F6/F7: Fragen, Antworten, Plugin-Menü am Gerät | offen, braucht 4 und 5 |
+| 12 | F8 Ruhezustand, F9 Update per WLAN | offen |
+
+## Erledigt
+
+- F0, F1, F4, Aufnahmeformat, S/W-Treiber (gemergt)
+- F2 Rückmeldung (PR #21), F3 Aufnahme (PR #24, 10-Minuten-Test offen), S/W-Auswahl (PR #25), F8 Teil (PR #26), H1 Host-Empfang (PR #22), Manifest-Leser (PR #23): fertig, nicht gemergt
