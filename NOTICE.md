@@ -33,6 +33,10 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - Flash- und PSRAM-Einstellungen in `software/firmware/sdkconfig.defaults` und die ADC-Einstellung der Akkumessung, übernommen aus den ESP-IDF-Beispielen 01, 08 und 09 des Repos waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f (Apache-2.0, Waveshare)
 - Befehlsfolge des E-Paper-Treibers `software/cerebro-epd` (E9 01, PON, DTM, DRF, POF, DSLP und die schnelle Folge EF/F6/E0/E6/A5): eigene Umsetzung nach SSD2681-Datenblatt und Spezifikation GDEM0154F61H (Good Display); die Bytefolge ist belegt durch Waveshare `epd1in54g_V2.py` (MIT, Waveshare). Der Beispielcode von Good Display (ohne Lizenzangabe) diente nur als Referenz, es ist nichts übernommen.
 - `docs/software/waveform/werk-mtp.bin`: Auslesung des MTP des eigenen Panels (Werks-Waveform von Good Display), nur zur Sicherung, nicht zur Weitergabe als Bauteil dieses Projekts gedacht; Rechte liegen beim Hersteller.
+- axum und tokio (MIT) im Host `cerebro-host`, über Cargo eingebunden
+- reqwest (MIT oder Apache-2.0) im Host `cerebro-host` für die OpenAI-API, über Cargo eingebunden
+- serde_json (MIT oder Apache-2.0) im Host `cerebro-host`, über Cargo eingebunden
 - Build-Gerüst der Firmware (`build.rs`, `.cargo/config.toml`, `rust-toolchain.toml`) nach der Vorlage esp-rs/esp-idf-template (Apache-2.0, esp-rs)
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.
+- Gradle Wrapper (`software/android-app/gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Apache-2.0), Kopie aus dem Flutter-SDK
