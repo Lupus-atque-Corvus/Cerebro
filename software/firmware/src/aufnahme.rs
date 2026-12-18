@@ -190,6 +190,11 @@ impl Recorder {
                     if header_at.elapsed() >= HEADER_REFRESH {
                         header_at = Instant::now();
                         write_header(&mut wav, data_len)?;
+                        info!(
+                            "Aufnahme: {} ms, Stapelreserve {} B",
+                            ms(),
+                            crate::stack_reserve()
+                        );
                     }
                 }
                 session.finish(ms());

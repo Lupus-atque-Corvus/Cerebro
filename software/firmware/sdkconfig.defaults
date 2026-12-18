@@ -32,3 +32,9 @@ CONFIG_FATFS_MAX_LFN=255
 CONFIG_PARTITION_TABLE_CUSTOM=y
 # Absoluter Pfad: ESP-IDF sucht relative Pfade im Build-Ordner unter C:/cerebro-out.
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="C:/dev/cerebro/software/firmware/partitions.csv"
+
+# Fehlersuche Abstürze während der Aufnahme (18.12.2026): Absturzabbild in den Flash,
+# Wächter am Stapelende jedes Tasks.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK=y
