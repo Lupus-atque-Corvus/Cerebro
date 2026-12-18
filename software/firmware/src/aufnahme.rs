@@ -152,7 +152,7 @@ impl Recorder {
         let json_path = json_path.as_str().to_owned();
         let handle = std::thread::Builder::new()
             .name("aufnahme".into())
-            .stack_size(16 * 1024)
+            .stack_size(32 * 1024)
             .spawn(move || {
                 let t0 = Instant::now();
                 let ms = || u32::try_from(t0.elapsed().as_millis()).unwrap_or(u32::MAX);
