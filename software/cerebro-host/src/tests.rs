@@ -1,0 +1,249 @@
+//! Tests gegen einen echten Server auf einem freien Port, mit rohen HTTP-Anfragen.
+
+use std::path::PathBuf;
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+use super::{Config, app, check_wav, day_of_id};
+
+const TOKEN: &str = "geheim-fuer-den-test";
+const ID: &str = "20261211-193012-a1b2";
+
+fn wav(samples: usize) -> Vec<u8> {
+    let data_len = u32::try_from(samples * 2).unwrap();
+    let mut v = Vec::new();
+    v.extend_from_slice(b"RIFF");
+    v.extend_from_slice(&(data_len + 36).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    v.extend_from_slice(&16u32.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&16_000u32.to_le_bytes());
+    v.extend_from_slice(&32_000u32.to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&16u16.to_le_bytes());
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&data_len.to_le_bytes());
+    v.extend(std::iter::repeat_n(7u8, samples * 2));
+    v
+}
+
+fn meta(id: &str) -> Vec<u8> {
+    format!("{{\n  \"id\": \"{id}\",\n  \"art\": \"notiz\"\n}}\n").into_bytes()
+}
+
+struct Server {
+    addr: std::net::SocketAddr,
+    dir: PathBuf,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+async fn start(name: &str) -> Server {
+    let dir = std::env::temp_dir().join(format!("cerebro-host-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let router = app(Config {
+        data_dir: dir.clone(),
+        token: TOKEN.to_owned(),
+    })
+    .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    Server { addr, dir }
+}
+
+/// Schickt eine Anfrage und liefert Statuscode und Rumpf.
+async fn send(
+    server: &Server,
+    path: &str,
+    token: Option<&str>,
+    body: &[u8],
+    content_length: bool,
+) -> (u16, String) {
+    let mut stream = TcpStream::connect(server.addr).await.unwrap();
+    let mut head = format!("PUT {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n");
+    if let Some(t) = token {
+        head.push_str(&format!("Authorization: Bearer {t}\r\n"));
+    }
+    if content_length {
+        head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    } else {
+        head.push_str("Transfer-Encoding: chunked\r\n");
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await.unwrap();
+    if content_length {
+        stream.write_all(body).await.unwrap();
+    } else {
+        stream
+            .write_all(format!("{:x}\r\n", body.len()).as_bytes())
+            .await
+            .unwrap();
+        stream.write_all(body).await.unwrap();
+        stream.write_all(b"\r\n0\r\n\r\n").await.unwrap();
+    }
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let text = String::from_utf8_lossy(&raw).into_owned();
+    let status = text.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let rest = text.split("\r\n\r\n").nth(1).unwrap_or("").to_owned();
+    (status, rest)
+}
+
+fn stored(server: &Server, name: &str) -> PathBuf {
+    server.dir.join("aufnahmen/2026-12-11").join(name)
+}
+
+#[tokio::test]
+async fn rejects_missing_and_wrong_token() {
+    let s = start("auth").await;
+    let path = format!("/v1/recordings/{ID}/meta");
+    assert_eq!(send(&s, &path, None, &meta(ID), true).await.0, 401);
+    assert_eq!(
+        send(&s, &path, Some("falsch"), &meta(ID), true).await.0,
+        401
+    );
+    assert!(!s.dir.exists());
+}
+
+#[tokio::test]
+async fn stores_meta_and_audio_under_the_day_folder() {
+    let s = start("store").await;
+    let audio = wav(1600);
+    let m = meta(ID);
+    assert_eq!(
+        send(
+            &s,
+            &format!("/v1/recordings/{ID}/meta"),
+            Some(TOKEN),
+            &m,
+            true
+        )
+        .await
+        .0,
+        201
+    );
+    let (code, body) = send(
+        &s,
+        &format!("/v1/recordings/{ID}/audio"),
+        Some(TOKEN),
+        &audio,
+        true,
+    )
+    .await;
+    assert_eq!(code, 201);
+    assert!(body.contains(ID) && body.contains(&audio.len().to_string()));
+    assert_eq!(std::fs::read(stored(&s, &format!("{ID}.json"))).unwrap(), m);
+    assert_eq!(
+        std::fs::read(stored(&s, &format!("{ID}.wav"))).unwrap(),
+        audio
+    );
+    // Keine Teildateien übrig.
+    let left: Vec<_> = std::fs::read_dir(stored(&s, "").parent().unwrap().join("2026-12-11"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(left.iter().all(|n| !n.ends_with(".part")), "{left:?}");
+}
+
+#[tokio::test]
+async fn repeated_upload_replaces_without_duplicate() {
+    let s = start("repeat").await;
+    let path = format!("/v1/recordings/{ID}/audio");
+    assert_eq!(send(&s, &path, Some(TOKEN), &wav(100), true).await.0, 201);
+    let second = wav(200);
+    assert_eq!(send(&s, &path, Some(TOKEN), &second, true).await.0, 201);
+    assert_eq!(
+        std::fs::read(stored(&s, &format!("{ID}.wav"))).unwrap(),
+        second
+    );
+}
+
+#[tokio::test]
+async fn rejects_bad_ids() {
+    let s = start("ids").await;
+    for id in [
+        "abc",
+        "20261311-193012-a1b2",
+        "20261211-193012-zzzz",
+        "..%2F..%2Fx",
+    ] {
+        let (code, _) = send(
+            &s,
+            &format!("/v1/recordings/{id}/meta"),
+            Some(TOKEN),
+            &meta(id),
+            true,
+        )
+        .await;
+        assert!(code == 400 || code == 404, "{id}: {code}");
+    }
+    assert!(!s.dir.join("aufnahmen").exists());
+}
+
+#[tokio::test]
+async fn rejects_broken_audio_and_mismatched_meta() {
+    let s = start("bad").await;
+    let path = format!("/v1/recordings/{ID}/audio");
+    let mut short_header = wav(100);
+    short_header[40..44].copy_from_slice(&10u32.to_le_bytes());
+    for body in [b"kein wav".to_vec(), short_header, wav(100)[..60].to_vec()] {
+        assert_eq!(send(&s, &path, Some(TOKEN), &body, true).await.0, 422);
+    }
+    let mut wrong_rate = wav(100);
+    wrong_rate[24..28].copy_from_slice(&44_100u32.to_le_bytes());
+    assert_eq!(send(&s, &path, Some(TOKEN), &wrong_rate, true).await.0, 422);
+    assert_eq!(
+        send(
+            &s,
+            &format!("/v1/recordings/{ID}/meta"),
+            Some(TOKEN),
+            &meta("20261211-193012-ffff"),
+            true
+        )
+        .await
+        .0,
+        422
+    );
+    assert!(!s.dir.join("aufnahmen").exists());
+}
+
+#[tokio::test]
+async fn audio_needs_content_length() {
+    let s = start("chunked").await;
+    let path = format!("/v1/recordings/{ID}/audio");
+    assert_eq!(send(&s, &path, Some(TOKEN), &wav(100), false).await.0, 411);
+}
+
+#[test]
+fn empty_token_is_refused() {
+    let config = Config {
+        data_dir: PathBuf::from("x"),
+        token: String::new(),
+    };
+    assert!(app(config).is_err());
+}
+
+#[test]
+fn ids_map_to_day_folders() {
+    assert_eq!(
+        day_of_id("20261211-193012-a1b2").as_deref(),
+        Some("2026-12-11")
+    );
+    assert_eq!(day_of_id("20261211-193012-A1B2"), None);
+    assert_eq!(day_of_id("20261211-193012-a1b"), None);
+    assert_eq!(day_of_id("20260011-193012-a1b2"), None);
+    assert_eq!(day_of_id("../../etc/passwd-aaaaaa"), None);
+}
+
+#[test]
+fn wav_check_accepts_firmware_header() {
+    assert!(check_wav(&wav(16_000)).is_ok());
+    assert!(check_wav(&wav(0)).is_ok());
+}
