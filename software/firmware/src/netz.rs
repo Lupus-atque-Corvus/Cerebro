@@ -1,0 +1,425 @@
+//! F5: WLAN und Upload zum Host (Spezifikation 7).
+//!
+//! Ein eigener Thread wacht nach jeder gespeicherten Aufnahme und sonst alle
+//! [`PERIOD`] auf, verbindet sich mit dem ersten erreichbaren der bis zu fünf
+//! gespeicherten Netze, schickt wartende Aufnahmen an den Host (erst Metadaten,
+//! dann WAV), lädt das Manifest und trennt das WLAN wieder (Strom, und kein Funk
+//! während der nächsten Aufnahme). Während einer Aufnahme wird nicht gesendet.
+//!
+//! Zugangsdaten liegen nur in NVS und werden nie geloggt. Eingabe über die Konsole:
+//! `wlan <1-5> <ssid>|<passwort>`, `wlan <1-5> -` löscht, `host <url> <token>`.
+
+use std::fs::{self, File};
+use std::io::Read as _;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::Duration;
+
+use cerebro_core::manifest::Manifest;
+use esp_idf_svc::eventloop::EspSystemEventLoop;
+use esp_idf_svc::hal::modem::Modem;
+use esp_idf_svc::http::Method;
+use esp_idf_svc::http::client::{Configuration as HttpConfig, EspHttpConnection};
+use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
+use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi};
+use log::{info, warn};
+
+/// Fehler im Netz-Thread; landen nur im Log.
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+/// Bricht mit einer Meldung ab, wenn die Bedingung nicht gilt.
+macro_rules! ensure {
+    ($cond:expr, $($msg:tt)+) => {
+        if !$cond {
+            return Err(format!($($msg)+).into());
+        }
+    };
+}
+
+use crate::aufnahme::ROOT;
+use crate::sd::MOUNT_POINT;
+
+/// So oft schaut der Thread ohne Anlass nach wartenden Aufnahmen und dem Manifest.
+const PERIOD: Duration = Duration::from_secs(15 * 60);
+/// Höchstzahl gespeicherter Netze (Spezifikation 11).
+pub const MAX_NETWORKS: u8 = 5;
+/// Blockgröße beim Senden der WAV-Datei.
+const CHUNK: usize = 4096;
+/// Größtes Manifest, das geladen wird.
+const MAX_MANIFEST: usize = 16 * 1024;
+
+/// Zustand für die Hauptschleife.
+#[derive(Default)]
+pub struct Status {
+    /// Wartende Aufnahmen auf der Karte (Kopfzeile).
+    pub pending: AtomicU16,
+    /// WLAN gerade verbunden.
+    pub connected: AtomicBool,
+}
+
+/// Griff der Hauptschleife auf den Netz-Thread.
+pub struct Netz {
+    tx: Sender<()>,
+    /// Gemeinsamer Zustand.
+    pub status: Arc<Status>,
+}
+
+impl Netz {
+    /// Startet den Netz-Thread. `recording` meldet eine laufende Aufnahme.
+    ///
+    /// # Errors
+    ///
+    /// Wenn der WLAN-Treiber oder der Thread nicht startet.
+    pub fn spawn(
+        modem: Modem<'static>,
+        nvs: EspDefaultNvsPartition,
+        recording: Arc<AtomicBool>,
+    ) -> Res<Self> {
+        let sysloop = EspSystemEventLoop::take()?;
+        let wifi = BlockingWifi::wrap(
+            EspWifi::new(modem, sysloop.clone(), Some(nvs.clone()))?,
+            sysloop,
+        )?;
+        let settings = EspNvs::new(nvs, "cerebro", true)?;
+        let status = Arc::new(Status::default());
+        let (tx, rx) = channel();
+        let thread_status = Arc::clone(&status);
+        std::thread::Builder::new()
+            .name("netz".into())
+            .stack_size(24 * 1024)
+            .spawn(move || run(wifi, &settings, &rx, &recording, &thread_status))?;
+        // Erster Durchlauf gleich nach dem Start.
+        let _ = tx.send(());
+        Ok(Self { tx, status })
+    }
+
+    /// Weckt den Thread, etwa nach einer gespeicherten Aufnahme.
+    pub fn wake(&self) {
+        let _ = self.tx.send(());
+    }
+}
+
+fn run(
+    mut wifi: BlockingWifi<EspWifi<'static>>,
+    settings: &EspNvs<NvsDefault>,
+    rx: &Receiver<()>,
+    recording: &AtomicBool,
+    status: &Status,
+) {
+    loop {
+        match rx.recv_timeout(PERIOD) {
+            Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        // Mehrere Weckrufe auf einmal zählen als einer.
+        while rx.try_recv().is_ok() {}
+        let pending = pending_recordings();
+        status.pending.store(
+            u16::try_from(pending.len()).unwrap_or(u16::MAX),
+            Ordering::Relaxed,
+        );
+        if recording.load(Ordering::SeqCst) {
+            continue;
+        }
+        let Some(host) = host(settings) else {
+            if !pending.is_empty() {
+                info!("Netz: kein Host eingerichtet (Konsole: host <url> <token>)");
+            }
+            continue;
+        };
+        if !connect(&mut wifi, settings) {
+            continue;
+        }
+        status.connected.store(true, Ordering::Relaxed);
+        let mut left = pending.len();
+        for (json, wav) in &pending {
+            if recording.load(Ordering::SeqCst) {
+                info!("Netz: Aufnahme läuft, Upload unterbrochen");
+                break;
+            }
+            match upload(&host, json, wav) {
+                Ok(id) => {
+                    left -= 1;
+                    info!("Netz: {id} hochgeladen");
+                }
+                Err(err) => {
+                    warn!("Netz: Upload {json} gescheitert: {err}");
+                    break;
+                }
+            }
+        }
+        status
+            .pending
+            .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
+        if let Err(err) = load_manifest(&host) {
+            warn!("Netz: Manifest nicht geladen: {err}");
+        }
+        let _ = wifi.disconnect();
+        let _ = wifi.stop();
+        status.connected.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Host-Adresse und Token aus NVS.
+struct Host {
+    url: String,
+    token: String,
+}
+
+fn get_str(settings: &EspNvs<NvsDefault>, key: &str) -> Option<String> {
+    let mut buf = [0u8; 200];
+    settings
+        .get_str(key, &mut buf)
+        .ok()
+        .flatten()
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn host(settings: &EspNvs<NvsDefault>) -> Option<Host> {
+    Some(Host {
+        url: get_str(settings, "host_url")?
+            .trim_end_matches('/')
+            .to_owned(),
+        token: get_str(settings, "host_token")?,
+    })
+}
+
+/// Versucht die gespeicherten Netze der Reihe nach.
+fn connect(wifi: &mut BlockingWifi<EspWifi<'static>>, settings: &EspNvs<NvsDefault>) -> bool {
+    let mut any = false;
+    for slot in 1..=MAX_NETWORKS {
+        let Some(ssid) = get_str(settings, &format!("wlan{slot}_ssid")) else {
+            continue;
+        };
+        any = true;
+        let pass = get_str(settings, &format!("wlan{slot}_pass")).unwrap_or_default();
+        let (Ok(ssid_h), Ok(pass_h)) = (ssid.as_str().try_into(), pass.as_str().try_into()) else {
+            warn!("Netz: Eintrag {slot} zu lang");
+            continue;
+        };
+        let config = Configuration::Client(ClientConfiguration {
+            ssid: ssid_h,
+            password: pass_h,
+            auth_method: if pass.is_empty() {
+                AuthMethod::None
+            } else {
+                AuthMethod::WPA2Personal
+            },
+            ..Default::default()
+        });
+        let mut attempt = || -> Res<()> {
+            wifi.set_configuration(&config)?;
+            if !wifi.is_started()? {
+                wifi.start()?;
+            }
+            wifi.connect()?;
+            wifi.wait_netif_up()?;
+            Ok(())
+        };
+        match attempt() {
+            Ok(()) => {
+                info!("Netz: verbunden mit Netz {slot}");
+                return true;
+            }
+            Err(err) => {
+                warn!("Netz: Netz {slot} nicht erreichbar: {err}");
+                let _ = wifi.disconnect();
+            }
+        }
+    }
+    if !any {
+        info!("Netz: kein WLAN eingerichtet (Konsole: wlan 1 <ssid>|<passwort>)");
+    }
+    let _ = wifi.stop();
+    false
+}
+
+/// Alle Aufnahmen mit `"sync": "wartet"` als (JSON-Pfad, WAV-Pfad).
+fn pending_recordings() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let Ok(days) = fs::read_dir(format!("{MOUNT_POINT}{ROOT}/aufnahmen")) else {
+        return out;
+    };
+    for day in days.flatten() {
+        let Ok(files) = fs::read_dir(day.path()) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let path = file.path().to_string_lossy().into_owned();
+            let Some(stem) = path.strip_suffix(".json") else {
+                continue;
+            };
+            if fs::read_to_string(&path).is_ok_and(|j| j.contains("\"sync\": \"wartet\"")) {
+                out.push((path.clone(), format!("{stem}.wav")));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn put(
+    host: &Host,
+    path: &str,
+    content_type: &str,
+    len: u64,
+    body: &mut dyn FnMut(&mut EspHttpConnection) -> Res<()>,
+) -> Res<u16> {
+    let mut conn = EspHttpConnection::new(&HttpConfig {
+        timeout: Some(Duration::from_secs(30)),
+        ..Default::default()
+    })?;
+    let auth = format!("Bearer {}", host.token);
+    let len = len.to_string();
+    conn.initiate_request(
+        Method::Put,
+        &format!("{}{path}", host.url),
+        &[
+            ("Authorization", auth.as_str()),
+            ("Content-Type", content_type),
+            ("Content-Length", len.as_str()),
+        ],
+    )?;
+    body(&mut conn)?;
+    conn.initiate_response()?;
+    Ok(conn.status())
+}
+
+/// Lädt eine Aufnahme hoch und markiert sie danach als bestätigt.
+fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
+    let json = fs::read_to_string(json_path)?;
+    let id = std::path::Path::new(json_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("Dateiname")?
+        .to_owned();
+    let status = put(
+        host,
+        &format!("/v1/recordings/{id}/meta"),
+        "application/json",
+        json.len() as u64,
+        &mut |c| {
+            c.write_all(json.as_bytes())?;
+            Ok(())
+        },
+    )?;
+    ensure!(status == 201, "Metadaten: Host antwortet {status}");
+    let mut file = File::open(wav_path)?;
+    let len = file.metadata()?.len();
+    let mut buf = vec![0u8; CHUNK];
+    let status = put(
+        host,
+        &format!("/v1/recordings/{id}/audio"),
+        "audio/wav",
+        len,
+        &mut |c| {
+            loop {
+                let n = file.read(&mut buf)?;
+                if n == 0 {
+                    return Ok(());
+                }
+                c.write_all(&buf[..n])?;
+            }
+        },
+    )?;
+    ensure!(status == 201, "Ton: Host antwortet {status}");
+    // Der Host legt das WAV erst nach vollständigem Empfang ab: 201 ist die Bestätigung.
+    fs::write(
+        json_path,
+        json.replace("\"sync\": \"wartet\"", "\"sync\": \"bestaetigt\""),
+    )?;
+    Ok(id)
+}
+
+/// Holt `GET /v1/manifest` und legt es auf die Karte, wenn es gültig ist.
+fn load_manifest(host: &Host) -> Res<()> {
+    let mut conn = EspHttpConnection::new(&HttpConfig {
+        timeout: Some(Duration::from_secs(15)),
+        ..Default::default()
+    })?;
+    let auth = format!("Bearer {}", host.token);
+    conn.initiate_request(
+        Method::Get,
+        &format!("{}/v1/manifest", host.url),
+        &[("Authorization", auth.as_str())],
+    )?;
+    conn.initiate_response()?;
+    let status = conn.status();
+    ensure!(status == 200, "Host antwortet {status}");
+    let mut body = Vec::new();
+    let mut buf = [0u8; 1024];
+    loop {
+        let n = conn.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&buf[..n]);
+        ensure!(body.len() <= MAX_MANIFEST, "Manifest zu groß");
+    }
+    let text = std::str::from_utf8(&body)?;
+    let manifest = Manifest::parse(text).map_err(|e| format!("Manifest ungültig: {e:?}"))?;
+    let count = manifest.plugins().len();
+    fs::write(format!("{MOUNT_POINT}{ROOT}/manifest.json"), text)?;
+    info!("Netz: Manifest mit {count} Plugins geladen");
+    Ok(())
+}
+
+/// Konsolenbefehle `wlan` und `host`; `true`, wenn die Zeile einer davon war.
+/// Werte erscheinen nie im Log.
+pub fn console(line: &str, settings: &EspNvs<NvsDefault>) -> bool {
+    let line = line.trim();
+    if let Some(rest) = line.strip_prefix("wlan ") {
+        let (slot, value) = rest.split_once(' ').unwrap_or((rest, ""));
+        let Some(slot) = slot
+            .parse::<u8>()
+            .ok()
+            .filter(|s| (1..=MAX_NETWORKS).contains(s))
+        else {
+            warn!("Konsole: wlan <1-{MAX_NETWORKS}> <ssid>|<passwort>");
+            return true;
+        };
+        let (ssid_key, pass_key) = (format!("wlan{slot}_ssid"), format!("wlan{slot}_pass"));
+        let result = if value.trim() == "-" {
+            settings
+                .remove(&ssid_key)
+                .and(settings.remove(&pass_key))
+                .map(|_| "gelöscht")
+        } else {
+            let (ssid, pass) = value.split_once('|').unwrap_or((value, ""));
+            if ssid.is_empty() || ssid.len() > 32 || pass.len() > 64 {
+                warn!("Konsole: SSID 1 bis 32 Zeichen, Passwort höchstens 64");
+                return true;
+            }
+            settings
+                .set_str(&ssid_key, ssid)
+                .and(settings.set_str(&pass_key, pass))
+                .map(|()| "gespeichert")
+        };
+        match result {
+            Ok(what) => info!("Konsole: WLAN {slot} {what}"),
+            Err(err) => warn!("Konsole: WLAN {slot} nicht gespeichert: {err}"),
+        }
+        return true;
+    }
+    if let Some(rest) = line.strip_prefix("host ") {
+        let Some((url, token)) = rest.trim().split_once(' ') else {
+            warn!("Konsole: host <url> <token>");
+            return true;
+        };
+        if !url.starts_with("http://") && !url.starts_with("https://") {
+            warn!("Konsole: Host-Adresse beginnt mit http:// oder https://");
+            return true;
+        }
+        match settings
+            .set_str("host_url", url)
+            .and(settings.set_str("host_token", token.trim()))
+        {
+            Ok(()) => info!("Konsole: Host gespeichert ({url})"),
+            Err(err) => warn!("Konsole: Host nicht gespeichert: {err}"),
+        }
+        return true;
+    }
+    false
+}

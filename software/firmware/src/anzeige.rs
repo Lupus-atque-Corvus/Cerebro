@@ -82,6 +82,8 @@ pub struct Request {
     pub announcements: bool,
     /// Gewählter Display-Controller (Einstellungsseite); das Panel wählt der Task beim Start.
     pub controller: Controller,
+    /// Wartende Aufnahmen (Kopfzeile).
+    pub pending: u16,
     /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
     pub active: bool,
 }
@@ -402,8 +404,9 @@ pub const fn blank_header() -> Header {
 fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
     let header = Header {
         battery_percent: request.battery_percent,
+        // shortcut: WLAN ist nur kurz zum Senden an; ein Symbol dafür kostete je zwei Refreshs.
         wifi: false,
-        pending: 0,
+        pending: request.pending,
         stand,
     };
     let data = ui_data(request, header, today);
