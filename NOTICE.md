@@ -39,3 +39,4 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - Build-Gerüst der Firmware (`build.rs`, `.cargo/config.toml`, `rust-toolchain.toml`) nach der Vorlage esp-rs/esp-idf-template (Apache-2.0, esp-rs)
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.
+- Gradle Wrapper (`software/android-app/gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Apache-2.0), Kopie aus dem Flutter-SDK
