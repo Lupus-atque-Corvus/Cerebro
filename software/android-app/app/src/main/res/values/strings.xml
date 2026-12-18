@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cerebro</string>
+    <string name="host_title">Adresse des Hosts</string>
+    <string name="host_hint">http://192.168.1.10:8484</string>
+    <string name="host_menu">Host-Adresse ändern</string>
+    <string name="reload">Neu laden</string>
+    <string name="save">Speichern</string>
+    <string name="error_page">Host nicht erreichbar. Läuft cerebro-host mit CEREBRO_ADDR=0.0.0.0:8484, und ist das Telefon im selben Netz?</string>
+</resources>

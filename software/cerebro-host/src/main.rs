@@ -4,9 +4,12 @@
 //! - `CEREBRO_TOKEN` (Pflicht): Token, das das Gerät sendet
 //! - `CEREBRO_ADDR` (Standard `127.0.0.1:8484`): Adresse; für das Heimnetz `0.0.0.0:8484`
 //! - `CEREBRO_DATA` (Standard `daten`): Ordner der Ablage
+//! - `OPENAI_API_KEY` (optional): schaltet die Transkription ein (H2); dazu optional
+//!   `OPENAI_BASE_URL`, `CEREBRO_STT_MODEL` und `CEREBRO_CHAT_MODEL` (Einordnung, H3)
 
 use std::path::PathBuf;
 
+use cerebro_host::transcribe::SttConfig;
 use cerebro_host::{Config, app};
 
 #[tokio::main]
@@ -18,7 +21,19 @@ async fn main() -> std::process::ExitCode {
     let addr = std::env::var("CEREBRO_ADDR").unwrap_or_else(|_| "127.0.0.1:8484".to_owned());
     let data_dir =
         PathBuf::from(std::env::var("CEREBRO_DATA").unwrap_or_else(|_| "daten".to_owned()));
-    let router = match app(Config { data_dir, token }) {
+    let stt = SttConfig::from_env();
+    match &stt {
+        Some(c) => println!(
+            "Transkription und Einordnung an: {}, {} ({})",
+            c.model, c.chat_model, c.base_url
+        ),
+        None => println!("Transkription aus (OPENAI_API_KEY nicht gesetzt)"),
+    }
+    let router = match app(Config {
+        data_dir,
+        token,
+        stt,
+    }) {
         Ok(router) => router,
         Err(err) => {
             eprintln!("{err}");
