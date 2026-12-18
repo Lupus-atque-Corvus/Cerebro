@@ -5,11 +5,11 @@ Stand 18.12.2026. Wird nach jeder erledigten Aufgabe aktualisiert.
 | Nr. | Aufgabe | Stand |
 |---|---|---|
 | 1 | Spezifikation: OpenAI-API, Web-Oberfläche, Android-App | erledigt (dieser PR) |
-| 2 | Board anstecken; F3 10-Minuten-Test, PR #25 und #26 am Board prüfen | wartet: Board nicht am PC |
-| 3 | Merge #21, dann #24, #25, #26; dazu #22 und #23 | wartet auf Go von Traum |
+| 2 | F3 10-Minuten-Test, PR #25 und #26 am Board prüfen | läuft |
+| 3 | Merge #21, #22, #23, #27 | erledigt; #24 bis #26 nach Board-Test |
 | 4 | ES8311-Treiber (Ton, Mikrofon) | wartet: Registerquelle entscheiden |
 | 5 | F5: WLAN, Einrichtungsseite am Gerät, Upload zum Host | offen |
-| 6 | H2: Transkription über OpenAI | offen |
+| 6 | H2: Transkription über OpenAI | erledigt (PR H2), mit echtem Schlüssel noch nicht gelaufen |
 | 7 | H3: Einordnung und Plugins über OpenAI | offen |
 | 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | offen |
 | 9 | H6: Web-Oberfläche | offen |
