@@ -4,7 +4,9 @@
 //! gehen über die Gestenerkennung in die Oberfläche (`cerebro-core`).
 
 mod anzeige;
+mod aufnahme;
 mod board;
+mod bus;
 mod display_messung;
 mod epd_hw;
 mod ident;
@@ -175,6 +177,7 @@ fn run(
     let _sd = sd::mount(p.sdmmc0, p.pins.gpio39, p.pins.gpio40, p.pins.gpio41)
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
         .ok();
+    let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
     let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
@@ -194,7 +197,7 @@ fn run(
     // der Planer das tägliche Auffrischen auslösen kann (Spezifikation 2.3).
     let anzeige = anzeige::Anzeige::spawn(
         p.spi2,
-        p.i2c0,
+        bus.clone(),
         (
             p.pins.gpio6,
             p.pins.gpio8,
@@ -204,7 +207,6 @@ fn run(
             p.pins.gpio12,
             p.pins.gpio13,
         ),
-        (p.pins.gpio47, p.pins.gpio48),
         nvs_partition,
     )
     .map_err(|err| {
@@ -234,6 +236,7 @@ fn run(
         LedcTimerDriver::new(p.ledc.timer0, &TimerConfig::new().frequency(5.kHz().into()))?;
     let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
     let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
+    let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone());
 
     // Eingänge mit internem Pull-up, aktiv LOW (Pinbelegung CLAUDE.md).
     let mut inputs: [(&str, PinDriver<'_, Input>); 5] = [
@@ -283,7 +286,7 @@ fn run(
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe"
     );
     let mut next_battery = Instant::now();
     loop {
@@ -336,6 +339,9 @@ fn run(
                         _ => warn!("Konsole: unbekannter Test {line:?}"),
                     }
                 }
+                None if line.trim() == "pruefe" => {
+                    info!("Aufnahme prüfen: {}", aufnahme::verify_last())
+                }
                 None if line.trim().starts_with("muster ") => {
                     match Cue::parse(&line.trim()["muster ".len()..]) {
                         Some(cue) => feedback.cue(cue, now),
@@ -346,6 +352,7 @@ fn run(
             }
         }
         let mut changed = false;
+        let mut ui_events: Vec<Event> = Vec::new();
         // Solange das Bild von der Karte steht, verlässt jede Taste nur das Bild; die Geste
         // selbst verfällt, damit nichts unsichtbar umgestellt wird.
         if request.content == anzeige::Content::Image && !gestures.is_empty() {
@@ -368,8 +375,15 @@ fn run(
                 feedback.cue(Cue::KeyClick, now);
             }
             if let Some(action) = output.action {
+                ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
             }
+            changed = true;
+        }
+        ui_events.extend(recording.poll(now, &mut feedback));
+        for event in ui_events {
+            let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+            ui.handle(event, now, &data);
             changed = true;
         }
         let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
@@ -470,8 +484,13 @@ fn apply_action(
             request.announcements = !request.announcements;
             settings.set_u8("ansagen", u8::from(request.announcements))
         }
+        // Aufnahme: `aufnahme::Aufnahme::action`
+        Action::StartRecording { .. }
+        | Action::StopRecording
+        | Action::SetMarker
+        | Action::TogglePause => return,
         other => {
-            warn!("Aktion {other:?} ist noch nicht umgesetzt (F2 bis F7)");
+            warn!("Aktion {other:?} ist noch nicht umgesetzt (F4 bis F7)");
             return;
         }
     };

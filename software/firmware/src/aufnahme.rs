@@ -1,0 +1,444 @@
+//! Aufnahme (F3): schreibt 16 kHz, 16 Bit, mono als WAV auf die microSD, dazu
+//! Metadaten-JSON, Marker und Pausen (`cerebro_core::recording`).
+//!
+//! Die Tonquelle steckt hinter [`AudioSource`]. Bis der Codec (ES8311) angebunden
+//! ist, liefert [`RampSource`] einen Zähler statt Ton; so lässt sich der Weg
+//! bis auf die Karte prüfen (jede verlorene oder doppelte Probe fällt auf).
+//!
+//! Regeln (Spezifikation 3.3): Die LED leuchtet, sobald aufgenommen wird; der Motor
+//! bleibt aus. Beides erzwingt `rueckmeldung`; der Aufnahmebeginn folgt erst nach dem
+//! Startmuster, damit zwischen Startpuls und Aufnahme mindestens 150 ms liegen.
+
+use std::fmt::Write as _;
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use cerebro_core::feedback::{Cue, pattern_len_ms};
+use cerebro_core::recording::{
+    Kind, Metadata, SAMPLE_RATE, Session, SyncState, WAV_HEADER_LEN, recording_id, recording_path,
+    wav_header,
+};
+use cerebro_core::rtc::DateTime;
+use cerebro_core::ui::data::{Date, Time};
+use cerebro_core::ui::state::{Action, ErrorKind, Event};
+use esp_idf_svc::sys;
+use log::{info, warn};
+
+use crate::bus::{self, Bus};
+use crate::rueckmeldung::Rueckmeldung;
+
+/// Wurzel auf der Karte (Spezifikation 6).
+pub const ROOT: &str = "/cerebro";
+/// Karte im Dateisystem der Firmware.
+const MOUNT: &str = crate::sd::MOUNT_POINT;
+/// Proben je Lesevorgang (64 ms).
+const CHUNK: usize = 1024;
+/// So oft wird der WAV-Kopf mit der aktuellen Länge überschrieben, damit nach
+/// einem Stromausfall höchstens diese Zeit Ton unlesbar bleibt.
+const HEADER_REFRESH: Duration = Duration::from_secs(5);
+
+/// Pfad der letzten Aufnahme für die Prüfung per Konsole.
+static LAST_WAV: Mutex<Option<String>> = Mutex::new(None);
+
+/// Quelle für 16-Bit-Proben bei 16 kHz.
+pub trait AudioSource: Send {
+    /// Füllt `out` mit mindestens einer Probe und blockiert, bis sie da sind.
+    ///
+    /// # Errors
+    ///
+    /// Wenn die Quelle ausfällt.
+    fn read(&mut self, out: &mut [i16]) -> io::Result<usize>;
+}
+
+/// Prüfquelle: Zähler, der bei jeder Probe um 1 steigt und überläuft. Gibt die
+/// Proben im Takt der Echtzeit ab, wie es ein Codec täte.
+pub struct RampSource {
+    start: Instant,
+    produced: u64,
+}
+
+impl RampSource {
+    /// Beginnt bei Probe 0 jetzt.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            produced: 0,
+        }
+    }
+}
+
+impl Default for RampSource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AudioSource for RampSource {
+    fn read(&mut self, out: &mut [i16]) -> io::Result<usize> {
+        loop {
+            let due = self.start.elapsed().as_micros() * u128::from(SAMPLE_RATE) / 1_000_000;
+            let due = u64::try_from(due).unwrap_or(u64::MAX);
+            let available = due.saturating_sub(self.produced);
+            if available >= 256 {
+                let n = usize::try_from(available)
+                    .unwrap_or(usize::MAX)
+                    .min(out.len());
+                for sample in &mut out[..n] {
+                    // Absichtlich abgeschnitten: der Zähler läuft über.
+                    #[allow(clippy::cast_possible_truncation)]
+                    {
+                        *sample = self.produced as i16;
+                    }
+                    self.produced += 1;
+                }
+                return Ok(n);
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        }
+    }
+}
+
+enum Cmd {
+    Marker,
+    Pause,
+    Stop,
+}
+
+/// Ergebnis einer beendeten Aufnahme.
+#[derive(Debug)]
+pub struct Finished {
+    /// Kennung.
+    pub id: String,
+    /// Pfad der WAV-Datei.
+    pub wav_path: String,
+    /// Gesamtdauer in ms.
+    pub duration_ms: u32,
+    /// Geschriebene Tonbytes.
+    pub audio_bytes: u32,
+    /// Längster einzelner Schreibvorgang auf die Karte in ms.
+    pub worst_write_ms: u32,
+}
+
+/// Laufende Aufnahme im eigenen Thread.
+pub struct Recorder {
+    tx: Sender<Cmd>,
+    handle: JoinHandle<io::Result<Finished>>,
+}
+
+impl Recorder {
+    fn start(
+        mut source: Box<dyn AudioSource>,
+        start: DateTime,
+        suffix: u16,
+        plugin: &'static str,
+    ) -> io::Result<Self> {
+        let id = recording_id(&start, suffix);
+        let root = format!("{MOUNT}{ROOT}");
+        let wav_path = recording_path(&root, &start, id.as_str(), "wav");
+        let json_path = recording_path(&root, &start, id.as_str(), "json");
+        if let Some(dir) = std::path::Path::new(wav_path.as_str()).parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let mut wav = File::create(wav_path.as_str())?;
+        wav.write_all(&wav_header(0))?;
+        let (tx, rx) = channel();
+        let id = id.as_str().to_owned();
+        let wav_path = wav_path.as_str().to_owned();
+        let json_path = json_path.as_str().to_owned();
+        let handle = std::thread::Builder::new()
+            .name("aufnahme".into())
+            .stack_size(32 * 1024)
+            .spawn(move || {
+                let t0 = Instant::now();
+                let ms = || u32::try_from(t0.elapsed().as_millis()).unwrap_or(u32::MAX);
+                let mut session = Session::new();
+                let mut samples = [0i16; CHUNK];
+                let mut bytes = Vec::with_capacity(CHUNK * 2);
+                let mut data_len: u32 = 0;
+                let mut worst_write_ms = 0;
+                let mut header_at = Instant::now();
+                'run: loop {
+                    while let Ok(cmd) = rx.try_recv() {
+                        match cmd {
+                            Cmd::Marker => {
+                                session.mark(ms());
+                            }
+                            Cmd::Pause => {
+                                session.toggle_pause(ms());
+                            }
+                            Cmd::Stop => break 'run,
+                        }
+                    }
+                    let n = source.read(&mut samples)?;
+                    // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
+                    if !session.is_paused() {
+                        bytes.clear();
+                        for sample in &samples[..n] {
+                            bytes.extend_from_slice(&sample.to_le_bytes());
+                        }
+                        let t = Instant::now();
+                        wav.write_all(&bytes)?;
+                        let took = u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX);
+                        worst_write_ms = worst_write_ms.max(took);
+                        data_len += u32::try_from(bytes.len()).unwrap_or(0);
+                    }
+                    if header_at.elapsed() >= HEADER_REFRESH {
+                        header_at = Instant::now();
+                        write_header(&mut wav, data_len)?;
+                    }
+                }
+                session.finish(ms());
+                write_header(&mut wav, data_len)?;
+                wav.sync_all()?;
+                let mut json = String::new();
+                let meta = Metadata {
+                    id: &id,
+                    start: &start,
+                    kind: Kind::Note,
+                    plugin,
+                    sync: SyncState::Pending,
+                    session: &session,
+                };
+                meta.write_json(&mut json)
+                    .map_err(|_| io::Error::other("Metadaten zu lang"))?;
+                let mut file = File::create(&json_path)?;
+                file.write_all(json.as_bytes())?;
+                file.sync_all()?;
+                Ok(Finished {
+                    id,
+                    wav_path,
+                    duration_ms: session.duration_ms(),
+                    audio_bytes: data_len,
+                    worst_write_ms,
+                })
+            })?;
+        Ok(Self { tx, handle })
+    }
+}
+
+/// Schreibt den WAV-Kopf mit der Länge `data_len` an den Anfang und kehrt ans Ende zurück.
+fn write_header(wav: &mut File, data_len: u32) -> io::Result<()> {
+    wav.seek(SeekFrom::Start(0))?;
+    wav.write_all(&wav_header(data_len))?;
+    wav.seek(SeekFrom::End(0))?;
+    wav.flush()
+}
+
+/// Startmuster läuft, die Aufnahme beginnt danach.
+struct Pending {
+    plugin: usize,
+    at_ms: u64,
+}
+
+/// Steuerung der Aufnahme aus der Hauptschleife.
+pub struct Aufnahme {
+    card: bool,
+    bus: Bus,
+    recorder: Option<Recorder>,
+    pending: Option<Pending>,
+}
+
+impl Aufnahme {
+    /// `card`: ob eine Karte eingehängt ist.
+    #[must_use]
+    pub const fn new(card: bool, bus: Bus) -> Self {
+        Self {
+            card,
+            bus,
+            recorder: None,
+            pending: None,
+        }
+    }
+
+    /// Ob gerade aufgenommen wird oder der Start bevorsteht.
+    #[must_use]
+    pub const fn is_busy(&self) -> bool {
+        self.recorder.is_some() || self.pending.is_some()
+    }
+
+    /// Setzt eine Aktion der Oberfläche um; gibt Ereignisse für die Oberfläche zurück.
+    pub fn action(&mut self, action: Action, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
+        match action {
+            Action::StartRecording { plugin, .. } if !self.is_busy() => {
+                if !self.card {
+                    fb.cue(Cue::Error, now_ms);
+                    return vec![Event::Failed(ErrorKind::NoCard)];
+                }
+                fb.cue(Cue::RecordingStart, now_ms);
+                self.pending = Some(Pending {
+                    plugin,
+                    at_ms: now_ms + u64::from(pattern_len_ms(Cue::RecordingStart)),
+                });
+                Vec::new()
+            }
+            Action::SetMarker => {
+                if let Some(rec) = &self.recorder {
+                    let _ = rec.tx.send(Cmd::Marker);
+                    fb.cue(Cue::Marker, now_ms);
+                }
+                Vec::new()
+            }
+            Action::TogglePause => {
+                if let Some(rec) = &self.recorder {
+                    let _ = rec.tx.send(Cmd::Pause);
+                }
+                Vec::new()
+            }
+            Action::StopRecording => self.stop(now_ms, fb),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Regelmäßig aufrufen: startet nach dem Startmuster und bemerkt Fehler der Aufnahme.
+    pub fn poll(&mut self, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
+        if let Some(p) = &self.pending
+            && now_ms >= p.at_ms
+        {
+            let plugin = p.plugin;
+            self.pending = None;
+            return self.begin(plugin, now_ms, fb);
+        }
+        if self
+            .recorder
+            .as_ref()
+            .is_some_and(|r| r.handle.is_finished())
+        {
+            return self.stop(now_ms, fb);
+        }
+        Vec::new()
+    }
+
+    fn begin(&mut self, plugin: usize, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
+        let start = bus::with(&self.bus, crate::uhr::read).unwrap_or_else(|| {
+            warn!("Aufnahme: Uhr nicht lesbar, Ersatzdatum");
+            DateTime {
+                date: Date {
+                    year: 2026,
+                    month: 1,
+                    day: 1,
+                },
+                time: Time::new(0, 0),
+                second: 0,
+            }
+        });
+        // SAFETY: Liefert nur eine Zufallszahl.
+        let suffix = u16::try_from(unsafe { sys::esp_random() } & 0xFFFF).unwrap_or(0);
+        // shortcut: Prüfquelle statt Codec, Plugin-Name erst mit dem Manifest (F7)
+        match Recorder::start(Box::new(RampSource::new()), start, suffix, "auto") {
+            Ok(recorder) => {
+                info!("Aufnahme gestartet (Plugin {plugin}, Prüfquelle)");
+                self.recorder = Some(recorder);
+                fb.set_recording(true);
+                vec![Event::RecordingStarted {
+                    plugin,
+                    started: start.time,
+                }]
+            }
+            Err(err) => {
+                warn!("Aufnahme nicht gestartet: {err}");
+                fb.cue(Cue::Error, now_ms);
+                vec![Event::Failed(error_kind(&err))]
+            }
+        }
+    }
+
+    fn stop(&mut self, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
+        self.pending = None;
+        let Some(recorder) = self.recorder.take() else {
+            return Vec::new();
+        };
+        let _ = recorder.tx.send(Cmd::Stop);
+        let result = recorder
+            .handle
+            .join()
+            .unwrap_or_else(|_| Err(io::Error::other("Aufnahme-Thread abgestürzt")));
+        fb.set_recording(false);
+        match result {
+            Ok(done) => {
+                info!(
+                    "Aufnahme gespeichert: {} {} ({} ms, {} Byte Ton, längster Schreibvorgang {} ms)",
+                    done.id, done.wav_path, done.duration_ms, done.audio_bytes, done.worst_write_ms
+                );
+                *LAST_WAV.lock().unwrap_or_else(PoisonError::into_inner) = Some(done.wav_path);
+                fb.cue(Cue::RecordingSaved, now_ms);
+                vec![Event::RecordingSaved]
+            }
+            Err(err) => {
+                warn!("Aufnahme fehlgeschlagen: {err}");
+                fb.cue(Cue::Error, now_ms);
+                vec![Event::Failed(error_kind(&err))]
+            }
+        }
+    }
+}
+
+fn error_kind(err: &io::Error) -> ErrorKind {
+    if err.kind() == io::ErrorKind::StorageFull {
+        ErrorKind::CardFull
+    } else {
+        ErrorKind::Other
+    }
+}
+
+/// Liest die letzte Aufnahme zurück und prüft Kopf, Länge und Zähler (Prüfquelle):
+/// jede Probe muss die vorige plus 1 sein. Pausen zählen als Sprung. Antwort fürs Log.
+#[must_use]
+pub fn verify_last() -> String {
+    let Some(path) = LAST_WAV
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+    else {
+        return "keine Aufnahme seit dem Start".to_owned();
+    };
+    let check = || -> io::Result<String> {
+        let mut file = File::open(&path)?;
+        let file_len = file.metadata()?.len();
+        let mut header = [0u8; WAV_HEADER_LEN];
+        file.read_exact(&mut header)?;
+        let data_len = u32::from_le_bytes([header[40], header[41], header[42], header[43]]);
+        let header_ok = header[..4] == *b"RIFF" && header[8..12] == *b"WAVE";
+        let mut buf = vec![0u8; 8192];
+        let (mut prev, mut samples, mut jumps) = (None::<i16>, 0u64, 0u64);
+        // Ein Lesevorgang kann mitten in einer Probe enden: das Einzelbyte wandert in den nächsten.
+        let mut carry: Option<u8> = None;
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            let mut bytes: Vec<u8> = carry.take().into_iter().collect();
+            bytes.extend_from_slice(&buf[..n]);
+            let (pairs, rest) = bytes.as_chunks::<2>();
+            carry = rest.first().copied();
+            for pair in pairs {
+                let sample = i16::from_le_bytes(*pair);
+                if prev.is_some_and(|p| p.wrapping_add(1) != sample) {
+                    jumps += 1;
+                }
+                prev = Some(sample);
+                samples += 1;
+            }
+        }
+        let mut text = String::new();
+        let _ = write!(
+            text,
+            "{path}: Datei {file_len} Byte, Kopf {} (Länge {data_len}), {samples} Proben = {} ms, Sprünge im Zähler: {jumps}",
+            if header_ok { "ok" } else { "FEHLER" },
+            samples * 1000 / u64::from(SAMPLE_RATE)
+        );
+        if u64::from(data_len) + WAV_HEADER_LEN as u64 != file_len {
+            text.push_str(", LÄNGE PASST NICHT");
+        }
+        if let Ok(json) = fs::read_to_string(path.replace(".wav", ".json")) {
+            let _ = write!(text, "\nMetadaten: {}", json.replace('\n', " "));
+        }
+        Ok(text)
+    };
+    check().unwrap_or_else(|err| format!("Prüfung gescheitert: {err}"))
+}
