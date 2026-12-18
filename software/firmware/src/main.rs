@@ -13,6 +13,7 @@ mod epd_hw;
 mod ident;
 mod konsole;
 mod netz;
+mod plugins;
 mod rueckmeldung;
 mod sd;
 mod uhr;
@@ -236,6 +237,8 @@ fn run(
         announcements,
         controller,
         pending: 0,
+        plugins: &[],
+        default_plugin: 0,
         active: false,
     };
     anzeige.submit(request);
@@ -250,6 +253,10 @@ fn run(
     let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
     let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
     let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone());
+    if let Some(loaded) = plugins::load() {
+        apply_plugins(loaded, &mut request, &mut recording);
+        anzeige.submit(request);
+    }
     let recording_flag = Arc::new(AtomicBool::new(false));
     let netz = netz::Netz::spawn(p.modem, nvs_partition, Arc::clone(&recording_flag))
         .inspect_err(|err| warn!("WLAN nicht verfügbar: {err}"))
@@ -303,7 +310,7 @@ fn run(
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe, wlan <1-5> <ssid>|<passwort>, host <url> <token>"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe, wlan <1-5> <ssid>|<passwort>, host <url> <token>, manifest <json>"
     );
     let mut next_battery = Instant::now();
     let mut battery_guard = BatteryGuard::new();
@@ -343,6 +350,7 @@ fn run(
             KeyEvent::LongReleased(button) => info!("Taste {button:?}: lang gehalten, losgelassen"),
         });
         let mut toggle_image = false;
+        let mut changed = false;
         while let Some(line) = console.as_ref().and_then(|rx| rx.try_recv().ok()) {
             match parse_console(&line) {
                 Some(gesture) => gestures.push(gesture),
@@ -364,6 +372,16 @@ fn run(
                     }
                 }
                 None if netz::console(&line, &settings) => {}
+                // Manifest ohne WLAN von Hand setzen (Einrichtung, Prüfung F7).
+                None if line.trim().starts_with("manifest ") => {
+                    match plugins::store(line.trim()["manifest ".len()..].trim()) {
+                        Some(loaded) => {
+                            apply_plugins(loaded, &mut request, &mut recording);
+                            changed = true;
+                        }
+                        None => warn!("Konsole: Manifest ungültig oder nicht gespeichert"),
+                    }
+                }
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
                 }
@@ -376,7 +394,6 @@ fn run(
                 None => warn!("Konsole: unbekannter Befehl {line:?}"),
             }
         }
-        let mut changed = false;
         let mut ui_events: Vec<Event> = Vec::new();
         // Solange das Bild von der Karte steht, verlässt jede Taste nur das Bild; die Geste
         // selbst verfällt, damit nichts unsichtbar umgestellt wird.
@@ -430,6 +447,12 @@ fn run(
             changed = true;
         }
         if let Some(n) = &netz {
+            if n.status.manifest_loaded.swap(false, Ordering::SeqCst)
+                && let Some(loaded) = plugins::load()
+            {
+                apply_plugins(loaded, &mut request, &mut recording);
+                changed = true;
+            }
             let pending = n.status.pending.load(Ordering::Relaxed);
             if pending != request.pending {
                 request.pending = pending;
@@ -512,6 +535,17 @@ fn run(
         feedback.poll(now_ms());
         esp_idf_svc::hal::delay::FreeRtos::delay_ms(POLL_MS);
     }
+}
+
+/// Übernimmt die Plugins aus dem Manifest in Oberfläche und Aufnahme.
+fn apply_plugins(
+    loaded: plugins::Loaded,
+    request: &mut anzeige::Request,
+    recording: &mut aufnahme::Aufnahme,
+) {
+    request.plugins = loaded.menu;
+    request.default_plugin = loaded.default;
+    recording.set_plugins(loaded.plugins);
 }
 
 /// Beendet eine laufende Aufnahme (gespeichert), wartet einen laufenden Refresh ab

@@ -84,6 +84,10 @@ pub struct Request {
     pub controller: Controller,
     /// Wartende Aufnahmen (Kopfzeile).
     pub pending: u16,
+    /// Plugins aus dem Manifest (F7).
+    pub plugins: &'static [cerebro_core::ui::data::Plugin<'static>],
+    /// Index des Standard-Plugins.
+    pub default_plugin: usize,
     /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
     pub active: bool,
 }
@@ -370,15 +374,15 @@ fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
     Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
 }
 
-/// Daten für die Oberfläche; leer bis Manifest und Host-Sync (F5, F7) sie liefern.
+/// Daten für die Oberfläche; Termine, Aufgaben und Briefing bleiben leer, bis der Host-Sync sie liefert.
 pub fn ui_data(request: &Request, header: Header, today: Option<Date>) -> UiData<'static> {
     UiData {
         header,
         today,
         next: None,
         briefing: "",
-        plugins: &[],
-        default_plugin: 0,
+        plugins: request.plugins,
+        default_plugin: request.default_plugin,
         tasks: &[],
         settings: Settings {
             rotate_180: request.rotate_180,

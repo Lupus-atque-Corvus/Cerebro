@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use cerebro_core::feedback::{Cue, pattern_len_ms};
+use cerebro_core::manifest::ManifestPlugin;
 use cerebro_core::recording::{
     Kind, Metadata, SAMPLE_RATE, Session, SyncState, WAV_HEADER_LEN, recording_id, recording_path,
     wav_header,
@@ -246,6 +247,10 @@ pub struct Aufnahme {
     bus: Bus,
     recorder: Option<Recorder>,
     pending: Option<Pending>,
+    /// Plugins aus dem Manifest (F7); leer heißt „auto“.
+    plugins: &'static [ManifestPlugin<'static>],
+    /// Ende der laufenden Aufnahme, wenn das Plugin eine Höchstdauer hat.
+    deadline_ms: Option<u64>,
 }
 
 impl Aufnahme {
@@ -257,7 +262,14 @@ impl Aufnahme {
             bus,
             recorder: None,
             pending: None,
+            plugins: &[],
+            deadline_ms: None,
         }
+    }
+
+    /// Plugins aus dem Manifest übernehmen (wirkt ab der nächsten Aufnahme).
+    pub const fn set_plugins(&mut self, plugins: &'static [ManifestPlugin<'static>]) {
+        self.plugins = plugins;
     }
 
     /// Ob gerade aufgenommen wird oder der Start bevorsteht.
@@ -308,6 +320,10 @@ impl Aufnahme {
             self.pending = None;
             return self.begin(plugin, now_ms, fb);
         }
+        if self.deadline_ms.is_some_and(|d| now_ms >= d) {
+            info!("Aufnahme: Höchstdauer des Plugins erreicht");
+            return self.stop(now_ms, fb);
+        }
         if self
             .recorder
             .as_ref()
@@ -333,10 +349,15 @@ impl Aufnahme {
         });
         // SAFETY: Liefert nur eine Zufallszahl.
         let suffix = u16::try_from(unsafe { sys::esp_random() } & 0xFFFF).unwrap_or(0);
-        // shortcut: Prüfquelle statt Codec, Plugin-Name erst mit dem Manifest (F7)
-        match Recorder::start(Box::new(RampSource::new()), start, suffix, "auto") {
+        let chosen = self.plugins.get(plugin);
+        let plugin_id = chosen.map_or("auto", |p| p.id);
+        // shortcut: Prüfquelle statt Codec, bis der ES8311-Treiber steht
+        match Recorder::start(Box::new(RampSource::new()), start, suffix, plugin_id) {
             Ok(recorder) => {
-                info!("Aufnahme gestartet (Plugin {plugin}, Prüfquelle)");
+                info!("Aufnahme gestartet (Plugin {plugin_id}, Prüfquelle)");
+                self.deadline_ms = chosen
+                    .and_then(|p| p.max_duration_s)
+                    .map(|s| now_ms + u64::from(s) * 1000);
                 self.recorder = Some(recorder);
                 fb.set_recording(true);
                 vec![Event::RecordingStarted {
@@ -354,6 +375,7 @@ impl Aufnahme {
 
     fn stop(&mut self, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
         self.pending = None;
+        self.deadline_ms = None;
         let Some(recorder) = self.recorder.take() else {
             return Vec::new();
         };

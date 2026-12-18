@@ -56,6 +56,8 @@ pub struct Status {
     pub pending: AtomicU16,
     /// WLAN gerade verbunden.
     pub connected: AtomicBool,
+    /// Neues Manifest liegt auf der Karte.
+    pub manifest_loaded: AtomicBool,
 }
 
 /// Griff der Hauptschleife auf den Netz-Thread.
@@ -152,8 +154,9 @@ fn run(
         status
             .pending
             .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
-        if let Err(err) = load_manifest(&host) {
-            warn!("Netz: Manifest nicht geladen: {err}");
+        match load_manifest(&host) {
+            Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
+            Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
         }
         let _ = wifi.disconnect();
         let _ = wifi.stop();
