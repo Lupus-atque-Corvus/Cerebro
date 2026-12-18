@@ -13,6 +13,12 @@ use crate::board;
 
 /// Fährt herunter; kehrt nicht zurück.
 pub fn power_off(reason: &str) -> ! {
+    power_off_with(reason, None)
+}
+
+/// Wie [`power_off`]; `wake_after_s` weckt zusätzlich nach dieser Zeit (Prüfung am
+/// Board ohne Hand an PWR).
+pub fn power_off_with(reason: &str, wake_after_s: Option<u64>) -> ! {
     warn!("Herunterfahren: {reason}");
     // SAFETY: Feste Pins; Motor aus und LED aus werden für den Deep-Sleep gehalten,
     // GPIO44 ohne Pull-up (CLAUDE.md: sonst rund 66 µA Ruhestrom).
@@ -35,6 +41,9 @@ pub fn power_off(reason: &str) -> ! {
         sys::rtc_gpio_pullup_en(board::PWR);
         sys::rtc_gpio_pulldown_dis(board::PWR);
         sys::esp_sleep_enable_ext0_wakeup(board::PWR, 0);
+        if let Some(s) = wake_after_s {
+            sys::esp_sleep_enable_timer_wakeup(s * 1_000_000);
+        }
         sys::esp_deep_sleep_start();
     }
 }

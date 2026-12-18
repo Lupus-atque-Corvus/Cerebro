@@ -346,6 +346,12 @@ fn run(
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),
+                        // Prüfung F8: Herunterfahren wie mit PWR, Wecken nach 15 s.
+                        "aus" => {
+                            recording.action(Action::StopRecording, now, &mut feedback);
+                            anzeige.stop(Duration::from_secs(30));
+                            energie::power_off_with("Konsole (Prüfung)", Some(15));
+                        }
                         _ => warn!("Konsole: unbekannter Test {line:?}"),
                     }
                 }
