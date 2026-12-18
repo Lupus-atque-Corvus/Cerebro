@@ -87,9 +87,101 @@ pub fn battery_percent(mv: u32) -> Option<u8> {
     Some(last_pct)
 }
 
+/// Ab diesem Stand warnt das Gerät (Spezifikation 3.3: Akku unter 15 %).
+pub const LOW_PERCENT: u8 = 15;
+/// Erst über diesem Stand warnt es erneut (Laden), damit Rauschen nicht dauernd warnt.
+pub const LOW_REARM_PERCENT: u8 = 20;
+/// Unter dieser Spannung fährt das Gerät herunter, bevor die Zelle tiefentladen wird.
+/// Annahme wie die Kurve oben; F8 kalibriert sie mit einer Entladung am Board.
+pub const SHUTDOWN_MV: u32 = 3_300;
+/// So viele Messungen in Folge müssen unter [`SHUTDOWN_MV`] liegen (Lastspitzen,
+/// etwa beim Refresh, sollen nicht abschalten).
+pub const SHUTDOWN_READINGS: u8 = 3;
+
+/// Alarm aus den Akkumessungen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatteryAlarm {
+    /// Unter [`LOW_PERCENT`]: einmal warnen.
+    Low,
+    /// Dauerhaft unter [`SHUTDOWN_MV`]: herunterfahren.
+    Shutdown,
+}
+
+/// Wertet die Akkumessungen aus. Ohne Akku (Pin schwebt) gibt es keinen Alarm.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BatteryGuard {
+    warned: bool,
+    below: u8,
+}
+
+impl BatteryGuard {
+    /// Neuer Wächter; die erste Messung unter 15 % warnt.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            warned: false,
+            below: 0,
+        }
+    }
+
+    /// Nimmt eine Messung in mV auf.
+    pub fn update(&mut self, mv: u32) -> Option<BatteryAlarm> {
+        let percent = battery_percent(mv)?;
+        if mv < SHUTDOWN_MV {
+            self.below = self.below.saturating_add(1);
+            if self.below >= SHUTDOWN_READINGS {
+                return Some(BatteryAlarm::Shutdown);
+            }
+        } else {
+            self.below = 0;
+        }
+        if percent >= LOW_REARM_PERCENT {
+            self.warned = false;
+        } else if percent < LOW_PERCENT && !self.warned {
+            self.warned = true;
+            return Some(BatteryAlarm::Low);
+        }
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guard_warns_once_and_rearms_after_charging() {
+        let mut g = BatteryGuard::new();
+        assert_eq!(g.update(3_900), None);
+        assert_eq!(g.update(3_700), Some(BatteryAlarm::Low)); // 10 %
+        assert_eq!(g.update(3_690), None);
+        assert_eq!(g.update(3_720), None); // 18 %: noch nicht wieder scharf
+        assert_eq!(g.update(3_700), None);
+        assert_eq!(g.update(3_760), None); // 28 %: wieder scharf
+        assert_eq!(g.update(3_700), Some(BatteryAlarm::Low));
+    }
+
+    #[test]
+    fn guard_shuts_down_only_after_three_low_readings_in_a_row() {
+        let mut g = BatteryGuard::new();
+        g.update(3_700);
+        assert_eq!(g.update(3_290), None);
+        assert_eq!(g.update(3_290), None);
+        assert_eq!(g.update(3_350), None); // Lastspitze vorbei, Zähler zurück
+        assert_eq!(g.update(3_290), None);
+        assert_eq!(g.update(3_290), None);
+        assert_eq!(g.update(3_290), Some(BatteryAlarm::Shutdown));
+        assert_eq!(g.update(3_280), Some(BatteryAlarm::Shutdown));
+    }
+
+    #[test]
+    fn guard_ignores_missing_battery() {
+        let mut g = BatteryGuard::new();
+        for _ in 0..5 {
+            assert_eq!(g.update(0), None);
+            assert_eq!(g.update(1_200), None);
+        }
+    }
 
     #[test]
     fn percent_without_battery_is_none() {

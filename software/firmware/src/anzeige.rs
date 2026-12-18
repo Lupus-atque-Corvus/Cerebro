@@ -5,6 +5,7 @@
 //! überschrieben, es gibt keine Warteschlange. Ob und wie aufgefrischt wird, entscheidet der `RefreshPlanner`
 //! aus `cerebro-core`, den Modus (voll oder schnell) der `GPanel`-Treiber.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -88,6 +89,8 @@ pub struct Request {
 struct Shared {
     latest: Mutex<Option<Request>>,
     changed: Condvar,
+    /// Ein Refresh läuft gerade.
+    busy: AtomicBool,
 }
 
 /// Handle auf den Anzeige-Task.
@@ -119,6 +122,7 @@ impl Anzeige {
         let shared = Arc::new(Shared {
             latest: Mutex::new(None),
             changed: Condvar::new(),
+            busy: AtomicBool::new(false),
         });
         let task_shared = Arc::clone(&shared);
         std::thread::Builder::new()
@@ -133,6 +137,18 @@ impl Anzeige {
     }
 
     /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
+    /// Wartet, bis kein Refresh mehr läuft, höchstens `timeout`; danach nimmt der
+    /// Task keine Aufträge mehr an. Vor dem Herunterfahren aufrufen.
+    pub fn stop(&self, timeout: Duration) {
+        if let Ok(mut latest) = self.shared.latest.lock() {
+            *latest = None;
+        }
+        let until = Instant::now() + timeout;
+        while self.shared.busy.load(Ordering::SeqCst) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     pub fn submit(&self, request: Request) {
         if let Ok(mut latest) = self.shared.latest.lock() {
             // Ein noch nicht gezeigter Auftrag aus der Bedienung behält „aktiv“, auch wenn
@@ -242,7 +258,10 @@ fn task(
             temp.map_or("?".to_owned(), centi)
         );
         let t0 = Instant::now();
-        match panel.show(&frame, area) {
+        shared.busy.store(true, Ordering::SeqCst);
+        let shown = panel.show(&frame, area);
+        shared.busy.store(false, Ordering::SeqCst);
+        match shown {
             Ok(()) => {
                 planner.mark_shown(&frame, plan, now_ms());
                 stand = new_stand;
