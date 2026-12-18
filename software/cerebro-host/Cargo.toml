@@ -9,3 +9,8 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+# HTTP-Server (Freigabe Traum 18.12.2026, Spezifikation 11); Laufzeit dazu: tokio
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "net", "io-util"] }
