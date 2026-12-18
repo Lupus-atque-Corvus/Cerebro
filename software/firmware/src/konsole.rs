@@ -10,7 +10,7 @@ use esp_idf_svc::sys::{self, EspError};
 use log::{error, warn};
 
 /// Längste Zeile; längere werden verworfen.
-const MAX_LINE: usize = 64;
+const MAX_LINE: usize = 256;
 
 /// Startet den Lese-Thread und liefert den Kanal mit den Zeilen.
 ///

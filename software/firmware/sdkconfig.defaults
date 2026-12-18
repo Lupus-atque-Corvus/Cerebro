@@ -27,3 +27,8 @@ CONFIG_FREERTOS_HZ=1000
 # Lange Dateinamen für die Ablage nach Spezifikation 6 (20261211-193012-a1b2.wav, 2026-12-11/)
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_MAX_LFN=255
+
+# Eigene Partitionstabelle: WLAN und HTTP passen nicht in 1 MB; zwei App-Partitionen für F9.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+# Absoluter Pfad: ESP-IDF sucht relative Pfade im Build-Ordner unter C:/cerebro-out.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="C:/dev/cerebro/software/firmware/partitions.csv"

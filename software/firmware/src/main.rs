@@ -12,10 +12,13 @@ mod energie;
 mod epd_hw;
 mod ident;
 mod konsole;
+mod netz;
 mod rueckmeldung;
 mod sd;
 mod uhr;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_percent, mean_mv};
@@ -214,7 +217,7 @@ fn run(
             p.pins.gpio12,
             p.pins.gpio13,
         ),
-        nvs_partition,
+        nvs_partition.clone(),
         controller,
     )
     .map_err(|err| {
@@ -232,6 +235,7 @@ fn run(
         power_switch,
         announcements,
         controller,
+        pending: 0,
         active: false,
     };
     anzeige.submit(request);
@@ -246,6 +250,10 @@ fn run(
     let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
     let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
     let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone());
+    let recording_flag = Arc::new(AtomicBool::new(false));
+    let netz = netz::Netz::spawn(p.modem, nvs_partition, Arc::clone(&recording_flag))
+        .inspect_err(|err| warn!("WLAN nicht verfügbar: {err}"))
+        .ok();
 
     // Eingänge mit internem Pull-up, aktiv LOW (Pinbelegung CLAUDE.md).
     let mut inputs: [(&str, PinDriver<'_, Input>); 5] = [
@@ -295,7 +303,7 @@ fn run(
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe, wlan <1-5> <ssid>|<passwort>, host <url> <token>"
     );
     let mut next_battery = Instant::now();
     let mut battery_guard = BatteryGuard::new();
@@ -349,6 +357,7 @@ fn run(
                         _ => warn!("Konsole: unbekannter Test {line:?}"),
                     }
                 }
+                None if netz::console(&line, &settings) => {}
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
                 }
@@ -391,7 +400,13 @@ fn run(
             changed = true;
         }
         ui_events.extend(recording.poll(now, &mut feedback));
+        recording_flag.store(recording.is_busy(), Ordering::SeqCst);
         for event in ui_events {
+            if event == Event::RecordingSaved
+                && let Some(n) = &netz
+            {
+                n.wake();
+            }
             let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
             ui.handle(event, now, &data);
             changed = true;
@@ -407,6 +422,13 @@ fn run(
                 anzeige::Content::Screen
             };
             changed = true;
+        }
+        if let Some(n) = &netz {
+            let pending = n.status.pending.load(Ordering::Relaxed);
+            if pending != request.pending {
+                request.pending = pending;
+                changed = true;
+            }
         }
         if changed || ui.screen() != request.screen {
             request.screen = ui.screen();
