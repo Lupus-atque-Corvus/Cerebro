@@ -27,7 +27,7 @@ Vorbild für den Funktionsumfang ist Pala Note 2.0 (Funktionsübersicht vom 08.1
 | Tages- und Wochenbriefing, gesprochen | abspielen, Kurzfassung auf dem E-Paper | erzeugen |
 | Web-Ansicht: Suche, Audio anhören und herunterladen, Aufgaben, Kalender | | Web-Oberfläche auf dem PC |
 
-Unterschied zu Pala Note: Die Web-Ansicht läuft auf dem PC, nicht auf dem Gerät. Das Gerät bietet nur ein Einrichtungsportal für WLAN und Host-Kopplung.
+Seit 18.12.2026 wie Pala Note 2.0: Transkription, Einordnung, Fragen, Briefings und Web-Ansicht laufen auf dem Gerät mit eigenem OpenAI-Schlüssel (Abschnitt 11). Der PC-Host ist optional.
 
 ### 2.2 Erweiterung: Plugins und Gerätemenü (Entschieden, Ausgestaltung Vorschlag)
 
@@ -318,12 +318,15 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 |---|---|
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
-| KI-Backend | **Entschieden 18.12.2026: OpenAI-API** für alle KI-Funktionen, Schlüssel als Umgebungsvariable, Kostenlimit im Konto |
+| KI-Backend | **Entschieden 18.12.2026: OpenAI-API** für alle KI-Funktionen. **Geändert 18.12.2026: Das Gerät spricht selbst mit OpenAI** (wie Pala Note 2.0), ohne PC. Schlüssel kommt über die Einrichtungsseite des Geräts in das NVS, unverschlüsselt (Entscheidung Traum; Abhilfe Kostenlimit im OpenAI-Konto). Verarbeitung direkt nach jeder Aufnahme, ohne WLAN später nachgeholt |
 | Display: G-Panel oder Schwarz/Weiß | **Entschieden 18.12.2026: Wechsel auf das Waveshare ESP32-S3-ePaper-1.54 Schwarz/Weiß, SKU 32298 (ohne Touch, mit Akkuanschluss), Version V2.** Bestellt. Treiber `cerebro_epd::bw` vorbereitet (ungetestet), Vergleich in `docs/software/display-bw.md`; Firmware-Verdrahtung und erster Test am Panel nach Lieferung |
-| Host-Server | **Entschieden 18.12.2026: axum** mit tokio, eingeführt in H1 (`cerebro-host`) |
-| ES8311-Treiber | **Entschieden 18.12.2026: nur nach ES8311-Datenblatt**, kein Beispielcode aus den Waveshare-Repos |
+| Host-Server (PC) | axum mit tokio (H1 bis H6). **Ab 18.12.2026 optional als Sicherung**: Ist ein PC eingerichtet, lädt das Gerät Aufnahmen zusätzlich dorthin; die KI-Teile des Hosts bleiben, werden aber nicht weiterentwickelt |
+| ES8311-Treiber | **Geändert 18.12.2026: Init-Sequenz aus dem Waveshare-Beispiel** für dieses Board (Espressif-Treiber, Apache-2.0), Herkunft in Kommentar und `NOTICE.md`. Das öffentliche Datenblatt enthält keine Registertabelle |
 | Aufnahmeformat | WAV, Opus nach Messung |
-| Companion-App | **Entschieden 18.12.2026: Android-App** und Web-Oberfläche. Vorschlag: Web-Oberfläche auf dem Host (H6), die App zeigt sie und bekommt Benachrichtigungen; das Gerät bietet nur die Einrichtungsseite (WLAN, Host). Rückfrage an Traum offen |
+| Web-Oberfläche | **Entschieden 18.12.2026: auf dem Gerät, auf Abruf** über den Menüpunkt „Web-Ansicht“: WLAN und Webserver an, Adresse auf dem Display (`http://cerebro.local`), nach 10 min ohne Zugriff aus. Inhalt wie Pala Note: Suche, Anhören, Herunterladen, Aufgaben, Kalender |
+| Sprachen | **Entschieden 18.12.2026: Deutsch, Englisch und weitere** über eine Übersetzungstabelle; Datums- und Zeitformat einstellbar |
+| Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Firmware-Build per GitHub Action bei Releases |
+| Companion-App | **Entschieden 18.12.2026: eigene Android-App mit Synchronisation**: holt Transkripte, Aufgaben und Termine vom Gerät, speichert sie im Telefon, zeigt sie offline, mit Benachrichtigungen |
 
 ## Quellen
 
