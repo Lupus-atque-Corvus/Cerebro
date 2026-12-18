@@ -499,9 +499,13 @@ fn run(
             // Laufzeit seit dem Reset und Reset-Grund in jeder Zeile: Wer USB
             // erst später ansteckt, sieht so, wie lange der Lauf schon dauert.
             info!(
-                "Laufzeit {} s, Reset {reset_reason_text} | {battery_text} | {}",
+                "Laufzeit {} s, Reset {reset_reason_text} | {battery_text} | {} | Stapelreserve Haupttask {} B, Heap intern frei {} KB, kleinster {} KB",
                 uptime_s(),
-                pins.join(" ")
+                pins.join(" "),
+                stack_reserve(),
+                // SAFETY: Lesen nur Zähler des Heaps.
+                unsafe { sys::heap_caps_get_free_size(sys::MALLOC_CAP_INTERNAL) } / 1024,
+                unsafe { sys::heap_caps_get_minimum_free_size(sys::MALLOC_CAP_INTERNAL) } / 1024
             );
         }
 
@@ -577,6 +581,12 @@ fn apply_action(
 }
 
 /// Sekunden seit dem Reset (Systemtimer).
+/// Kleinster je freier Stapel des aufrufenden Tasks in Byte (Fehlersuche).
+pub fn stack_reserve() -> u32 {
+    // SAFETY: NULL heißt „aufrufender Task“.
+    unsafe { sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut()) }
+}
+
 fn uptime_s() -> u32 {
     // SAFETY: Liest nur den Systemtimer.
     let uptime_us = unsafe { sys::esp_timer_get_time() };

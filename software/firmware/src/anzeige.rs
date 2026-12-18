@@ -271,7 +271,11 @@ fn task(
                 if let Err(err) = nvs.set_u32("refreshes", planner.count()) {
                     warn!("Anzeige: Zähler nicht gespeichert: {err}");
                 }
-                info!("Anzeige: fertig nach {} ms", t0.elapsed().as_millis());
+                info!(
+                    "Anzeige: fertig nach {} ms, Stapelreserve {} B",
+                    t0.elapsed().as_millis(),
+                    crate::stack_reserve()
+                );
             }
             Err(err) => {
                 error!(
