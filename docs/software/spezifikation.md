@@ -319,7 +319,9 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend zum Start | Ollama für die Entwicklung, Claude-API nach OK und mit Kostenlimit |
-| Display: G-Panel oder Schwarz/Weiß | Teil-Refresh-Test am G-Panel ergab keinen Zeitgewinn (12,3 s schnell). Wechsel auf das Waveshare-Board ohne G (Teil-Refresh 0,3 s) wird erwogen; Vergleich und Treiber-Vorbereitung in `docs/software/display-bw.md`, Entscheidung offen |
+| Display: G-Panel oder Schwarz/Weiß | **Entschieden 18.12.2026: Wechsel auf das Waveshare ESP32-S3-ePaper-1.54 Schwarz/Weiß, SKU 32298 (ohne Touch, mit Akkuanschluss), Version V2.** Bestellt. Treiber `cerebro_epd::bw` vorbereitet (ungetestet), Vergleich in `docs/software/display-bw.md`; Firmware-Verdrahtung und erster Test am Panel nach Lieferung |
+| Host-Server | **Entschieden 18.12.2026: axum** (neue Abhängigkeit, Einführung im PR zu H1) |
+| ES8311-Treiber | **Entschieden 18.12.2026: nur nach ES8311-Datenblatt**, kein Beispielcode aus den Waveshare-Repos |
 | Aufnahmeformat | WAV, Opus nach Messung |
 | Companion-App | Modul in TRAUM oder eigene App, nach H6 |
 
