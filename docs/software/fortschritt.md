@@ -1,23 +1,23 @@
 # Fortschritt (To-do-Liste)
 
-Stand 18.12.2026. Wird nach jeder erledigten Aufgabe aktualisiert.
+Stand 18.12.2026, 11:30. Wird nach jeder erledigten Aufgabe aktualisiert.
 
 | Nr. | Aufgabe | Stand |
 |---|---|---|
-| 1 | Spezifikation: OpenAI-API, Web-Oberfläche, Android-App | erledigt (dieser PR) |
-| 2 | F3 10-Minuten-Test, PR #25 und #26 am Board prüfen | läuft |
-| 3 | Merge #21, #22, #23, #27 | erledigt; #24 bis #26 nach Board-Test |
-| 4 | ES8311-Treiber (Ton, Mikrofon) | wartet: Registerquelle entscheiden |
-| 5 | F5: WLAN, Upload zum Host, Manifest | gebaut und geflasht; Test braucht WLAN-Daten (Konsole), Einrichtungsseite offen |
-| 6 | H2: Transkription über OpenAI | erledigt (PR H2), mit echtem Schlüssel noch nicht gelaufen |
-| 7 | H3: Einordnung und Plugins über OpenAI | erledigt (Dateien statt SQLite), mit echtem Schlüssel noch nicht gelaufen |
-| 8 | H4 Fragen/Antworten, H5 Briefings mit Sprachausgabe über OpenAI | Host erledigt (Briefing auf Abruf, Zeitplan offen); Gerät folgt mit F6 |
-| 9 | H6: Web-Oberfläche | Grundversion erledigt (Liste, Suche, Anhören, Aufgaben); Kalender und Plugin-Verwaltung offen |
-| 10 | Android-App | Grundversion erledigt (WebView auf die Web-Oberfläche des Hosts); Benachrichtigungen offen |
-| 11 | F6/F7: Fragen, Antworten, Plugin-Menü am Gerät | offen, braucht 4 und 5 |
-| 12 | F8 Ruhezustand, F9 Update per WLAN | offen |
-
-## Erledigt
-
-- F0, F1, F4, Aufnahmeformat, S/W-Treiber (gemergt)
-- F2 Rückmeldung (PR #21), F3 Aufnahme (PR #24, 10-Minuten-Test offen), S/W-Auswahl (PR #25), F8 Teil (PR #26), H1 Host-Empfang (PR #22), Manifest-Leser (PR #23): fertig, nicht gemergt
+| 1 | Spezifikation: OpenAI-API, Web-Oberfläche, Android-App | erledigt (#27) |
+| 2 | Board-Tests F3 10 Minuten, S/W-Auswahl, Herunterfahren | erledigt (#24, #25, #26) |
+| 3 | Merges | erledigt bis #36 |
+| 4 | ES8311-Treiber (Ton, Mikrofon) | **wartet auf Entscheidung Traum**: Quelle der Registertabelle |
+| 5 | F5: WLAN, Upload, Manifest | erledigt (#34); echter Upload braucht WLAN-Daten über die Konsole; Einrichtungsportal offen |
+| 6 | H2: Transkription über OpenAI | erledigt (#28) |
+| 7 | H3: Einordnung und Plugins über OpenAI | erledigt (#30) |
+| 8 | H4 Fragen, H5 Briefings mit Sprachausgabe | Host erledigt (#32); Zeitplan für Briefings offen |
+| 9 | H6: Web-Oberfläche | Grundversion erledigt (#31); Kalender, Plugin-Verwaltung offen |
+| 10 | Android-App | Grundversion erledigt (#33); Benachrichtigungen offen |
+| 11 | F6: Frage per REC halten, Antwort und Briefing abspielen | offen, braucht 4 |
+| 12 | F7: Plugins im Menü | erledigt (#36); Ansagen brauchen 4 |
+| 13 | F8: Ruhezustand mit Deep-Sleep, Ruhestrom | offen (Herunterfahren und Akkuwächter erledigt, #26) |
+| 14 | F9: Update per WLAN | offen (Partitionen vorbereitet) |
+| 15 | Abstürze während der Aufnahme | Fehlersuche aktiv (#35), seitdem nicht wieder aufgetreten |
+| 16 | Einrichtungsportal am Gerät (WLAN, Host) | offen |
+| 17 | Mit echtem OpenAI-Schlüssel durchspielen | offen, braucht Schlüssel als Umgebungsvariable auf dem PC |
