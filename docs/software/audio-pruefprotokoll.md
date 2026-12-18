@@ -21,13 +21,31 @@ Stand 18.12.2026, Board ESP32-S3-ePaper-1.54G (G-Panel), USB-Betrieb, Firmware B
 | Prüfquelle mit Lese-Thread, 11,9 s | 0 Sprünge, Ende vollständig |
 | Wiedergabe WAV von Karte | ohne Fehler; fehlende Datei wird gemeldet |
 | 10 min Mikrofon ohne Lese-Thread | 609 802 ms Laufzeit, 607 744 ms Ton: 2 058 ms verloren, längster Schreibvorgang 468 ms |
-| 10 min Mikrofon mit Lese-Thread | **abgebrochen nach 330 s durch Interrupt-Watchdog** (siehe unten) |
+| 10 min Mikrofon mit Lese-Thread, `opt-level = "s"` | Neustart nach 330 s (Interrupt-Watchdog), siehe unten |
+| 20 min Prüfquelle, `opt-level = 2` (E6) | 1 199 724 ms, 38,4 MB Ton, kein Reset; längster Schreibvorgang 2 873 ms (vom 4-s-Puffer aufgefangen) |
+| 20 min Mikrofon und Audio, `opt-level = 2` (E7) | kein Reset, Aufnahme endete nach 1 206 s mit „No space left on device“ (Karte, siehe unten) |
+| 30 min Leerlauf, `opt-level = 2` (E8) | kein Reset, Board gesamt 51 min ohne Reset |
 
 Hörprobe: Ton und Wiedergabe hat noch niemand angehört; das Log zeigt nur, dass ohne Fehler ausgegeben wurde.
 
-## Offener Fehler: Neustart durch Interrupt-Watchdog
+## Absturz bei langen Aufnahmen (Stand 18.12.2026)
 
-`rst:0x8 (TG1WDT_SYS_RST)` ohne Panik-Ausgabe und ohne neuen Coredump, nach 330 s Aufnahme, Display und WLAN aus. Gleiches Bild wie k21 (Prüfquelle, ohne I²S); dazu einmal beim Start „Double exception“ in `multi_heap_internal_lock` (Anzeige-Thread). Vermutung: Heap-Beschädigung, das Programm dreht dann mit gesperrten Interrupts im Heap-Lock. Nächster Schritt eigener Branch: Heap-Poisoning einschalten und den Lauf wiederholen.
+Mit `opt-level = "s"` startete das Board in jedem Lauf mit Schreiben auf die Karte nach 5 bis 550 s neu (`rst:0x8 TG1WDT_SYS_RST`, stumm) oder lief in `StoreProhibited` im ROM-`memcpy`, immer aus `Vec<Event>::extend` in der Hauptschleife (`ui_events.extend(...)`), mit Müll als Ziel und Länge. Einmal ein Neustart im Leerlauf nach 10 min.
+
+Eingegrenzt und ausgeschlossen (je 15 bis 20 min Läufe):
+- Audio und I²S (Absturz auch mit abgeschaltetem Audio, `fw-ohne_audio`)
+- Heap-Beschädigung: `heap_caps_check_integrity_all` jede Sekunde blieb bis zum Absturz sauber
+- Pufferherkunft: Absturz auch mit 4-KB-Stücken aus dem internen RAM
+- Überlappende Stapel (Coredump: Stapelgrenzen aller Tasks)
+- Kernwechsel: Absturz auch mit allen Threads an Kern 0
+- I²C: Absturz auch ohne jeden I²C-Zugriff
+- Behobene, aber nicht ursächliche Fehler: I²S-DMA-Puffer 511 statt 512 Frames, Aufnahmeblöcke genau 16 384 Byte (internes RAM statt PSRAM)
+
+Behebung: `opt-level = 2` statt `"s"` in `Cargo.toml`. Danach zwei Aufnahmen zu je 20 min und 30 min Leerlauf ohne Reset. Die Ursache liegt vermutlich im Xtensa-Compiler (esp-Fork von Rust 1.100 nightly, 16.11.2026); belegt ist das nicht, der Zusammenhang ist statistisch (acht Abstürze mit `"s"`, keiner mit 2). Die endgültige Konfiguration ohne Diagnose und ohne Heap-Poisoning bekommt einen weiteren Lauf, sobald die Karte Platz hat.
+
+## SD-Karte
+
+Die Karte (60 GB) hat eine erste Partition von nur 252 MB; die Firmware mountet die erste Partition (`karte` in der Konsole: „Volume 252 MB“). Die Tests hatten sie gefüllt („No space left on device“). Die Firmware hat den Fehler sauber behandelt: Aufnahme beendet, Fehlermeldung, kein Absturz. Für den Betrieb braucht die Karte eine FAT32-Partition über (fast) die ganze Karte, höchstens 32 GB (exFAT bindet das ESP-IDF hier nicht ein).
 
 Log-Auszug:
 

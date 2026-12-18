@@ -39,9 +39,12 @@ pub const ROOT: &str = "/cerebro";
 const MOUNT: &str = crate::sd::MOUNT_POINT;
 /// Proben je Lesevorgang (64 ms).
 const CHUNK: usize = 1024;
-/// Proben je Block zwischen Lese- und Schreib-Thread: 16 KB, damit `malloc` sie ins PSRAM
-/// legt (Blöcke unter `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` = 16 KB kämen in den internen RAM).
-const BLOCK: usize = 8192;
+/// Platz je Block zwischen Lese- und Schreib-Thread, knapp über 16 KB: `malloc` legt nur
+/// Anforderungen über `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` (16384 Byte, Grenze inklusiv)
+/// ins PSRAM. Darunter füllten die Blöcke bei einem Kartenstau den internen RAM, bis kleine
+/// Objekte (Arc, Kanäle) ins PSRAM ausweichen, wo Rust-Atomics (S32C1I) nicht funktionieren.
+/// Gefüllt werden 8192 Proben (8 × `CHUNK`).
+const BLOCK: usize = 8200;
 /// Blöcke im Puffer: 8 × 512 ms ≈ 4 s; Schreibvorgänge auf die Karte dauern bis 468 ms und
 /// länger, der I²S-DMA-Puffer fasst nur 0,5 s (F3, Messung 18.12.2026: 2 s Verlust in 10 min).
 const BLOCKS: usize = 8;
@@ -117,9 +120,9 @@ impl AudioSource for RampSource {
 fn spawn_reader(
     mut source: Box<dyn AudioSource>,
     stop: Arc<AtomicBool>,
-) -> io::Result<Receiver<io::Result<Vec<i16>>>> {
+) -> io::Result<(Blocks, JoinHandle<()>)> {
     let (tx, rx) = sync_channel(BLOCKS);
-    std::thread::Builder::new()
+    let handle = std::thread::Builder::new()
         .name("aufnahme-lesen".into())
         .stack_size(6 * 1024)
         .spawn(move || {
@@ -138,12 +141,19 @@ fn spawn_reader(
                 };
                 let last = result.is_err() || stop.load(Ordering::Relaxed);
                 if tx.send(result).is_err() || last {
+                    info!(
+                        "Lese-Thread Ende, Stapelreserve {} B",
+                        crate::stack_reserve()
+                    );
                     return;
                 }
             }
         })?;
-    Ok(rx)
+    Ok((rx, handle))
 }
+
+/// Volle Blöcke vom Lese-Thread.
+type Blocks = Receiver<io::Result<Vec<i16>>>;
 
 enum Cmd {
     Marker,
@@ -201,79 +211,95 @@ impl Recorder {
                 let ms = || u32::try_from(t0.elapsed().as_millis()).unwrap_or(u32::MAX);
                 let mut session = Session::new();
                 let stop = Arc::new(AtomicBool::new(false));
-                let blocks = spawn_reader(source, Arc::clone(&stop))?;
-                // shortcut: Befehle (Marker, Pause, Stopp) greifen je Block, also bis 0,5 s spät; genauer mit Zeitstempel je Befehl
-                let mut bytes = Vec::with_capacity(BLOCK * 2);
-                let mut data_len: u32 = 0;
-                let mut worst_write_ms = 0;
-                let mut header_at = Instant::now();
-                'run: loop {
-                    while let Ok(cmd) = rx.try_recv() {
-                        match cmd {
-                            Cmd::Marker => {
-                                session.mark(ms());
+                let (blocks, reader) = spawn_reader(source, Arc::clone(&stop))?;
+                // Rumpf als Closure, damit der Lese-Thread auch nach einem Fehler beendet und gejoint wird.
+                let result = (|| -> io::Result<Finished> {
+                    // shortcut: Befehle (Marker, Pause, Stopp) greifen je Block, also bis 0,5 s spät; genauer mit Zeitstempel je Befehl
+                    let mut bytes = Vec::with_capacity(BLOCK * 2);
+                    let mut data_len: u32 = 0;
+                    let mut worst_write_ms = 0;
+                    let mut header_at = Instant::now();
+                    'run: loop {
+                        while let Ok(cmd) = rx.try_recv() {
+                            match cmd {
+                                Cmd::Marker => {
+                                    session.mark(ms());
+                                }
+                                Cmd::Pause => {
+                                    session.toggle_pause(ms());
+                                }
+                                Cmd::Stop => stop.store(true, Ordering::Relaxed),
                             }
-                            Cmd::Pause => {
-                                session.toggle_pause(ms());
+                        }
+                        // Nach dem Stopp bis zum letzten (gekürzten) Block weiterschreiben.
+                        let Ok(samples) = blocks.recv() else {
+                            if stop.load(Ordering::Relaxed) {
+                                break 'run;
                             }
-                            Cmd::Stop => stop.store(true, Ordering::Relaxed),
+                            return Err(io::Error::other("Lese-Thread beendet"));
+                        };
+                        let samples: Vec<i16> = samples?;
+                        let n = samples.len();
+                        // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
+                        if !session.is_paused() {
+                            bytes.clear();
+                            for sample in &samples[..n] {
+                                bytes.extend_from_slice(&sample.to_le_bytes());
+                            }
+                            let t = Instant::now();
+                            wav.write_all(&bytes)?;
+                            let took = u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX);
+                            worst_write_ms = worst_write_ms.max(took);
+                            data_len += u32::try_from(bytes.len()).unwrap_or(0);
+                        }
+                        if header_at.elapsed() >= HEADER_REFRESH {
+                            header_at = Instant::now();
+                            write_header(&mut wav, data_len)?;
+                            info!(
+                                "Aufnahme: {} ms, Stapelreserve {} B",
+                                ms(),
+                                crate::stack_reserve()
+                            );
                         }
                     }
-                    // Nach dem Stopp bis zum letzten (gekürzten) Block weiterschreiben.
-                    let Ok(samples) = blocks.recv() else {
-                        if stop.load(Ordering::Relaxed) {
-                            break 'run;
-                        }
-                        return Err(io::Error::other("Lese-Thread beendet"));
+                    session.finish(ms());
+                    write_header(&mut wav, data_len)?;
+                    wav.sync_all()?;
+                    let mut json = String::new();
+                    let meta = Metadata {
+                        id: &id,
+                        start: &start,
+                        kind: Kind::Note,
+                        plugin,
+                        sync: SyncState::Pending,
+                        session: &session,
                     };
-                    let samples: Vec<i16> = samples?;
-                    let n = samples.len();
-                    // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
-                    if !session.is_paused() {
-                        bytes.clear();
-                        for sample in &samples[..n] {
-                            bytes.extend_from_slice(&sample.to_le_bytes());
-                        }
-                        let t = Instant::now();
-                        wav.write_all(&bytes)?;
-                        let took = u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX);
-                        worst_write_ms = worst_write_ms.max(took);
-                        data_len += u32::try_from(bytes.len()).unwrap_or(0);
-                    }
-                    if header_at.elapsed() >= HEADER_REFRESH {
-                        header_at = Instant::now();
-                        write_header(&mut wav, data_len)?;
-                        info!(
-                            "Aufnahme: {} ms, Stapelreserve {} B",
-                            ms(),
-                            crate::stack_reserve()
-                        );
-                    }
+                    meta.write_json(&mut json)
+                        .map_err(|_| io::Error::other("Metadaten zu lang"))?;
+                    let mut file = File::create(&json_path)?;
+                    file.write_all(json.as_bytes())?;
+                    file.sync_all()?;
+                    Ok(Finished {
+                        id,
+                        wav_path,
+                        duration_ms: session.duration_ms(),
+                        audio_bytes: data_len,
+                        worst_write_ms,
+                    })
+                })();
+                stop.store(true, Ordering::Relaxed);
+                drop(blocks);
+                if reader.join().is_err() {
+                    warn!("Lese-Thread mit Panik beendet");
                 }
-                session.finish(ms());
-                write_header(&mut wav, data_len)?;
-                wav.sync_all()?;
-                let mut json = String::new();
-                let meta = Metadata {
-                    id: &id,
-                    start: &start,
-                    kind: Kind::Note,
-                    plugin,
-                    sync: SyncState::Pending,
-                    session: &session,
-                };
-                meta.write_json(&mut json)
-                    .map_err(|_| io::Error::other("Metadaten zu lang"))?;
-                let mut file = File::create(&json_path)?;
-                file.write_all(json.as_bytes())?;
-                file.sync_all()?;
-                Ok(Finished {
-                    id,
-                    wav_path,
-                    duration_ms: session.duration_ms(),
-                    audio_bytes: data_len,
-                    worst_write_ms,
-                })
+                if let Err(err) = &result {
+                    warn!("Aufnahme-Thread endet mit Fehler: {err}");
+                }
+                info!(
+                    "Aufnahme-Thread Ende, Stapelreserve {} B",
+                    crate::stack_reserve()
+                );
+                result
             })?;
         Ok(Self { tx, handle })
     }

@@ -42,9 +42,11 @@ const VOLUME: u32 = 70;
 /// Mikrofonverstärkung in 6-dB-Schritten (Register 0x16; 4 = 24 dB).
 // shortcut: fester Wert, am Board mit Sprache einstellen
 const MIC_GAIN: u8 = 4;
-/// DMA-Puffer: 16 × 511 Frames ≈ 0,5 s; die Karte braucht beim Schreiben bis 465 ms (F3).
+/// DMA-Puffer: 16 × 512 Frames ≈ 0,5 s. Die Puffergröße (Frames × 2 Byte) muss ein
+/// Vielfaches von 4 sein: ESP-IDF rundet auf dem S3 nicht auf, und 511 Frames (1022 Byte)
+/// standen im Verdacht, den Heap hinter dem Puffer zu beschädigen.
 const DMA_BUFFERS: u32 = 16;
-const DMA_FRAMES: u32 = 511;
+const DMA_FRAMES: u32 = 512;
 
 /// Schreibt die Init-Folge in den Codec (Quelle siehe Modulkopf).
 fn init_codec(bus: &Bus) -> Result<(), EspError> {

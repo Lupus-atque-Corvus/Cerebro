@@ -414,6 +414,14 @@ fn run(
                     Some(a) => a.play_wav(line.trim()["spiele ".len()..].trim()),
                     None => warn!("Konsole: kein Codec"),
                 },
+                None if line.trim() == "karte" => match sd::space() {
+                    Some((total, free)) => info!(
+                        "Karte: Volume {} MB, frei {} MB",
+                        total / 1_048_576,
+                        free / 1_048_576
+                    ),
+                    None => warn!("Karte: Größe nicht lesbar (nicht eingehängt?)"),
+                },
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
                 }
