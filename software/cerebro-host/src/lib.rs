@@ -11,12 +11,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
+
+pub mod answers;
+pub mod classify;
+pub mod speech;
+pub mod transcribe;
+pub mod web;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::put;
+use axum::routing::{get, post, put};
+use transcribe::SttConfig;
 
 /// Größte erlaubte Audiodatei (rund 4,4 Stunden bei 16 kHz, 16 Bit, mono).
 pub const MAX_AUDIO_BYTES: usize = 512 * 1024 * 1024;
@@ -32,6 +39,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Erwartetes Token der Anfragen.
     pub token: String,
+    /// Transkription über die OpenAI-API; `None` schaltet sie ab.
+    pub stt: Option<SttConfig>,
 }
 
 /// Baut den Router. Ein leeres Token wird abgelehnt, damit nie ungeschützt gelauscht wird.
@@ -46,8 +55,15 @@ pub fn app(config: Config) -> Result<Router, &'static str> {
     let state = Arc::new(config);
     Ok(Router::new()
         .route("/v1/recordings/{id}/meta", put(put_meta))
-        .route("/v1/recordings/{id}/audio", put(put_audio))
+        .route("/v1/recordings", get(web::list))
+        .route("/v1/recordings/{id}/audio", put(put_audio).get(web::audio))
+        .route("/v1/manifest", get(get_manifest))
+        .route("/v1/questions", post(answers::question))
+        .route("/v1/briefings/{kind}", post(answers::briefing))
+        .route("/v1/files/briefings/{name}", get(answers::briefing_file))
         .layer(middleware::from_fn_with_state(Arc::clone(&state), auth))
+        // Nach der Schicht angehängt: die Seite selbst braucht kein Token.
+        .route("/", get(web::index))
         .with_state(state))
 }
 
@@ -124,7 +140,7 @@ fn authorized_dir(config: &Config, id: &str) -> Result<PathBuf, StatusCode> {
 }
 
 /// Schreibt erst in eine Teildatei und benennt sie dann um; so liegt nie eine halbe Datei unter dem Endnamen.
-async fn store(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<()> {
+pub(crate) async fn store(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<()> {
     tokio::fs::create_dir_all(dir).await?;
     let part = dir.join(format!("{name}.part"));
     tokio::fs::write(&part, data).await?;
@@ -178,13 +194,35 @@ async fn put_audio(
         return (StatusCode::UNPROCESSABLE_ENTITY, reason).into_response();
     }
     match store(&dir, &format!("{id}.wav"), &data).await {
-        Ok(()) => (
-            StatusCode::CREATED,
-            format!("{{\"id\":\"{id}\",\"bytes\":{}}}", data.len()),
-        )
-            .into_response(),
+        Ok(()) => {
+            if let Some(stt) = config.stt.clone() {
+                let (client, wav) = (reqwest::Client::new(), data.to_vec());
+                let (dir, id) = (dir.clone(), id.clone());
+                tokio::spawn(async move {
+                    transcribe::transcribe_and_store(client, stt, &dir, &id, wav).await;
+                });
+            }
+            (
+                StatusCode::CREATED,
+                format!("{{\"id\":\"{id}\",\"bytes\":{}}}", data.len()),
+            )
+                .into_response()
+        }
         Err(_) => StatusCode::INSUFFICIENT_STORAGE.into_response(),
     }
+}
+
+/// Manifest ohne eigene Datei: nur das Standard-Plugin.
+const DEFAULT_MANIFEST: &str = "{\"version\":1,\"standard\":\"auto\",\"plugins\":[{\"id\":\"auto\",\"name\":\"Automatisch\"}]}";
+
+/// `GET /v1/manifest`: `<data_dir>/manifest.json`, ohne Datei das Standard-Manifest.
+async fn get_manifest(State(config): State<Arc<Config>>) -> Response {
+    let body = match tokio::fs::read_to_string(config.data_dir.join("manifest.json")).await {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => DEFAULT_MANIFEST.to_owned(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    ([(header::CONTENT_TYPE, "application/json")], body).into_response()
 }
 
 #[cfg(test)]
