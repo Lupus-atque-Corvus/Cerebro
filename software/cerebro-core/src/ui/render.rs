@@ -713,6 +713,7 @@ where
         SettingsItem::Controller => RowText::new("Display").with_tag(match s.controller {
             Controller::Jd79660 => "JD79660",
             Controller::Ssd2681 => "SSD2681",
+            Controller::Ssd1681 => "SSD1681 S/W",
         }),
         SettingsItem::Back => {
             let mut r = RowText::new("Zurück");
