@@ -11,6 +11,7 @@
 pub mod battery;
 pub mod feedback;
 pub mod levels;
+pub mod manifest;
 pub mod power;
 pub mod recording;
 pub mod rtc;
