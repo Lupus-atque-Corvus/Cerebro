@@ -73,11 +73,8 @@ async fn send(
     content_length: bool,
 ) -> (u16, String) {
     let mut stream = TcpStream::connect(server.addr).await.unwrap();
-    let method = if body.is_empty() && path.ends_with("manifest") {
-        "GET"
-    } else {
-        "PUT"
-    };
+    // Leerer Rumpf heißt hier GET (Manifest, Liste, Seite).
+    let method = if body.is_empty() { "GET" } else { "PUT" };
     let mut head = format!("{method} {path} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n");
     if let Some(t) = token {
         head.push_str(&format!("Authorization: Bearer {t}\r\n"));
@@ -403,4 +400,54 @@ async fn manifest_defaults_and_serves_file() {
     .unwrap();
     let (_, body) = send(&s, "/v1/manifest", Some(TOKEN), b"", true).await;
     assert!(body.contains("Einkauf"), "{body}");
+}
+
+#[tokio::test]
+async fn web_page_is_public_and_list_needs_token() {
+    let s = start("web").await;
+    let (code, page) = send(&s, "/", None, b"", true).await;
+    assert_eq!(code, 200);
+    assert!(page.contains("<title>Cerebro</title>"));
+    assert_eq!(send(&s, "/v1/recordings", None, b"", true).await.0, 401);
+    let (code, body) = send(&s, "/v1/recordings", Some(TOKEN), b"", true).await;
+    assert_eq!((code, body.as_str()), (200, "[]"));
+    // Aufnahme anlegen, dann erscheint sie mit Metadaten und Ton.
+    let audio = wav(160);
+    send(
+        &s,
+        &format!("/v1/recordings/{ID}/meta"),
+        Some(TOKEN),
+        &meta(ID),
+        true,
+    )
+    .await;
+    send(
+        &s,
+        &format!("/v1/recordings/{ID}/audio"),
+        Some(TOKEN),
+        &audio,
+        true,
+    )
+    .await;
+    let (_, body) = send(&s, "/v1/recordings", Some(TOKEN), b"", true).await;
+    let list: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(list[0]["id"], ID);
+    assert_eq!(list[0]["meta"]["art"], "notiz");
+    assert_eq!(list[0]["audio"], true);
+    assert!(list[0]["transcript"].is_null());
+    assert_eq!(
+        send(&s, &format!("/v1/recordings/{ID}/audio"), None, b"", true)
+            .await
+            .0,
+        401
+    );
+    let (code, _) = send(
+        &s,
+        &format!("/v1/recordings/{ID}/audio"),
+        Some(TOKEN),
+        b"",
+        true,
+    )
+    .await;
+    assert_eq!(code, 200);
 }
