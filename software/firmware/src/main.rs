@@ -8,6 +8,7 @@ mod aufnahme;
 mod board;
 mod bus;
 mod display_messung;
+mod energie;
 mod epd_hw;
 mod ident;
 mod konsole;
@@ -17,7 +18,7 @@ mod uhr;
 
 use std::time::{Duration, Instant};
 
-use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
+use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_percent, mean_mv};
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
@@ -297,6 +298,7 @@ fn run(
         "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe"
     );
     let mut next_battery = Instant::now();
+    let mut battery_guard = BatteryGuard::new();
     loop {
         write_run_record(reset_reason);
         for ((name, pin), watch) in inputs.iter().zip(watches.iter_mut()) {
@@ -344,6 +346,12 @@ fn run(
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),
+                        // Prüfung F8: Herunterfahren wie mit PWR, Wecken nach 15 s.
+                        "aus" => {
+                            recording.action(Action::StopRecording, now, &mut feedback);
+                            anzeige.stop(Duration::from_secs(30));
+                            energie::power_off_with("Konsole (Prüfung)", Some(15));
+                        }
                         _ => warn!("Konsole: unbekannter Test {line:?}"),
                     }
                 }
@@ -415,7 +423,7 @@ fn run(
             request.active = false;
         }
         if power.update(request.power_switch, inputs[4].1.is_low(), now) {
-            warn!("Einschalter: Herunterfahren ausgelöst (Umsetzung folgt mit F8)");
+            shutdown("Einschalter", &mut recording, &mut feedback, &anzeige, now);
         }
 
         if Instant::now() >= next_status {
@@ -430,6 +438,20 @@ fn run(
                     Ok(adc_mv) => {
                         let mv = battery_mv(u32::from(adc_mv));
                         let percent = battery_percent(mv);
+                        match battery_guard.update(mv) {
+                            Some(BatteryAlarm::Low) => {
+                                warn!("Akku unter 15 % ({mv} mV)");
+                                feedback.cue(Cue::BatteryLow, now_ms());
+                            }
+                            Some(BatteryAlarm::Shutdown) => shutdown(
+                                "Akku leer",
+                                &mut recording,
+                                &mut feedback,
+                                &anzeige,
+                                now_ms(),
+                            ),
+                            None => {}
+                        }
                         let changed = match (request.battery_percent, percent) {
                             (None, None) => false,
                             (Some(shown), Some(now)) => shown.abs_diff(now) >= BATTERY_HYSTERESIS,
@@ -464,6 +486,20 @@ fn run(
         feedback.poll(now_ms());
         esp_idf_svc::hal::delay::FreeRtos::delay_ms(POLL_MS);
     }
+}
+
+/// Beendet eine laufende Aufnahme (gespeichert), wartet einen laufenden Refresh ab
+/// und fährt herunter.
+fn shutdown(
+    reason: &str,
+    recording: &mut aufnahme::Aufnahme,
+    feedback: &mut rueckmeldung::Rueckmeldung,
+    anzeige: &anzeige::Anzeige,
+    now: u64,
+) -> ! {
+    recording.action(Action::StopRecording, now, feedback);
+    anzeige.stop(Duration::from_secs(30));
+    energie::power_off(reason)
 }
 
 /// Führt eine Aktion der Oberfläche aus. Einstellungen gelten sofort und stehen in NVS;
