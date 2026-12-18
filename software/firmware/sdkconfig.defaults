@@ -23,3 +23,7 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=8000
 
 # 1-ms-Tick, damit FreeRTOS::delay_ms Millisekunden auflöst
 CONFIG_FREERTOS_HZ=1000
+
+# Lange Dateinamen für die Ablage nach Spezifikation 6 (20261211-193012-a1b2.wav, 2026-12-11/)
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255

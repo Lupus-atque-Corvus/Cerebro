@@ -14,14 +14,14 @@ use cerebro_core::ui::framebuffer::Framebuffer;
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::Screen;
 use cerebro_epd::{Epd, FRAME_BYTES, GPanel};
-use esp_idf_svc::hal::gpio::{Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48};
-use esp_idf_svc::hal::i2c::I2C0;
+use esp_idf_svc::hal::gpio::{Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13};
 use esp_idf_svc::hal::spi::SPI2;
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::sys::{self, EspError};
 use log::{error, info, warn};
 
-use crate::epd_hw::{self, Hw, centi, read_temperature};
+use crate::bus::{self, Bus};
+use crate::epd_hw::{self, centi, read_temperature};
 
 /// Wartezeit nach einem Fehler, bevor der Task das Panel erneut anspricht.
 const RETRY_AFTER: Duration = Duration::from_secs(600);
@@ -98,7 +98,7 @@ impl Anzeige {
     /// Wenn der Task nicht startet.
     pub fn spawn(
         spi2: SPI2<'static>,
-        i2c0: I2C0<'static>,
+        bus: Bus,
         epd: (
             Gpio6<'static>,
             Gpio8<'static>,
@@ -108,7 +108,6 @@ impl Anzeige {
             Gpio12<'static>,
             Gpio13<'static>,
         ),
-        i2c: (Gpio47<'static>, Gpio48<'static>),
         nvs: EspDefaultNvsPartition,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
@@ -120,7 +119,7 @@ impl Anzeige {
             .name("anzeige".into())
             .stack_size(STACK_BYTES)
             .spawn(move || {
-                if let Err(err) = task(&task_shared, spi2, i2c0, epd, i2c, nvs) {
+                if let Err(err) = task(&task_shared, spi2, &bus, epd, nvs) {
                     error!("Anzeige-Task beendet: {err}");
                 }
             })?;
@@ -145,7 +144,7 @@ impl Anzeige {
 fn task(
     shared: &Shared,
     spi2: SPI2<'static>,
-    i2c0: I2C0<'static>,
+    bus: &Bus,
     epd: (
         Gpio6<'static>,
         Gpio8<'static>,
@@ -155,15 +154,14 @@ fn task(
         Gpio12<'static>,
         Gpio13<'static>,
     ),
-    i2c: (Gpio47<'static>, Gpio48<'static>),
     nvs: EspDefaultNvsPartition,
 ) -> Result<(), EspError> {
-    let Hw { port, mut i2c } = epd_hw::open(spi2, i2c0, epd, i2c)?;
+    let port = epd_hw::open_port(spi2, epd)?;
     let nvs = EspNvs::new(nvs, "epd", true)?;
     let count = nvs.get_u32("refreshes")?.unwrap_or(0);
     info!("Anzeige: bisher {count} Refreshs in NVS");
 
-    crate::uhr::init(&mut i2c);
+    bus::with(bus, crate::uhr::init);
     // „Stand“: Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr.
     let mut stand: Option<Time> = None;
     let mut last_today: Option<Date> = None;
@@ -190,7 +188,7 @@ fn task(
                 .map_err(|_| poisoned())?;
             guard.take().ok_or_else(poisoned)?
         };
-        let clock = crate::uhr::read(&mut i2c);
+        let clock = bus::with(bus, crate::uhr::read);
         if clock.is_none() {
             warn!("Anzeige: Uhr nicht lesbar");
         }
@@ -203,7 +201,7 @@ fn task(
         if now < blocked_until_ms {
             continue;
         }
-        let temp = read_temperature(&mut i2c);
+        let temp = bus::with(bus, read_temperature);
         panel.set_temperature(temp);
         let mut plan = planner.plan(&frame, now, active, panel.capabilities());
         // Ändert sich der Inhalt, wird er mit der aktuellen Zeit gezeigt.

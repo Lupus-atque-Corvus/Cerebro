@@ -10,7 +10,7 @@ use esp_idf_svc::hal::gpio::{
     AnyIOPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48, Input, Output,
     Pin, PinDriver, Pull,
 };
-use esp_idf_svc::hal::i2c::{I2C0, I2cConfig, I2cDriver};
+use esp_idf_svc::hal::i2c::{I2C0, I2cDriver};
 use esp_idf_svc::hal::spi::config::{Config as SpiConfig, DriverConfig};
 use esp_idf_svc::hal::spi::{Dma, SPI2, SpiDeviceDriver, SpiDriver};
 use esp_idf_svc::hal::units::FromValueType;
@@ -102,7 +102,7 @@ pub struct Hw {
 }
 
 /// Panel-Pins GPIO6 (Versorgung), 8 (BUSY), 9 (RST), 10 (D/C), 11 (CS), 12 (SCLK), 13 (SDI).
-type EpdPins = (
+pub type EpdPins = (
     Gpio6<'static>,
     Gpio8<'static>,
     Gpio9<'static>,
@@ -112,14 +112,9 @@ type EpdPins = (
     Gpio13<'static>,
 );
 
-/// Richtet SPI, Steuerleitungen und I²C ein. Prüft zuerst die Pinbelegung gegen `board.rs`.
+/// Richtet SPI und Steuerleitungen des Panels ein. Prüft zuerst die Pinbelegung gegen `board.rs`.
 /// Die Versorgung ist danach aus (HIGH), Reset HIGH.
-pub fn open(
-    spi2: SPI2<'static>,
-    i2c0: I2C0<'static>,
-    epd: EpdPins,
-    i2c: (Gpio47<'static>, Gpio48<'static>),
-) -> Result<Hw, EspError> {
+pub fn open_port(spi2: SPI2<'static>, epd: EpdPins) -> Result<EpdPort<'static>, EspError> {
     let (g6, g8, g9, g10, g11, g12, g13) = epd;
     for (name, actual, expected) in [
         ("EPD Versorgung", g6.pin(), board::EPD_POWER),
@@ -129,8 +124,6 @@ pub fn open(
         ("EPD CS", g11.pin(), board::EPD_CS),
         ("EPD SCLK", g12.pin(), board::EPD_SCLK),
         ("EPD SDI", g13.pin(), board::EPD_SDI),
-        ("I2C SDA", i2c.0.pin(), board::I2C_SDA),
-        ("I2C SCL", i2c.1.pin(), board::I2C_SCL),
     ] {
         expect_pin(name, actual, expected)?;
     }
@@ -150,21 +143,24 @@ pub fn open(
         &DriverConfig::new().dma(Dma::Auto(FRAME_BYTES)),
     )?;
     let spi = SpiDeviceDriver::new(bus, Some(g11), &SpiConfig::new().baudrate(10.MHz().into()))?;
-    let i2c = I2cDriver::new(
-        i2c0,
-        i2c.0,
-        i2c.1,
-        &I2cConfig::new().baudrate(100.kHz().into()),
-    )?;
-    Ok(Hw {
-        port: EpdPort {
-            spi,
-            dc,
-            rst,
-            power,
-            busy,
-            start: Instant::now(),
-        },
-        i2c,
+    Ok(EpdPort {
+        spi,
+        dc,
+        rst,
+        power,
+        busy,
+        start: Instant::now(),
     })
+}
+
+/// Richtet Panel (siehe [`open_port`]) und einen eigenen I²C-Bus ein; für die Messwerkzeuge.
+pub fn open(
+    spi2: SPI2<'static>,
+    i2c0: I2C0<'static>,
+    epd: EpdPins,
+    i2c: (Gpio47<'static>, Gpio48<'static>),
+) -> Result<Hw, EspError> {
+    let port = open_port(spi2, epd)?;
+    let i2c = crate::bus::open_driver(i2c0, i2c.0, i2c.1)?;
+    Ok(Hw { port, i2c })
 }
