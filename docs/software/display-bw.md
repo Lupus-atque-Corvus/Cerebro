@@ -14,7 +14,7 @@ Stand 18.12.2026, Recherche ohne das Board in der Hand. Quellen: Waveshare-Wiki 
 | Controller-Befehlssatz | SSD2681 (0x04, 0x10, 0x12 …) | 0x12 Reset, 0x01, 0x11, 0x44, 0x45, 0x4E, 0x4F, 0x24/0x26 RAM, 0x22/0x20 Update |
 | OTP-Befehle, nie senden | 0x90, 0x91, 0xA2 | 0x2A (VCOM), 0x30 (Waveform), 0x36, 0x39; dazu 0x32 und 0x38 nur mit Freigabe |
 | ESP32, Pins, Codec, RTC, SHTC3, SD | ESP32-S3-PICO-1-N8R8 | Pinbelegung laut Waveshare-Tabelle gleich: E-Paper GPIO6 bis 13, I²S 14, 15, 16, 38, 45, SD 39 bis 41, PA 42/46, SDA/SCL 47/48, Akku-ADC GPIO4, BAT_Control GPIO17; Version V2 mit N8R8, V1 mit 4 MB Flash und 2 MB PSRAM (**nicht austauschbar**, V1 wird nicht mehr verkauft) |
-| Taster | BOOT (GPIO0), PWR (GPIO18) | BOOT (GPIO0), PWR; Wiki nennt für das S/W-Board keine GPIO-Nummer des PWR-Tasters, beim 1.54G steht BAT_KEY = GPIO18 |
+| Taster | BOOT (GPIO0), PWR (GPIO18) | BOOT (GPIO0), PWR; Schaltplan (`hardware/waveshare-bw/README.md`) bestätigt BAT_KEY = GPIO18 auch beim S/W-Board |
 | Beispielcode | Waveshare 1.54G, Treiber JD79660 (nicht unser Controller) | `epaper_driver_bsp.cpp`, ohne Lizenzdatei im Repo |
 
 Daraus: Firmware, Tasten, Akku, Uhr, SD, Gesten und Oberfläche bleiben unverändert. Ersetzt wird nur der Anzeigetreiber. Das Gehäuse (`hardware/rev-h`) ist auf das Board und die Panelmaße des G-Panels gerechnet; ob das S/W-Panel dieselbe Außenmaße hat, ist **offen** und vor einer Bestellung zu prüfen.
