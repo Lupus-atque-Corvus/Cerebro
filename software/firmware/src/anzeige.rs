@@ -9,10 +9,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cerebro_core::ui::data::{Controller, Date, Header, Info, PowerSwitch, Settings, Time, UiData};
-use cerebro_core::ui::display::{Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner};
-use cerebro_core::ui::framebuffer::Framebuffer;
+use cerebro_core::ui::display::{
+    Capabilities, Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner,
+};
+use cerebro_core::ui::framebuffer::{Area, Framebuffer};
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::Screen;
+use cerebro_epd::bw::{BW_FRAME_BYTES, BwPanel};
 use cerebro_epd::{Epd, FRAME_BYTES, GPanel};
 use esp_idf_svc::hal::gpio::{Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13};
 use esp_idf_svc::hal::spi::SPI2;
@@ -21,7 +24,7 @@ use esp_idf_svc::sys::{self, EspError};
 use log::{error, info, warn};
 
 use crate::bus::{self, Bus};
-use crate::epd_hw::{self, centi, read_temperature};
+use crate::epd_hw::{self, EpdPort, centi, read_temperature};
 
 /// Wartezeit nach einem Fehler, bevor der Task das Panel erneut anspricht.
 const RETRY_AFTER: Duration = Duration::from_secs(600);
@@ -76,6 +79,8 @@ pub struct Request {
     pub power_switch: PowerSwitch,
     /// Ansagen im Menü (Einstellungsseite).
     pub announcements: bool,
+    /// Gewählter Display-Controller (Einstellungsseite); das Panel wählt der Task beim Start.
+    pub controller: Controller,
     /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
     pub active: bool,
 }
@@ -109,6 +114,7 @@ impl Anzeige {
             Gpio13<'static>,
         ),
         nvs: EspDefaultNvsPartition,
+        controller: Controller,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             latest: Mutex::new(None),
@@ -119,7 +125,7 @@ impl Anzeige {
             .name("anzeige".into())
             .stack_size(STACK_BYTES)
             .spawn(move || {
-                if let Err(err) = task(&task_shared, spi2, &bus, epd, nvs) {
+                if let Err(err) = task(&task_shared, spi2, &bus, epd, nvs, controller) {
                     error!("Anzeige-Task beendet: {err}");
                 }
             })?;
@@ -155,6 +161,7 @@ fn task(
         Gpio13<'static>,
     ),
     nvs: EspDefaultNvsPartition,
+    controller: Controller,
 ) -> Result<(), EspError> {
     let port = epd_hw::open_port(spi2, epd)?;
     let nvs = EspNvs::new(nvs, "epd", true)?;
@@ -166,7 +173,17 @@ fn task(
     let mut stand: Option<Time> = None;
     let mut last_today: Option<Date> = None;
     let mut buf = vec![0u8; FRAME_BYTES];
-    let mut panel = GPanel::new(Epd::new(port), &mut buf);
+    let mut bw_new = vec![0u8; BW_FRAME_BYTES];
+    let mut bw_old = vec![0u8; BW_FRAME_BYTES];
+    let mut panel = match controller {
+        Controller::Ssd1681 => {
+            info!("Anzeige: Schwarz/Weiß-Panel (SSD1681, Treiber ungetestet am Board)");
+            Panel::Bw(BwPanel::new(port, &mut bw_new, &mut bw_old))
+        }
+        Controller::Ssd2681 | Controller::Jd79660 => {
+            Panel::G(GPanel::new(Epd::new(port), &mut buf))
+        }
+    };
     let mut planner = RefreshPlanner::new(count);
     let start = Instant::now();
     let now_ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -237,12 +254,41 @@ fn task(
             }
             Err(err) => {
                 error!(
-                    "Anzeige: Refresh fehlgeschlagen ({err:?}), nächster Versuch in {} s",
+                    "Anzeige: Refresh fehlgeschlagen ({err}), nächster Versuch in {} s",
                     RETRY_AFTER.as_secs()
                 );
                 blocked_until_ms =
                     now_ms() + u64::try_from(RETRY_AFTER.as_millis()).unwrap_or(u64::MAX);
             }
+        }
+    }
+}
+
+/// Das gewählte Panel; beide hängen am selben Port und nehmen dieselben Aufträge.
+enum Panel<'a> {
+    G(GPanel<'a, EpdPort<'static>>),
+    Bw(BwPanel<'a, EpdPort<'static>>),
+}
+
+impl Panel<'_> {
+    fn set_temperature(&mut self, temp_centi: Option<i32>) {
+        match self {
+            Self::G(p) => p.set_temperature(temp_centi),
+            Self::Bw(p) => p.set_temperature(temp_centi),
+        }
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        match self {
+            Self::G(p) => p.capabilities(),
+            Self::Bw(p) => p.capabilities(),
+        }
+    }
+
+    fn show(&mut self, frame: &Framebuffer, area: Option<Area>) -> Result<(), String> {
+        match self {
+            Self::G(p) => p.show(frame, area).map_err(|e| format!("{e:?}")),
+            Self::Bw(p) => p.show(frame, area).map_err(|e| format!("{e:?}")),
         }
     }
 }
@@ -313,7 +359,7 @@ pub fn ui_data(request: &Request, header: Header, today: Option<Date>) -> UiData
             rotate_180: request.rotate_180,
             power_switch: request.power_switch,
             announcements: request.announcements,
-            controller: Controller::Ssd2681,
+            controller: request.controller,
         },
         info: Info {
             firmware: env!("CARGO_PKG_VERSION"),

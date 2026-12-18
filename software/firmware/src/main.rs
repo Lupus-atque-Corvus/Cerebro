@@ -21,7 +21,7 @@ use cerebro_core::battery::{battery_mv, battery_percent, mean_mv};
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
-use cerebro_core::ui::data::PowerSwitch;
+use cerebro_core::ui::data::{Controller, PowerSwitch};
 use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
 use cerebro_core::ui::state::{Action, Event, Screen, Ui};
@@ -187,8 +187,14 @@ fn run(
         PowerSwitch::Button
     };
     let announcements = settings.get_u8("ansagen")?.unwrap_or(0) != 0;
+    // Standard ist das verbaute G-Panel; das S/W-Panel nur nach ausdrücklicher Wahl im Menü.
+    let controller = if settings.get_u8("controller")?.unwrap_or(0) == 1 {
+        Controller::Ssd1681
+    } else {
+        Controller::Ssd2681
+    };
     info!(
-        "Einstellungen: Drehung {}, Einschalter {power_switch:?}, Ansagen {}",
+        "Einstellungen: Drehung {}, Einschalter {power_switch:?}, Ansagen {}, Display {controller:?}",
         if rotate_180 { "180°" } else { "aus" },
         if announcements { "an" } else { "aus" }
     );
@@ -208,6 +214,7 @@ fn run(
             p.pins.gpio13,
         ),
         nvs_partition,
+        controller,
     )
     .map_err(|err| {
         log::error!("Anzeige-Task startet nicht: {err}");
@@ -223,6 +230,7 @@ fn run(
         rotate_180,
         power_switch,
         announcements,
+        controller,
         active: false,
     };
     anzeige.submit(request);
@@ -478,6 +486,17 @@ fn apply_action(
             settings.set_u8(
                 "einschalter",
                 u8::from(request.power_switch == PowerSwitch::Slider),
+            )
+        }
+        // Wirkt nach dem Neustart; das S/W-Panel nur wählen, wenn es verbaut ist (Befehlssatz des G-Panels ist ein anderer).
+        Action::ToggleController => {
+            request.controller = match request.controller {
+                Controller::Ssd1681 => Controller::Ssd2681,
+                Controller::Ssd2681 | Controller::Jd79660 => Controller::Ssd1681,
+            };
+            settings.set_u8(
+                "controller",
+                u8::from(request.controller == Controller::Ssd1681),
             )
         }
         Action::ToggleAnnouncements => {

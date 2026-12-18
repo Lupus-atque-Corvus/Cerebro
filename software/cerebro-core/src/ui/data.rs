@@ -182,6 +182,9 @@ pub enum Controller {
     Ssd2681,
     /// JD79660, Panel GDEM0154F51H, laut Waveshare-Datenblatt des Boards.
     Jd79660,
+    /// SSD1681-Familie, Schwarz/Weiß-Panel des Waveshare ESP32-S3-ePaper-1.54
+    /// (Befehlssatz laut Datenblatt, Controllername nicht von Waveshare bestätigt).
+    Ssd1681,
 }
 
 /// Einstellungen, die die Oberfläche anzeigt.

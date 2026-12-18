@@ -33,8 +33,8 @@ Entscheidungen im Treiber:
 
 1. Aufdruck des Panels lesen und das Datenblatt dazu holen (Modell, Controller). Stimmt der Controller nicht mit der SSD1681-Befehlstabelle überein, Treiber nicht verwenden.
 2. Mit dem Lesewerkzeug (`display-ident`, hier anzupassen) die Kennung lesen: Befehl 0x2E (User-ID, 10 Byte) ist rein lesend und im Datenblatt beschrieben; 0x2D (Status) ebenso. Nichts senden, was in 0x2A, 0x30, 0x36, 0x39 steht.
-3. Treiber in der Firmware per Einstellung „Controller“ wählen (die Oberfläche kennt `Controller::Ssd2681` und `Jd79660`; ein Eintrag für das S/W-Panel ist noch anzulegen) und die Messreihe wie in `display-messung.md` fahren: Voll-Refresh, 5 Teil-Refreshs, Geisterbilder prüfen, Zeiten messen.
-4. Erst danach `GPanel` durch `BwPanel` im Anzeige-Task ersetzen.
+3. Treiber wählen: Menü, Einstellungen, „Display“ auf „SSD1681 S/W“ stellen (NVS-Schlüssel `controller` = 1), Neustart. Das Log meldet dann „Schwarz/Weiß-Panel“. Auf dem G-Board diese Einstellung nicht wählen: das G-Panel versteht einen anderen Befehlssatz. Danach die Messreihe wie in `display-messung.md`: Voll-Refresh, 5 Teil-Refreshs, Geisterbilder prüfen, Zeiten messen.
+4. Fällt die Messung gut aus, den Standard in der Firmware auf das S/W-Panel umstellen (heute: G-Panel, solange kein NVS-Eintrag besteht).
 
 ## Entscheidungshilfe
 
