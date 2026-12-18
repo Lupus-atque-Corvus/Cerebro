@@ -28,11 +28,23 @@ Stand 17.12.2026 (nachts, ohne Nutzer am Board). Firmware v0.1.0, Board ESP32-S3
 
 BOOT ist REC. PWR (GPIO18, am Board fest verlötet) ist im Modus `taster` zugleich RUNTER; PWR zählt erst nach dem ersten Loslassen, damit das Halten zum Einschalten nichts auslöst. HOCH gibt es nur per Konsole. Die Zuordnung ist in `logical_buttons` getestet (Tests grün); der echte Druck auf PWR ist nicht geprüft.
 
+## Echter Tastendruck (18.12.2026, unmodifiziertes Board)
+
+BOOT (REC) und PWR (RUNTER) von Hand gedrückt, Log vom Board:
+
+```
+Pegel BOOT GPIO0: HIGH -> LOW ... LOW -> HIGH, 100 ms gehalten   -> Geste Rec Short
+Pegel BOOT GPIO0: ... 3804 ms gehalten                            -> Geste Rec Long (bei 600 ms, schon beim Halten), danach "lang gehalten, losgelassen"
+Pegel BOOT GPIO0: 100 ms und 110 ms gehalten, zwei Mal           -> Geste Rec Short, Geste Rec Short (REC kennt kein doppelt)
+Pegel PWR GPIO18: HIGH -> LOW ... LOW -> HIGH, 200 ms gehalten   -> Geste Down Short: Bildschirm Menu { selected: 0 }
+```
+
+Befund: Jeder Druck erzeugt genau zwei Flanken, kein Prellen im Log. PWR als RUNTER öffnet das Menü. Der Pegelablauf stammt aus den Pegelmeldungen der Firmware, nicht aus einer Messung am Oszilloskop; Prellen unter 30 ms wird ohnehin entprellt.
+
 ## Nicht geprüft (braucht Hand am Board)
 
-- Physischer Druck auf BOOT: kurz und lang aus echten Tastenpegeln, Prellen am echten Taster. Die Erkennung ist nur mit simulierten Pegeln getestet.
-- HOCH, RUNTER, REC und PWR sind am unmodifizierten Board nicht eingelötet.
-- PWR: Flackern von 130 bis 240 ms beim Drücken (F0-Befund) gegen die 200-ms-Schwelle von `schieber`. Die Schwelle steht in `power.rs`; geprüft wird mit dem Rev-H-Schieber.
+- HOCH, RUNTER und REC sind am unmodifizierten Board nicht eingelötet; die doppelte Geste (nur HOCH) ist nur mit simulierten Pegeln getestet.
+- PWR als Schieber: Flackern von 130 bis 240 ms beim Drücken (F0-Befund) gegen die 200-ms-Schwelle von `schieber`. Die Schwelle steht in `power.rs`; geprüft wird mit dem Rev-H-Schieber.
 - Die Rückmeldung (Klick, Vibration) folgt mit F2; bis dahin nur im Log.
 
 ## Log-Auszug (Konsole, 17.12.2026)
