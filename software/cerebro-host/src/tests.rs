@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use super::transcribe::SttConfig;
 use super::{Config, app, check_wav, day_of_id};
 
 const TOKEN: &str = "geheim-fuer-den-test";
@@ -45,11 +46,16 @@ impl Drop for Server {
 }
 
 async fn start(name: &str) -> Server {
+    start_with(name, None).await
+}
+
+async fn start_with(name: &str, stt: Option<SttConfig>) -> Server {
     let dir = std::env::temp_dir().join(format!("cerebro-host-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let router = app(Config {
         data_dir: dir.clone(),
         token: TOKEN.to_owned(),
+        stt,
     })
     .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -226,6 +232,7 @@ fn empty_token_is_refused() {
     let config = Config {
         data_dir: PathBuf::from("x"),
         token: String::new(),
+        stt: None,
     };
     assert!(app(config).is_err());
 }
@@ -246,4 +253,90 @@ fn ids_map_to_day_folders() {
 fn wav_check_accepts_firmware_header() {
     assert!(check_wav(&wav(16_000)).is_ok());
     assert!(check_wav(&wav(0)).is_ok());
+}
+
+/// Nachgebauter Transkriptions-Endpunkt: prüft Schlüssel, Modell und Datei.
+async fn fake_openai() -> std::net::SocketAddr {
+    use axum::http::HeaderMap;
+    async fn handler(
+        headers: HeaderMap,
+        body: axum::body::Bytes,
+    ) -> (axum::http::StatusCode, String) {
+        let auth = headers.get("authorization").and_then(|v| v.to_str().ok());
+        let body = String::from_utf8_lossy(&body);
+        if auth != Some("Bearer sk-test") {
+            return (
+                axum::http::StatusCode::UNAUTHORIZED,
+                "falscher Schluessel".into(),
+            );
+        }
+        let ok = body.contains("gpt-4o-mini-transcribe")
+            && body.contains("filename=\"20261211-193012-a1b2.wav\"")
+            && body.contains("RIFF");
+        if ok {
+            (axum::http::StatusCode::OK, "Milch kaufen.\n".into())
+        } else {
+            (axum::http::StatusCode::BAD_REQUEST, "unerwartet".into())
+        }
+    }
+    let router =
+        axum::Router::new().route("/v1/audio/transcriptions", axum::routing::post(handler));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    addr
+}
+
+#[tokio::test]
+async fn audio_upload_writes_transcript() {
+    let api = fake_openai().await;
+    let s = start_with(
+        "stt",
+        Some(SttConfig {
+            api_key: "sk-test".into(),
+            base_url: format!("http://{api}/v1"),
+            model: "gpt-4o-mini-transcribe".into(),
+        }),
+    )
+    .await;
+    let path = format!("/v1/recordings/{ID}/audio");
+    assert_eq!(send(&s, &path, Some(TOKEN), &wav(1600), true).await.0, 201);
+    let txt = stored(&s, &format!("{ID}.txt"));
+    for _ in 0..50 {
+        if txt.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(std::fs::read_to_string(&txt).unwrap(), "Milch kaufen.");
+}
+
+#[tokio::test]
+async fn transcribe_reports_api_errors() {
+    let api = fake_openai().await;
+    let config = SttConfig {
+        api_key: "sk-falsch".into(),
+        base_url: format!("http://{api}/v1"),
+        model: "gpt-4o-mini-transcribe".into(),
+    };
+    let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
+        .await
+        .unwrap_err();
+    assert!(err.contains("401"), "{err}");
+}
+
+/// Prüft TLS gegen die echte API ohne Schlüssel (erwartet 401). Braucht Netz:
+/// `cargo test -p cerebro-host -- --ignored`.
+#[tokio::test]
+#[ignore = "braucht Netz"]
+async fn real_api_answers_over_tls() {
+    let config = SttConfig {
+        api_key: "ungueltig".into(),
+        base_url: "https://api.openai.com/v1".into(),
+        model: "gpt-4o-mini-transcribe".into(),
+    };
+    let err = super::transcribe::transcribe(&reqwest::Client::new(), &config, "x.wav", wav(10))
+        .await
+        .unwrap_err();
+    assert!(err.contains("401"), "{err}");
 }
