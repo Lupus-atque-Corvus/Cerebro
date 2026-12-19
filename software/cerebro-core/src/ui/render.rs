@@ -675,12 +675,12 @@ where
         INK,
         Alignment::Center,
     )?;
-    text(t, "Netz", MARGIN + 4, 108, &FONT_7X13, INK, Alignment::Left)?;
+    text(t, "Netz", MARGIN + 4, 104, &FONT_7X13, INK, Alignment::Left)?;
     text(
         t,
         access.ssid,
         MARGIN + 4,
-        122,
+        117,
         &FONT_9X15,
         INK,
         Alignment::Left,
@@ -689,7 +689,7 @@ where
         t,
         "Passwort",
         MARGIN + 4,
-        142,
+        136,
         &FONT_7X13,
         INK,
         Alignment::Left,
@@ -698,7 +698,7 @@ where
         t,
         access.password,
         MARGIN + 4,
-        156,
+        148,
         &FONT_10X20,
         INK,
         Alignment::Left,
@@ -707,7 +707,7 @@ where
         t,
         crate::einrichtung::SETUP_URL,
         MARGIN + 4,
-        176,
+        171,
         &FONT_7X13,
         INK,
         Alignment::Left,

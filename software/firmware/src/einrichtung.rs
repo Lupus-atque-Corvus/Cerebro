@@ -41,6 +41,8 @@ const SLOTS: u8 = 3;
 const MAX_BODY: usize = 4096;
 /// Puffer für ein dekodiertes Feld.
 const FIELD: usize = 256;
+/// Längster gespeicherter Wert für Host-Adresse und Token (`get_str` liest bis 255 Zeichen).
+const MAX_STORED: usize = 200;
 
 /// Zugang zum Einrichtungs-WLAN.
 pub struct Access {
@@ -71,7 +73,6 @@ pub fn run(
     status: &Status,
     recording: &AtomicBool,
 ) -> Res<()> {
-    status.setup_cancel.store(false, Ordering::SeqCst);
     // Erst Funk einschalten, dann würfeln: Der Zufallsgenerator ist nur mit laufendem Funk echt zufällig.
     if !wifi.is_started()? {
         wifi.set_configuration(&Configuration::Client(ClientConfiguration {
@@ -238,6 +239,10 @@ fn take(errors: &mut Vec<String>, body: &str, key: &str) -> String {
         .split('&')
         .any(|p| p.split_once('=').is_some_and(|(k, _)| k == key));
     match form_value(body, key, &mut buf) {
+        Some(v) if v.chars().any(char::is_control) => {
+            errors.push(format!("Feld „{key}“ enthält Steuerzeichen."));
+            String::new()
+        }
         Some(v) => v.to_owned(),
         None => {
             if present {
@@ -292,11 +297,15 @@ fn apply(body: &str, nvs: &EspNvs<NvsDefault>) -> Result<(), Vec<String>> {
         }
     }
     if !host_url.is_empty() {
-        let token_known = get_str(nvs, "host_token").is_some();
+        // Das gespeicherte Token bleibt nur für die gespeicherte Adresse; sonst ginge es an einen fremden Host.
+        let same_host = get_str(nvs, "host_url").as_deref() == Some(host_url.as_str())
+            && get_str(nvs, "host_token").is_some();
         if !host_url.starts_with("http://") && !host_url.starts_with("https://") {
             errors.push("Host-Adresse beginnt mit http:// oder https://.".to_owned());
-        } else if host_token.is_empty() && !token_known {
-            errors.push("Für den Host fehlt das Token.".to_owned());
+        } else if host_url.len() > MAX_STORED || host_token.len() > MAX_STORED {
+            errors.push(format!("Host-Adresse und Token höchstens {MAX_STORED} Zeichen."));
+        } else if host_token.is_empty() && !same_host {
+            errors.push("Bei neuer Host-Adresse das Token neu eingeben.".to_owned());
         } else {
             writes.push(("host_url".to_owned(), host_url));
             if !host_token.is_empty() {
@@ -307,9 +316,18 @@ fn apply(body: &str, nvs: &EspNvs<NvsDefault>) -> Result<(), Vec<String>> {
     if !errors.is_empty() {
         return Err(errors);
     }
+    // Fehlt mittendrin der Platz, werden die schon geschriebenen Werte zurückgesetzt.
+    let mut undo: Vec<(&str, Option<String>)> = Vec::new();
     for (k, v) in &writes {
+        undo.push((k, get_str(nvs, k)));
         if nvs.set_str(k, v).is_err() {
-            return Err(vec!["Speichern fehlgeschlagen.".to_owned()]);
+            for (key, old) in undo.into_iter().rev() {
+                let _ = match old {
+                    Some(old) => nvs.set_str(key, &old),
+                    None => nvs.remove(key).map(|_| ()),
+                };
+            }
+            return Err(vec!["Speichern fehlgeschlagen, nichts geändert.".to_owned()]);
         }
     }
     Ok(())

@@ -118,6 +118,7 @@ impl Netz {
 
     /// Öffnet das Einrichtungs-WLAN (Menü „WLAN“ oder Konsole `einrichtung`).
     pub fn setup(&self) {
+        self.status.setup_cancel.store(false, Ordering::SeqCst);
         self.status.setup_active.store(true, Ordering::SeqCst);
         let _ = self.tx.send(Cmd::Setup);
     }
@@ -137,14 +138,15 @@ fn run(
     status: &Status,
 ) {
     loop {
-        let mut setup = match rx.recv_timeout(PERIOD) {
-            Ok(cmd) => cmd == Cmd::Setup,
-            Err(RecvTimeoutError::Timeout) => false,
+        let (mut setup, mut wake) = match rx.recv_timeout(PERIOD) {
+            Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Wake),
+            Err(RecvTimeoutError::Timeout) => (false, true),
             Err(RecvTimeoutError::Disconnected) => return,
         };
         // Mehrere Weckrufe auf einmal zählen als einer.
         while let Ok(cmd) = rx.try_recv() {
             setup |= cmd == Cmd::Setup;
+            wake |= cmd == Cmd::Wake;
         }
         if setup {
             if recording.load(Ordering::SeqCst) {
@@ -152,9 +154,13 @@ fn run(
             } else if let Err(err) = crate::einrichtung::run(&mut wifi, nvs, status, recording) {
                 warn!("Einrichtung gescheitert: {err}");
             }
+            // Auch nach einem Fehler: Das Einrichtungs-WLAN darf nicht stehen bleiben.
+            let _ = wifi.stop();
             status.setup_ready.store(false, Ordering::SeqCst);
             status.setup_active.store(false, Ordering::SeqCst);
-            continue;
+            if !wake {
+                continue;
+            }
         }
         let pending = pending_recordings();
         status.pending.store(
@@ -211,7 +217,8 @@ struct Host {
 }
 
 pub(crate) fn get_str(settings: &EspNvs<NvsDefault>, key: &str) -> Option<String> {
-    let mut buf = [0u8; 200];
+    // 256 Byte: der NVS-Aufruf braucht Platz für das NUL, Werte sind bis 200 Zeichen lang.
+    let mut buf = [0u8; 256];
     settings
         .get_str(key, &mut buf)
         .ok()

@@ -12,7 +12,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 |---|---|---|
 | 1 | ES8311: Wiedergabe (Töne, WAV) und Mikrofon statt Prüfquelle | erledigt bis auf Hörprobe (`audio-pruefprotokoll.md`) |
 | 1a | Neustart durch Interrupt-Watchdog während langer Aufnahmen | behoben mit `opt-level = 2`, ein weiterer Lauf mit Endkonfiguration steht aus |
-| 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | offen |
+| 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | fertig auf `fw/einrichtung`, Prüfprotokoll `einrichtung-pruefprotokoll.md`; Anzeige am Panel und Handy-Test offen |
 | 3 | Am Gerät: Transkription und Einordnung über OpenAI direkt nach der Aufnahme, offline nachholen | offen |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing (Sprachausgabe später) | offen, braucht 1 und 3 |
