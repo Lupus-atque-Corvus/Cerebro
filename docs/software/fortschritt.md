@@ -18,7 +18,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (Suche, Anhören, Aufgaben, Kalender) | offen |
 | 7 | Sprachen (Tabelle), Datums- und Zeitformat | offen |
 | 8 | Android-App mit Synchronisation und Benachrichtigungen | offen |
-| 9 | Web-Flasher (GitHub Pages, Action bei Releases) | offen |
+| 9 | Web-Flasher (GitHub Pages, Action bei Releases) | Seite, Manifest und Action fertig auf `ci/web-flasher`, ungetestet am Gerät; Pages und Action warten auf Freigabe |
 | 10 | F8 Ruhezustand mit Deep-Sleep, Ruhestrom | offen |
 | 11 | F9 Update per WLAN | offen |
 | 12 | S/W-Board in Betrieb nehmen | wartet auf Lieferung |
