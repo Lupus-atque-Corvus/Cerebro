@@ -68,3 +68,7 @@ Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz
 
 ![Start, Anzeige um 180° gedreht (so liegt der Puffer im Panel)](16-start-gedreht.png)
 
+## Meldung: WLAN-Einrichtung mit Zugangsdaten
+
+![Meldung: WLAN-Einrichtung mit Zugangsdaten](17-wlan-zugang.png)
+

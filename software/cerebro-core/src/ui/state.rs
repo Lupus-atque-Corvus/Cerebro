@@ -631,6 +631,7 @@ mod tests {
                 free_heap_kb: 300,
                 ip: None,
                 host: None,
+                setup: None,
             },
         }
     }

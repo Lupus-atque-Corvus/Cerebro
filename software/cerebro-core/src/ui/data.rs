@@ -211,6 +211,17 @@ pub struct Info<'a> {
     pub ip: Option<&'a str>,
     /// Host-Adresse, `None` ohne Kopplung.
     pub host: Option<&'a str>,
+    /// Zugang zum Einrichtungs-WLAN, `None`, solange es nicht läuft.
+    pub setup: Option<SetupAccess<'a>>,
+}
+
+/// Zugang zum WLAN des Geräts für die Einrichtungsseite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetupAccess<'a> {
+    /// Netzname.
+    pub ssid: &'a str,
+    /// Passwort (WPA2).
+    pub password: &'a str,
 }
 
 /// Alles, was die Oberfläche zum Entscheiden und Zeichnen braucht.

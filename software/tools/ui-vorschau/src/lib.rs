@@ -8,8 +8,8 @@ use std::io;
 use std::path::Path;
 
 use cerebro_core::ui::data::{
-    Controller, Date, Header, Info, NextItem, NextKind, Plugin, PowerSwitch, Settings, Task, Time,
-    UiData,
+    Controller, Date, Header, Info, NextItem, NextKind, Plugin, PowerSwitch, Settings, SetupAccess,
+    Task, Time, UiData,
 };
 use cerebro_core::ui::framebuffer::{Framebuffer, HEIGHT, WIDTH};
 use cerebro_core::ui::render::render_screen;
@@ -108,6 +108,7 @@ pub fn sample_data() -> UiData<'static> {
             free_heap_kb: 312,
             ip: Some("192.168.178.42"),
             host: Some("192.168.178.20:8080"),
+            setup: None,
         },
     }
 }
@@ -254,6 +255,19 @@ pub fn scenes() -> Vec<Scene> {
             data: d,
             rotate_180: true,
         },
+        scene(
+            "17-wlan-zugang",
+            "Meldung: WLAN-Einrichtung mit Zugangsdaten",
+            Screen::Message(MessageKind::WifiSetup),
+            {
+                let mut access = d;
+                access.info.setup = Some(SetupAccess {
+                    ssid: "Cerebro-0D25",
+                    password: "xbwhfcxk72",
+                });
+                access
+            },
+        ),
     ]
 }
 

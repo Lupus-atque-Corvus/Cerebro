@@ -9,6 +9,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod battery;
+pub mod einrichtung;
 pub mod feedback;
 pub mod levels;
 pub mod manifest;
