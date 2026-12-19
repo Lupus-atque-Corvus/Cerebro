@@ -328,6 +328,18 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Firmware-Build per GitHub Action bei Releases |
 | Companion-App | **Entschieden 18.12.2026: eigene Android-App mit Synchronisation**: holt Transkripte, Aufgaben und Termine vom Gerät, speichert sie im Telefon, zeigt sie offline, mit Benachrichtigungen |
 
+### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
+
+| Aufgabe | Modell | Preis | Hinweis |
+|---|---|---|---|
+| Transkription | `gpt-transcribe` über `/v1/audio/transcriptions` | 0,0045 USD je Minute | Nachfolger von whisper-1, gpt-4o-transcribe und gpt-4o-mini-transcribe, die am 26.02.2027 abgeschaltet werden. Dateien bis 25 MB; die Parameter `languages` (statt `language`), `keywords` und `prompt` gelten für dieses Modell |
+| Einordnung (Aufgaben, Termine, Titel) | günstigstes Text-Modell der mini/nano-Klasse, derzeit `gpt-6-luna` | 0,10 USD Eingabe, 0,50 USD Ausgabe je 1 Mio. Token | JSON-Schema-Ausgabe ist **nicht geprüft**; vor der Festlegung die Modellseite lesen |
+| Sprachausgabe | **offen** | je Token statt je Minute | tts-1, tts-1-hd und gpt-4o-mini-tts werden am **06.01.2027** abgeschaltet (Nachfolger laut OpenAI: das Realtime-Modell `gpt-realtime-2.1-mini`, 20 USD je 1 Mio. Audio-Ausgabe-Token). Ein REST-Endpunkt für die Nachfolger ist nicht bestätigt |
+
+Folgen für den Entwurf: Die Modellnamen stehen in der Konfiguration, nicht im Code, weil OpenAI Modelle im Halbjahrestakt abschaltet. Eine Sprachausgabe über die Realtime-API braucht eine Websocket-Verbindung vom Gerät und ist deutlich aufwendiger als ein einzelner HTTP-Aufruf; bis geklärt ist, wie das Gerät antwortet (Display, Ton aus der Konserve oder OpenAI-Stimme), bleibt Nr. 5 der To-do-Liste offen.
+
+Quellen: developers.openai.com/api/docs/pricing, developers.openai.com/api/docs/deprecations, developers.openai.com/api/docs/guides/speech-to-text.
+
 ## Quellen
 
 - Pala Note: Funktionen, Unterschiede und Bedienung (Zusammenfassung vom 08.12.2026)
