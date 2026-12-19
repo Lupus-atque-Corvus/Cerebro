@@ -303,7 +303,9 @@ fn apply(body: &str, nvs: &EspNvs<NvsDefault>) -> Result<(), Vec<String>> {
         if !host_url.starts_with("http://") && !host_url.starts_with("https://") {
             errors.push("Host-Adresse beginnt mit http:// oder https://.".to_owned());
         } else if host_url.len() > MAX_STORED || host_token.len() > MAX_STORED {
-            errors.push(format!("Host-Adresse und Token höchstens {MAX_STORED} Zeichen."));
+            errors.push(format!(
+                "Host-Adresse und Token höchstens {MAX_STORED} Zeichen."
+            ));
         } else if host_token.is_empty() && !same_host {
             errors.push("Bei neuer Host-Adresse das Token neu eingeben.".to_owned());
         } else {
@@ -327,7 +329,9 @@ fn apply(body: &str, nvs: &EspNvs<NvsDefault>) -> Result<(), Vec<String>> {
                     None => nvs.remove(key).map(|_| ()),
                 };
             }
-            return Err(vec!["Speichern fehlgeschlagen, nichts geändert.".to_owned()]);
+            return Err(vec![
+                "Speichern fehlgeschlagen, nichts geändert.".to_owned(),
+            ]);
         }
     }
     Ok(())
