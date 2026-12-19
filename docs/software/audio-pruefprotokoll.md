@@ -25,6 +25,8 @@ Stand 18.12.2026, Board ESP32-S3-ePaper-1.54G (G-Panel), USB-Betrieb, Firmware B
 | 20 min Prüfquelle, `opt-level = 2` (E6) | 1 199 724 ms, 38,4 MB Ton, kein Reset; längster Schreibvorgang 2 873 ms (vom 4-s-Puffer aufgefangen) |
 | 20 min Mikrofon und Audio, `opt-level = 2` (E7) | kein Reset, Aufnahme endete nach 1 206 s mit „No space left on device“ (Karte, siehe unten) |
 | 30 min Leerlauf, `opt-level = 2` (E8) | kein Reset, Board gesamt 51 min ohne Reset |
+| 20 min Mikrofon, neu formatierte Karte (FAT32, 30 GB), Puffer 4 s (E9) | 1 199 991 ms, 38,39 MB Ton, kein Reset; längster Schreibvorgang 3 634 ms (knapp unter dem 4-s-Puffer) |
+| 20 min Mikrofon, Endkonfiguration mit Puffer 8 s und Warnung „Puffer voll“ (E10) | 1 200 194 ms, 38,41 MB Ton, kein Reset, keine Warnung „Puffer voll“; längster Schreibvorgang 3 521 ms |
 
 Hörprobe: Ton und Wiedergabe hat noch niemand angehört; das Log zeigt nur, dass ohne Fehler ausgegeben wurde.
 
@@ -41,11 +43,15 @@ Eingegrenzt und ausgeschlossen (je 15 bis 20 min Läufe):
 - I²C: Absturz auch ohne jeden I²C-Zugriff
 - Behobene, aber nicht ursächliche Fehler: I²S-DMA-Puffer 511 statt 512 Frames, Aufnahmeblöcke genau 16 384 Byte (internes RAM statt PSRAM)
 
-Behebung: `opt-level = 2` statt `"s"` in `Cargo.toml`. Danach zwei Aufnahmen zu je 20 min und 30 min Leerlauf ohne Reset. Die Ursache liegt vermutlich im Xtensa-Compiler (esp-Fork von Rust 1.100 nightly, 16.11.2026); belegt ist das nicht, der Zusammenhang ist statistisch (acht Abstürze mit `"s"`, keiner mit 2). Die endgültige Konfiguration ohne Diagnose und ohne Heap-Poisoning bekommt einen weiteren Lauf, sobald die Karte Platz hat.
+Behebung: `opt-level = 2` statt `"s"` in `Cargo.toml`. Danach zwei Aufnahmen zu je 20 min und 30 min Leerlauf ohne Reset. Die Ursache liegt vermutlich im Xtensa-Compiler (esp-Fork von Rust 1.100 nightly, 16.11.2026); belegt ist das nicht, der Zusammenhang ist statistisch (acht Abstürze mit `"s"`, keiner mit 2). Die endgültige Konfiguration ohne Diagnose und ohne Heap-Poisoning lief danach zweimal je 20 min sauber (E9, E10).
 
 ## SD-Karte
 
-Die Karte (60 GB) hat eine erste Partition von nur 252 MB; die Firmware mountet die erste Partition (`karte` in der Konsole: „Volume 252 MB“). Die Tests hatten sie gefüllt („No space left on device“). Die Firmware hat den Fehler sauber behandelt: Aufnahme beendet, Fehlermeldung, kein Absturz. Für den Betrieb braucht die Karte eine FAT32-Partition über (fast) die ganze Karte, höchstens 32 GB (exFAT bindet das ESP-IDF hier nicht ein).
+Die Karte (60 GB) hat eine erste Partition von nur 252 MB; die Firmware mountet die erste Partition (`karte` in der Konsole: „Volume 252 MB“). Die Tests hatten sie gefüllt („No space left on device“). Die Firmware hat den Fehler sauber behandelt: Aufnahme beendet, Fehlermeldung, kein Absturz. Seit dem 19.12.2026 hat die Karte eine einzige FAT32-Partition mit 30 GB (diskpart; `karte` zeigt „Volume 30704 MB“); die alte Partition war ein Raspberry-Pi-Bootimage. FAT32 darf unter Windows höchstens 32 GB haben, exFAT bindet das ESP-IDF hier nicht ein.
+
+## Puffer bei Schreibspitzen
+
+Schreibvorgänge auf die Karte dauerten bis 3,6 s. Läuft der Zwischenpuffer voll, blockiert der Lese-Thread, und der I²S-Puffer (0,5 s) läuft unbemerkt über. Deshalb gilt seit 19.12.2026: 16 Blöcke (8 s, 128 KB PSRAM) und eine Warnung „Puffer voll, Ton kann verloren gehen“ im Log.
 
 Log-Auszug:
 

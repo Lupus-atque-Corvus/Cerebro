@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -45,9 +45,10 @@ const CHUNK: usize = 1024;
 /// Objekte (Arc, Kanäle) ins PSRAM ausweichen, wo Rust-Atomics (S32C1I) nicht funktionieren.
 /// Gefüllt werden 8192 Proben (8 × `CHUNK`).
 const BLOCK: usize = 8200;
-/// Blöcke im Puffer: 8 × 512 ms ≈ 4 s; Schreibvorgänge auf die Karte dauern bis 468 ms und
-/// länger, der I²S-DMA-Puffer fasst nur 0,5 s (F3, Messung 18.12.2026: 2 s Verlust in 10 min).
-const BLOCKS: usize = 8;
+/// Blöcke im Puffer: 16 × 512 ms ≈ 8 s (128 KB PSRAM). Schreibvorgänge auf die Karte dauern
+/// meist unter 0,5 s, einzelne bis 3,6 s (Messung 19.12.2026, FAT32 mit 16-KB-Clustern); der
+/// I²S-DMA-Puffer fasst nur 0,5 s (F3, Messung 18.12.2026: 2 s Verlust in 10 min).
+const BLOCKS: usize = 16;
 /// So oft wird der WAV-Kopf mit der aktuellen Länge überschrieben, damit nach
 /// einem Stromausfall höchstens diese Zeit Ton unlesbar bleibt.
 const HEADER_REFRESH: Duration = Duration::from_secs(5);
@@ -140,7 +141,16 @@ fn spawn_reader(
                     }
                 };
                 let last = result.is_err() || stop.load(Ordering::Relaxed);
-                if tx.send(result).is_err() || last {
+                let sent = match tx.try_send(result) {
+                    Ok(()) => true,
+                    Err(TrySendError::Full(result)) => {
+                        // Der Schreib-Thread kommt nicht nach; ab hier läuft der I²S-Puffer über.
+                        warn!("Aufnahme: Puffer voll, Ton kann verloren gehen");
+                        tx.send(result).is_ok()
+                    }
+                    Err(TrySendError::Disconnected(_)) => false,
+                };
+                if !sent || last {
                     info!(
                         "Lese-Thread Ende, Stapelreserve {} B",
                         crate::stack_reserve()
