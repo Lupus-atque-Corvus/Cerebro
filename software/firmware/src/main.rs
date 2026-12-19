@@ -9,6 +9,7 @@ mod aufnahme;
 mod board;
 mod bus;
 mod display_messung;
+mod einrichtung;
 mod energie;
 mod epd_hw;
 mod ident;
@@ -27,10 +28,11 @@ use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_perc
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
+use cerebro_core::ui::data::SetupAccess;
 use cerebro_core::ui::data::{Controller, PowerSwitch};
 use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
-use cerebro_core::ui::state::{Action, Event, Screen, Ui};
+use cerebro_core::ui::state::{Action, Event, MessageKind, Screen, Ui};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
@@ -241,6 +243,7 @@ fn run(
         plugins: &[],
         default_plugin: 0,
         active: false,
+        setup: None,
     };
     anzeige.submit(request);
     let mut next_status = Instant::now() + STATUS_INTERVAL;
@@ -319,6 +322,8 @@ fn run(
     });
 
     let mut ui = Ui::new();
+    let mut console_setup = false;
+    let mut setup_screen_before = false;
     let mut recognizer = Recognizer::new();
     let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
     let mut pwr_armed = false;
@@ -399,6 +404,14 @@ fn run(
                     }
                 }
                 None if netz::console(&line, &settings) => {}
+                // Prüfung Einrichtungsseite ohne Menü; Zugang erscheint im Log.
+                None if line.trim() == "einrichtung" => match &netz {
+                    Some(n) => {
+                        console_setup = true;
+                        n.setup();
+                    }
+                    None => warn!("Konsole: kein WLAN-Treiber"),
+                },
                 // Manifest ohne WLAN von Hand setzen (Einrichtung, Prüfung F7).
                 None if line.trim().starts_with("manifest ") => {
                     match plugins::store(line.trim()["manifest ".len()..].trim()) {
@@ -457,6 +470,11 @@ fn run(
                 feedback.cue(Cue::KeyClick, now);
             }
             if let Some(action) = output.action {
+                if action == Action::StartWifiSetup
+                    && let Some(n) = &netz
+                {
+                    n.setup();
+                }
                 ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
             }
@@ -498,6 +516,37 @@ fn run(
                 request.pending = pending;
                 changed = true;
             }
+            // Einrichtungs-WLAN: Zugang aufs Display, Ende, wenn der Bildschirm verlassen wird.
+            let access = n
+                .status
+                .setup_ready
+                .load(Ordering::SeqCst)
+                .then(einrichtung::access)
+                .flatten()
+                .map(|a| SetupAccess {
+                    ssid: a.ssid.as_str(),
+                    password: a.password.as_str(),
+                });
+            if access != request.setup {
+                request.setup = access;
+                changed = true;
+                if let (Some(a), true) = (access, console_setup) {
+                    // Nur für die Prüfung über die Konsole; auf dem Display steht es ohnehin.
+                    info!(
+                        "Einrichtung (Konsole): WLAN {} Passwort {}",
+                        a.ssid, a.password
+                    );
+                    console_setup = false;
+                }
+            }
+            let on_setup_screen = ui.screen() == Screen::Message(MessageKind::WifiSetup);
+            if setup_screen_before
+                && !on_setup_screen
+                && n.status.setup_active.load(Ordering::SeqCst)
+            {
+                n.cancel_setup();
+            }
+            setup_screen_before = on_setup_screen;
         }
         if changed || ui.screen() != request.screen {
             request.screen = ui.screen();
@@ -643,7 +692,9 @@ fn apply_action(
         Action::StartRecording { .. }
         | Action::StopRecording
         | Action::SetMarker
-        | Action::TogglePause => return,
+        | Action::TogglePause
+        // Einrichtung: `netz::Netz::setup`
+        | Action::StartWifiSetup => return,
         other => {
             warn!("Aktion {other:?} ist noch nicht umgesetzt (F4 bis F7)");
             return;

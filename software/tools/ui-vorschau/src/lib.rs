@@ -108,6 +108,7 @@ pub fn sample_data() -> UiData<'static> {
             free_heap_kb: 312,
             ip: Some("192.168.178.42"),
             host: Some("192.168.178.20:8080"),
+            setup: None,
         },
     }
 }

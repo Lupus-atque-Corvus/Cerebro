@@ -17,7 +17,7 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{Circle, Line, PrimitiveStyle, Rectangle};
 use embedded_graphics::text::{Alignment, Baseline, Text, TextStyleBuilder};
 
-use super::data::{Controller, Header, NextKind, PowerSwitch, Time, UiData};
+use super::data::{Controller, Header, NextKind, PowerSwitch, SetupAccess, Time, UiData};
 use super::state::{
     ErrorKind, MenuItem, MessageKind, ROWS_PER_PAGE, SETTINGS_ITEMS, Screen, SettingsItem, Ui,
     menu_item, menu_len, settings_item,
@@ -67,7 +67,7 @@ where
             started,
             paused,
         } => draw_recording(t, data, plugin, started, paused),
-        Screen::Message(kind) => draw_message(t, kind),
+        Screen::Message(kind) => draw_message(t, kind, data),
         Screen::Tasks { selected } => draw_tasks(t, data, selected),
         Screen::Settings { selected } => draw_settings(t, data, selected),
         Screen::Info => draw_info(t, data),
@@ -593,7 +593,7 @@ where
     Ok(())
 }
 
-fn draw_message<D>(t: &mut D, kind: MessageKind) -> Result<(), D::Error>
+fn draw_message<D>(t: &mut D, kind: MessageKind, data: &UiData<'_>) -> Result<(), D::Error>
 where
     D: DrawTarget<Color = BinaryColor>,
 {
@@ -647,6 +647,9 @@ where
                     .draw(t)?;
             }
             fill(t, 70, 56, 60, 20, PAPER)?;
+            if let Some(access) = data.info.setup {
+                return draw_setup_access(t, access);
+            }
             (
                 "WLAN-Einrichtung",
                 "Am Handy mit dem WLAN des Geräts verbinden und dort einrichten.",
@@ -656,6 +659,60 @@ where
     text(t, title, WIDTH / 2, 84, &FONT_10X20, INK, Alignment::Center)?;
     paragraph(t, detail, MARGIN + 4, 112, &FONT_7X13, 15, 4)?;
     draw_footer(t, "Taste: zum Start", "")
+}
+
+/// Zugangsdaten des Einrichtungs-WLANs: Name, Passwort und Adresse der Seite.
+fn draw_setup_access<D>(t: &mut D, access: SetupAccess<'_>) -> Result<(), D::Error>
+where
+    D: DrawTarget<Color = BinaryColor>,
+{
+    text(
+        t,
+        "WLAN-Einrichtung",
+        WIDTH / 2,
+        84,
+        &FONT_9X15,
+        INK,
+        Alignment::Center,
+    )?;
+    text(t, "Netz", MARGIN + 4, 108, &FONT_7X13, INK, Alignment::Left)?;
+    text(
+        t,
+        access.ssid,
+        MARGIN + 4,
+        122,
+        &FONT_9X15,
+        INK,
+        Alignment::Left,
+    )?;
+    text(
+        t,
+        "Passwort",
+        MARGIN + 4,
+        142,
+        &FONT_7X13,
+        INK,
+        Alignment::Left,
+    )?;
+    text(
+        t,
+        access.password,
+        MARGIN + 4,
+        156,
+        &FONT_10X20,
+        INK,
+        Alignment::Left,
+    )?;
+    text(
+        t,
+        crate::einrichtung::SETUP_URL,
+        MARGIN + 4,
+        176,
+        &FONT_7X13,
+        INK,
+        Alignment::Left,
+    )?;
+    draw_footer(t, "Taste: beenden", "")
 }
 
 fn draw_tasks<D>(t: &mut D, data: &UiData<'_>, selected: usize) -> Result<(), D::Error>
@@ -798,8 +855,26 @@ mod tests {
                 free_heap_kb: 312,
                 ip: None,
                 host: None,
+                setup: None,
             },
         }
+    }
+
+    #[test]
+    fn wifi_setup_screen_shows_the_access_data() {
+        let plugins = [Plugin { name: "Auto" }];
+        let tasks = [];
+        let mut data = sample(&plugins, &tasks);
+        let screen = Screen::Message(MessageKind::WifiSetup);
+        let mut without = Framebuffer::new(false);
+        render_screen(screen, &data, &mut without).unwrap();
+        data.info.setup = Some(SetupAccess {
+            ssid: "Cerebro-A1B2",
+            password: "k3mrx9q2ab",
+        });
+        let mut with = Framebuffer::new(false);
+        render_screen(screen, &data, &mut with).unwrap();
+        assert_ne!(without.as_bytes(), with.as_bytes());
     }
 
     #[test]
