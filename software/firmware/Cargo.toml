@@ -17,7 +17,11 @@ test = false
 bench = false
 
 [profile.release]
-opt-level = "s"
+# 2 statt "s": Mit "s" startete das Board während der Aufnahme nach 5 bis 550 s stumm neu
+# (Interrupt-Watchdog) oder lief in StoreProhibited in Vec::extend der Hauptschleife.
+# Mit 2 liefen zwei Aufnahmen zu je 20 min und 30 min Leerlauf ohne Reset (18.12.2026,
+# docs/software/audio-pruefprotokoll.md). Ursache im Xtensa-Compiler vermutet, nicht belegt.
+opt-level = 2
 
 [profile.dev]
 # Symbole bleiben, „z“ hält das Image klein genug für den Flash

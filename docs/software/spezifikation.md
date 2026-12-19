@@ -213,7 +213,7 @@ Jede Peripherie steckt hinter einem Trait, die Anwendungslogik kennt nur die Tra
 | `Eingabe` | GPIO1, 2, 3, BOOT, PWR, serielle Konsole; liefert Rohereignisse an die Gestenerkennung in `cerebro-core` |
 | `Haptik` | LEDC-PWM auf GPIO44 |
 | `Statuslicht` | GPIO43, aktiv LOW |
-| `Audio` | ES8311 über I²C und I²S; Aufnahme und Wiedergabe; Verstärker über GPIO42 |
+| `Audio` | ES8311 über I²C und I²S; Aufnahme und Wiedergabe; GPIO42 versorgt den Audioteil (LOW = an), GPIO46 schaltet den Verstärker (HIGH = an) |
 | `Speicher` | microSD über SDMMC 1-Bit, FAT |
 | `Anzeige` | `cerebro-epd` |
 | `Uhr` | PCF85063 |
