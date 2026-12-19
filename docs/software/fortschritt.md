@@ -14,10 +14,10 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | offen |
 | 3 | Am Gerät: Transkription und Einordnung über OpenAI direkt nach der Aufnahme, offline nachholen | offen |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |
-| 5 | Frage per RUNTER halten, Antwort gesprochen; Tages- und Wochenbriefing | offen, braucht 1 und 3 |
+| 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing (Sprachausgabe später) | offen, braucht 1 und 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (Suche, Anhören, Aufgaben, Kalender) | offen |
 | 7 | Sprachen (Tabelle), Datums- und Zeitformat | offen |
-| 8 | Android-App mit Synchronisation und Benachrichtigungen | offen |
+| 8 | Android-App (Flutter) mit Synchronisation, Ton-Übertragung und Benachrichtigungen | offen, braucht 6 |
 | 9 | Web-Flasher (GitHub Pages, Action bei Releases) | offen |
 | 10 | F8 Ruhezustand mit Deep-Sleep, Ruhestrom | offen |
 | 11 | F9 Update per WLAN | offen |

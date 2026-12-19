@@ -327,6 +327,18 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Sprachen | **Entschieden 18.12.2026: Deutsch, Englisch und weitere** über eine Übersetzungstabelle; Datums- und Zeitformat einstellbar |
 | Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Firmware-Build per GitHub Action bei Releases |
 | Companion-App | **Entschieden 18.12.2026: eigene Android-App mit Synchronisation**: holt Transkripte, Aufgaben und Termine vom Gerät, speichert sie im Telefon, zeigt sie offline, mit Benachrichtigungen |
+| Android-Technik | **Entschieden 19.12.2026: Flutter** (SDK liegt auf dem PC) statt der bisherigen Java-WebView-App |
+| Modelle | **Entschieden 19.12.2026:** Transkription `gpt-transcribe`, Einordnung `gpt-6-luna`; Namen in der Konfiguration. Sprache der Erkennung folgt der am Gerät gewählten Oberfläche (einstellbar) |
+| Antwort auf Fragen | **Entschieden 19.12.2026: Text auf dem Display (mit Ton), Sprachausgabe später.** OpenAI schaltet `/v1/audio/speech` am 06.01.2027 ab; der Nachfolger geht nur über die Realtime-API mit WebSocket. Sprachausgabe bleibt eingeplant, nach den Kernfunktionen |
+| Einrichtungs-WLAN | **Entschieden 19.12.2026: WPA2**, Passwort steht zufällig auf dem Display; Einrichtungsseite mit Datenschutzhinweis (OpenAI, § 201 StGB bei Aufnahmen Dritter, Kostenlimit im OpenAI-Konto), der vor dem Speichern des Schlüssels bestätigt wird; derselbe Text in der README |
+| Web-Zugriff | **Entschieden 19.12.2026: 6-stellige PIN vom Display** beim Öffnen der Web-Ansicht, gilt bis die Ansicht endet |
+| Ton nach der Verarbeitung | **Entschieden 19.12.2026:** Die WAV-Datei wird nach einstellbarer Zeit automatisch aufs Android-Handy übertragen; wann sie auf der Karte gelöscht wird, ist einstellbar (sofort nach dem Text, nach Übertragung plus Frist, nie). Entwurf: Löschen nach Übertragung erst nach Empfangsbestätigung der App; „sofort nach dem Text“ löscht ohne Kopie und wird in den Einstellungen entsprechend benannt |
+| Briefing | **Entschieden 19.12.2026: auf Knopfdruck**, dazu optional eine feste Uhrzeit (Standard aus; das Gerät wacht dafür auf und braucht WLAN) |
+| Kosten | **Entschieden 19.12.2026:** Das Gerät zählt Aufnahmeminuten und geschätzte OpenAI-Kosten je Monat und zeigt sie auf der Einrichtungsseite an, ohne Abschalten |
+| Sprachen | **Präzisiert 19.12.2026: zuerst nur Deutsch und Englisch**, Tabelle erweiterbar |
+| Abhängigkeiten | **Freigabe 19.12.2026** für die Firmware: Crate `serde_json` und ESP-IDF-Komponente `mdns` (Nennung im PR und in `NOTICE.md`); alles weitere Neue wird einzeln gefragt |
+| Release | **Entschieden 19.12.2026: erstes öffentliches Release (v0.2.0) nach Einrichtungsseite und OpenAI-Anbindung**; Firmware wird lokal gebaut, nicht in der GitHub Action |
+| Arbeitsweise | **Freigabe 19.12.2026:** PRs mit grünen Prüfungen und Prüfprotokoll (CLAUDE.md) selbst mergen; ausgenommen CI, Infrastruktur, kostenpflichtige Dienste, echte OpenAI-Aufrufe |
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
 
