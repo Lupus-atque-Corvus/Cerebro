@@ -340,6 +340,18 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Release | **Entschieden 19.12.2026: erstes öffentliches Release (v0.2.0) nach Einrichtungsseite und OpenAI-Anbindung**; Firmware wird lokal gebaut, nicht in der GitHub Action |
 | Arbeitsweise | **Freigabe 19.12.2026:** PRs mit grünen Prüfungen und Prüfprotokoll (CLAUDE.md) selbst mergen; ausgenommen CI, Infrastruktur, kostenpflichtige Dienste, echte OpenAI-Aufrufe |
 
+### OpenAI am Gerät, Umsetzung Nr. 3 (20.12.2026)
+
+- **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.
+- **Lange Aufnahmen:** Teile von höchstens 10 min (19,2 MB, Grenze der API 25 MB), Texte werden verbunden.
+- **Gelesen, nicht geraten (OpenAI-Seiten vom 20.12.2026):** `gpt-transcribe` nimmt `response_format` `json` (`text` ist nur für whisper-1 belegt) und `languages` statt `language`; `json_schema` für `gpt-6-luna` ist nicht belegt. Deshalb: JSON aus der Antwort ziehen (erste `{` bis letzte `}`), Einträge prüfen und kürzen. `languages` sendet das Gerät vorerst nicht (Kodierung des Arrays im Multipart ist nicht belegt), die Erkennung läuft automatisch; die Spracheinstellung kommt mit Nr. 7.
+- **Fehler:** 401 und 403: Schlüssel abgelehnt, Durchlauf endet. 429, 5xx, Netzfehler: nächster Durchlauf. Andere 4xx oder unbrauchbare Antworten: `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+- **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
+- **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
+- **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
+- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
+- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; SNTP ist nicht eingebaut.
+
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
 
 | Aufgabe | Modell | Preis | Hinweis |

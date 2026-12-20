@@ -39,6 +39,8 @@ display-ident = []
 [dependencies]
 esp-idf-svc = "0.54.2"
 log = "0.4"
+# JSON der OpenAI-Antworten (Freigabe Traum 19.12.2026)
+serde_json = "1"
 cerebro-core = { path = "../cerebro-core" }
 cerebro-epd = { path = "../cerebro-epd" }
 

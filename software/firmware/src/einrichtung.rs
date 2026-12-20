@@ -386,11 +386,12 @@ fn form_page(nvs: &EspNvs<NvsDefault>, errors: &[String]) -> String {
         "sk-…"
     };
     html.push_str(&format!(
-        "<h2>OpenAI</h2><label>Schlüssel<input type=\"password\" name=\"key\" maxlength=\"200\" placeholder=\"{key_state}\"></label>\
+        "<h2>OpenAI</h2><p><small>Diesen Monat: {usage} (Schätzung nach den Preisen vom 19.12.2026, ohne Gewähr).</small></p><label>Schlüssel<input type=\"password\" name=\"key\" maxlength=\"200\" placeholder=\"{key_state}\"></label>\
          <div class=\"hinweis\"><b>Hinweis:</b> Aufnahmen und Texte werden zur Verarbeitung an OpenAI gesendet. \
          Aufnahmen anderer Personen ohne deren Wissen sind in Deutschland strafbar (§ 201 StGB); die LED leuchtet bei jeder Aufnahme. \
          Der Schlüssel wird unverschlüsselt im Gerät gespeichert. Setze im OpenAI-Konto ein Kostenlimit. \
-         <br><label><input type=\"checkbox\" name=\"ok\" value=\"1\"> Ich habe das gelesen.</label></div>"
+         <br><label><input type=\"checkbox\" name=\"ok\" value=\"1\"> Ich habe das gelesen.</label></div>",
+        usage = crate::ki::usage_text(nvs),
     ));
     let host_url = get_str(nvs, "host_url").unwrap_or_default();
     let token_state = if get_str(nvs, "host_token").is_some() {
