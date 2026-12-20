@@ -339,6 +339,16 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Abhängigkeiten | **Freigabe 19.12.2026** für die Firmware: Crate `serde_json` und ESP-IDF-Komponente `mdns` (Nennung im PR und in `NOTICE.md`); alles weitere Neue wird einzeln gefragt |
 | Release | **Entschieden 19.12.2026: erstes öffentliches Release (v0.2.0) nach Einrichtungsseite und OpenAI-Anbindung**; Firmware wird lokal gebaut, nicht in der GitHub Action |
 | Arbeitsweise | **Freigabe 19.12.2026:** PRs mit grünen Prüfungen und Prüfprotokoll (CLAUDE.md) selbst mergen; ausgenommen CI, Infrastruktur, kostenpflichtige Dienste, echte OpenAI-Aufrufe |
+| Design | **Entschieden 20.12.2026:** Entwurf 1 „Etikett auf Perforation“ (`C:\dev\cerebro-design\ergebnis`, Schriften Misc Fixed und Spleen) wird übernommen, als eigener PR mit Schriften als Bitmap-Atlas aus einem Skript (keine neue Abhängigkeit) |
+| Release | **Entschieden 20.12.2026: v0.2.0 jetzt veröffentlichen**, mit dem Hinweis, dass echte OpenAI-Aufrufe noch nicht getestet sind |
+| Web-Flasher | **Entschieden 20.12.2026:** PR #40 mergen, Browser-Test am Board folgt vor dem ersten Release-Lauf der Action |
+| Zeit | **Entschieden 20.12.2026:** SNTP über `pool.ntp.org` nach dem WLAN-Aufbau stellt Systemzeit und Uhr (ESP-IDF-Funktion, keine neue Abhängigkeit) |
+| Web-Ansicht, Transport | **Entschieden 20.12.2026:** HTTP mit PIN im Heimnetz (Klartext im eigenen WLAN), kein HTTPS |
+| Benachrichtigungen | **Entschieden 20.12.2026:** nur lokal in der App, ohne Firebase |
+| PC-Host | **Entschieden 20.12.2026: ausbauen**: Web-Oberfläche wie die Geräte-Ansicht, Gerät lädt Transkripte, Aufgaben und Termine mit hoch (Host transkribiert dann nicht selbst), Langzeitarchiv und Backup der Karte, Quelle für die Android-App |
+| Löschfrist Ton | **Entschieden 20.12.2026:** in der App einstellbar, kein fester Wert im Gerät; Voreinstellung der App 7 Tage nach Empfangsbestätigung (Annahme) |
+| Fragen, Kontext | **Entschieden 20.12.2026:** das Gerät schickt offene Aufgaben, Termine und per Stichwort gefundene Transkripte (Zeitraum aus der Frage), nicht das ganze Archiv |
+| App-Signatur | **Entschieden 20.12.2026:** nur Debug-APK, keine Signatur; Releases enthalten die App erst, wenn Traum einen Schlüssel freigibt |
 
 ### OpenAI am Gerät, Umsetzung Nr. 3 (20.12.2026)
 

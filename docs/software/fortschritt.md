@@ -1,6 +1,6 @@
 # Fortschritt (To-do-Liste)
 
-Stand 19.12.2026, nach den Entscheidungen vom 19.12. (Spezifikation 11). Wird nach jeder erledigten Aufgabe aktualisiert.
+Stand 20.12.2026, nach den Entscheidungen vom 19.12. und 20.12. (Spezifikation 11). Wird nach jeder erledigten Aufgabe aktualisiert.
 
 ## Erledigt
 
@@ -13,20 +13,23 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 1 | ES8311: Wiedergabe (Töne, WAV) und Mikrofon statt Prüfquelle | gemergt (#39), Hörprobe von Traum offen (`audio-pruefprotokoll.md`) |
 | 1a | Neustart durch Interrupt-Watchdog während langer Aufnahmen | behoben mit `opt-level = 2` (#39), E6 bis E10 ohne Reset |
 | 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | gemergt (#43), `einrichtung-pruefprotokoll.md`; Anzeige am Panel und Handy-Test offen |
-| 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | fertig, Prüfprotokoll `ki-pruefprotokoll.md`; echter Aufruf mit Schlüssel von Traum steht aus |
+| 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | gemergt (#45), Prüfprotokoll `ki-pruefprotokoll.md`; echter Aufruf mit Schlüssel von Traum steht aus |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |
+| 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | in Arbeit |
+| 6b | SNTP stellt Systemzeit und Uhr | in Arbeit |
+| 6c | PC-Host ausbauen (Web-Oberfläche, Upload der Transkripte, Archiv, Quelle für die App) | offen, nach Nr. 6 |
 | 7 | Sprachen (Deutsch und Englisch, Tabelle erweiterbar), Datums- und Zeitformat | offen, läuft nebenher |
 | 8 | Android-App (Flutter) mit Synchronisation, Ton-Übertragung (Löschfrist einstellbar) und Benachrichtigungen | offen, braucht 6 |
-| 9 | Web-Flasher (GitHub Pages, Action bei Releases) | PR #40 offen, wartet auf Flash-Test im Browser durch Traum; GitHub Pages auf „GitHub Actions“ stellen |
+| 9 | Web-Flasher (GitHub Pages, Action bei Releases) | PR #40 wird gemergt (Entscheidung 20.12.), Flash-Test im Browser durch Traum vor dem ersten Release-Lauf; GitHub Pages auf „GitHub Actions“ stellen |
 | 10 | F8 Ruhezustand mit Deep-Sleep, Ruhestrom (GPIO42 und GPIO46 festlegen) | offen |
 | 11 | F9 Update per WLAN | offen |
 | 12 | S/W-Board in Betrieb nehmen | bestellt, wartet auf Lieferung |
 
 ## Release
 
-v0.2.0 nach Nr. 2 und 3, Firmware lokal gebaut (`software/firmware/release-dateien.sh`), mit Prüfprotokoll.
+v0.2.0 nach Nr. 2 und 3 (Entscheidung 20.12.: jetzt veröffentlichen), Firmware lokal gebaut (`software/firmware/release-dateien.sh`), mit Prüfprotokoll.
 
 ## Fristen
 
