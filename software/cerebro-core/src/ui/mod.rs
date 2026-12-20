@@ -9,6 +9,7 @@
 //! - [`framebuffer`]: 1 Bit je Pixel, 200 × 200, Drehung um 180° als Einstellung.
 //! - [`render`]: zeichnet einen Bildschirm auf ein beliebiges `DrawTarget`
 //!   mit `BinaryColor`.
+//! - [`fonts`], [`strings`]: Bitmap-Schriften und feste Texte der Oberfläche.
 //! - [`display`]: Anzeige-Trait mit Fähigkeiten und der Planer, der entscheidet,
 //!   wann ein Refresh erlaubt ist.
 //!
@@ -19,9 +20,11 @@
 
 pub mod data;
 pub mod display;
+pub mod fonts;
 pub mod framebuffer;
 pub mod gestures;
 pub mod input;
 pub mod render;
 pub mod state;
+pub mod strings;
 pub mod text;

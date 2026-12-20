@@ -2,7 +2,7 @@
 
 Erzeugt mit `cargo run -p cerebro-ui-preview` (in `software/`). Nicht von Hand bearbeiten.
 
-Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz und Weiß. Die Beispieldaten stehen in `software/tools/ui-vorschau/src/lib.rs`.
+Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz und Weiß. Gestaltung: Entwurf 1 „Etikett auf Perforation“. Die Beispieldaten stehen in `software/tools/ui-vorschau/src/lib.rs`.
 
 ## Start
 
