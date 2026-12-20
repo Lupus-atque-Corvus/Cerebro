@@ -213,6 +213,8 @@ pub struct Info<'a> {
     pub host: Option<&'a str>,
     /// Zugang zum Einrichtungs-WLAN, `None`, solange es nicht läuft.
     pub setup: Option<SetupAccess<'a>>,
+    /// Zugang zur Web-Ansicht, `None`, solange der Server nicht läuft.
+    pub web: Option<WebAccess<'a>>,
 }
 
 /// Zugang zum WLAN des Geräts für die Einrichtungsseite.
@@ -222,6 +224,17 @@ pub struct SetupAccess<'a> {
     pub ssid: &'a str,
     /// Passwort (WPA2).
     pub password: &'a str,
+}
+
+/// Zugang zur Web-Ansicht im Heimnetz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WebAccess<'a> {
+    /// Adresse im Heimnetz, etwa `cerebro.local`.
+    pub host: &'a str,
+    /// IP-Adresse im Heimnetz.
+    pub ip: &'a str,
+    /// PIN (sechs Ziffern).
+    pub pin: &'a str,
 }
 
 /// Alles, was die Oberfläche zum Entscheiden und Zeichnen braucht.

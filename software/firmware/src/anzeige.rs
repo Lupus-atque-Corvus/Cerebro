@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cerebro_core::ui::data::{
-    Controller, Date, Header, Info, PowerSwitch, Settings, SetupAccess, Time, UiData,
+    Controller, Date, Header, Info, PowerSwitch, Settings, SetupAccess, Time, UiData, WebAccess,
 };
 use cerebro_core::ui::display::{
     Capabilities, Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner,
@@ -94,6 +94,8 @@ pub struct Request {
     pub active: bool,
     /// Zugang zum Einrichtungs-WLAN, solange es läuft.
     pub setup: Option<SetupAccess<'static>>,
+    /// Zugang zur Web-Ansicht, solange der Server läuft.
+    pub web: Option<WebAccess<'static>>,
 }
 
 struct Shared {
@@ -413,6 +415,7 @@ pub fn ui_data<'a>(
             ip: None,
             host: None,
             setup: request.setup,
+            web: request.web,
         },
     }
 }

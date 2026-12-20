@@ -15,6 +15,10 @@ pub const MENU_TIMEOUT_MS: u64 = 30_000;
 /// Meldungen (gespeichert, Fehler) stehen so lange, dann folgt der Start.
 /// Großzügig, weil das G-Panel selbst 15 bis 20 s für ein Bild braucht.
 pub const MESSAGE_MS: u64 = 30_000;
+/// WLAN-Einrichtung und Web-Ansicht stehen so lange, wie der Dienst höchstens läuft (10 min
+/// plus Reserve); sonst endet der Dienst, wenn der Bildschirm nach [`MESSAGE_MS`] schließt.
+/// Früher endet der Bildschirm mit [`Event::ServiceEnded`] oder einer Taste.
+pub const SERVICE_MS: u64 = 11 * 60_000;
 /// So lange nach der letzten Eingabe gilt das Gerät als aktiv bedient; dann
 /// dürfen Refreshs direkt aufeinander folgen (Auftrag Display, Entscheidungen).
 /// Schließt ein Bildschirm, der während aktiver Bedienung geöffnet wurde, von
@@ -49,6 +53,15 @@ pub enum MessageKind {
     SyncStarted,
     /// WLAN-Einrichtungsportal gestartet.
     WifiSetup,
+    /// Web-Ansicht gestartet: Adresse und PIN erscheinen, sobald der Server läuft.
+    WebView,
+}
+
+impl MessageKind {
+    /// Meldung eines Dienstes, der selbst endet (Einrichtung, Web-Ansicht).
+    const fn is_service(self) -> bool {
+        matches!(self, Self::WifiSetup | Self::WebView)
+    }
 }
 
 /// Eintrag im Menü.
@@ -62,6 +75,8 @@ pub enum MenuItem {
     Sync,
     /// WLAN-Einrichtung.
     Wifi,
+    /// Web-Ansicht im Heimnetz.
+    Web,
     /// Einstellungen.
     Settings,
     /// Info.
@@ -69,10 +84,11 @@ pub enum MenuItem {
 }
 
 /// Feste Einträge nach den Plugins.
-const SYSTEM_ITEMS: [MenuItem; 5] = [
+const SYSTEM_ITEMS: [MenuItem; 6] = [
     MenuItem::Tasks,
     MenuItem::Sync,
     MenuItem::Wifi,
+    MenuItem::Web,
     MenuItem::Settings,
     MenuItem::Info,
 ];
@@ -193,6 +209,8 @@ pub enum Action {
     Sync,
     /// WLAN-Einrichtungsportal starten.
     StartWifiSetup,
+    /// Web-Ansicht starten: WLAN, Server, PIN.
+    StartWebView,
     /// Anzeige drehen umschalten.
     ToggleRotation,
     /// Einschaltlogik umschalten.
@@ -248,6 +266,8 @@ pub enum Event {
     RecordingSaved,
     /// Eine Aktion ist gescheitert.
     Failed(ErrorKind),
+    /// Einrichtung oder Web-Ansicht ist zu Ende (Zeit, gespeichert, Aufnahme).
+    ServiceEnded,
 }
 
 /// Zustand der Oberfläche.
@@ -382,6 +402,12 @@ impl Ui {
                 self.enter(Screen::Message(MessageKind::Error(kind)), now_ms);
                 Output::default()
             }
+            Event::ServiceEnded => {
+                if matches!(self.screen, Screen::Message(kind) if kind.is_service()) {
+                    self.close_to_start(now_ms);
+                }
+                Output::default()
+            }
         }
     }
 
@@ -393,8 +419,13 @@ impl Ui {
                     self.close_to_start(now_ms);
                 }
             }
-            Screen::Message(_) => {
-                if now_ms.saturating_sub(self.entered_ms) >= MESSAGE_MS {
+            Screen::Message(kind) => {
+                let limit = if kind.is_service() {
+                    SERVICE_MS
+                } else {
+                    MESSAGE_MS
+                };
+                if now_ms.saturating_sub(self.entered_ms) >= limit {
                     self.close_to_start(now_ms);
                 }
             }
@@ -505,6 +536,10 @@ impl Ui {
                     MenuItem::Wifi => {
                         self.enter(Screen::Message(MessageKind::WifiSetup), now_ms);
                         Some(Action::StartWifiSetup)
+                    }
+                    MenuItem::Web => {
+                        self.enter(Screen::Message(MessageKind::WebView), now_ms);
+                        Some(Action::StartWebView)
                     }
                     MenuItem::Settings => {
                         self.enter(Screen::Settings { selected: 0 }, now_ms);
@@ -632,6 +667,7 @@ mod tests {
                 ip: None,
                 host: None,
                 setup: None,
+                web: None,
             },
         }
     }
@@ -695,11 +731,11 @@ mod tests {
         press(&mut ui, Button::Down, 0);
         assert_eq!(ui.screen(), Screen::Menu { selected: 0 });
         press(&mut ui, Button::Up, 1);
-        // 3 Plugins + 5 feste Einträge, Umlauf auf den letzten.
-        assert_eq!(ui.screen(), Screen::Menu { selected: 7 });
+        // 3 Plugins + 6 feste Einträge, Umlauf auf den letzten.
+        assert_eq!(ui.screen(), Screen::Menu { selected: 8 });
         press(&mut ui, Button::Down, 2);
         assert_eq!(ui.screen(), Screen::Menu { selected: 0 });
-        assert_eq!(menu_item(&data(false), 7), MenuItem::Info);
+        assert_eq!(menu_item(&data(false), 8), MenuItem::Info);
         assert_eq!(menu_item(&data(false), 3), MenuItem::Tasks);
     }
 
@@ -747,11 +783,11 @@ mod tests {
         let d = data(false);
         let mut ui = Ui::new();
         press(&mut ui, Button::Down, 0);
-        // Zu „Einstellungen“ (Index 6) blättern.
-        for t in 1..=6 {
+        // Zu „Einstellungen“ (Index 7) blättern.
+        for t in 1..=7 {
             press(&mut ui, Button::Down, t);
         }
-        assert_eq!(menu_item(&d, 6), MenuItem::Settings);
+        assert_eq!(menu_item(&d, 7), MenuItem::Settings);
         press(&mut ui, Button::Rec, 10);
         assert_eq!(ui.screen(), Screen::Settings { selected: 0 });
         assert_eq!(
@@ -761,13 +797,13 @@ mod tests {
         press(&mut ui, Button::Up, 12);
         assert_eq!(ui.screen(), Screen::Settings { selected: 4 });
         press(&mut ui, Button::Rec, 13);
-        assert_eq!(ui.screen(), Screen::Menu { selected: 6 });
+        assert_eq!(ui.screen(), Screen::Menu { selected: 7 });
         // Info: jede Taste führt zurück.
         press(&mut ui, Button::Down, 14);
         press(&mut ui, Button::Rec, 15);
         assert_eq!(ui.screen(), Screen::Info);
         press(&mut ui, Button::Up, 16);
-        assert_eq!(ui.screen(), Screen::Menu { selected: 7 });
+        assert_eq!(ui.screen(), Screen::Menu { selected: 8 });
     }
 
     #[test]
@@ -825,6 +861,47 @@ mod tests {
             Screen::Message(MessageKind::Error(ErrorKind::NoCard))
         );
         ui.handle(Event::Tick, MESSAGE_MS, &data(false));
+        assert_eq!(ui.screen(), Screen::Start);
+    }
+
+    #[test]
+    fn web_view_stays_until_the_service_ends() {
+        let d = data(false);
+        let mut ui = Ui::new();
+        press(&mut ui, Button::Down, 0);
+        // 3 Plugins, dann Aufgaben, Synchronisieren, WLAN, Web-Ansicht (Index 6).
+        for t in 1..=6 {
+            press(&mut ui, Button::Down, t);
+        }
+        assert_eq!(menu_item(&d, 5), MenuItem::Wifi);
+        assert_eq!(menu_item(&d, 6), MenuItem::Web);
+        let out = press(&mut ui, Button::Rec, 10);
+        assert_eq!(out.action, Some(Action::StartWebView));
+        assert_eq!(ui.screen(), Screen::Message(MessageKind::WebView));
+        // Länger als eine gewöhnliche Meldung.
+        ui.handle(Event::Tick, 10 + MESSAGE_MS * 3, &d);
+        assert_eq!(ui.screen(), Screen::Message(MessageKind::WebView));
+        // Das Ende des Dienstes schließt den Bildschirm.
+        ui.handle(Event::ServiceEnded, 10 + MESSAGE_MS * 4, &d);
+        assert_eq!(ui.screen(), Screen::Start);
+        // Ohne Dienst bewirkt das Ereignis nichts, auch nicht auf anderen Meldungen.
+        ui.handle(Event::Failed(ErrorKind::NoCard), 1_000_000, &d);
+        ui.handle(Event::ServiceEnded, 1_000_001, &d);
+        assert_eq!(
+            ui.screen(),
+            Screen::Message(MessageKind::Error(ErrorKind::NoCard))
+        );
+    }
+
+    #[test]
+    fn wifi_setup_message_outlasts_a_normal_message_but_not_the_service() {
+        let d = data(false);
+        let mut ui = Ui::new();
+        ui.handle(Event::Tick, 0, &d);
+        ui.enter(Screen::Message(MessageKind::WifiSetup), 0);
+        ui.handle(Event::Tick, MESSAGE_MS * 2, &d);
+        assert_eq!(ui.screen(), Screen::Message(MessageKind::WifiSetup));
+        ui.handle(Event::Tick, SERVICE_MS, &d);
         assert_eq!(ui.screen(), Screen::Start);
     }
 
@@ -914,10 +991,10 @@ mod tests {
         let mut ui = Ui::new();
         press(&mut ui, Button::Down, 0);
         press(&mut ui, Button::Up, 1);
-        assert_eq!(ui.screen(), Screen::Menu { selected: 7 });
+        assert_eq!(ui.screen(), Screen::Menu { selected: 8 });
         let mut small = data(false);
         small.plugins = &PLUGINS[..1];
-        // Nur noch 6 Einträge; RUNTER vom (geklemmten) letzten führt zum ersten.
+        // Nur noch 7 Einträge; RUNTER vom (geklemmten) letzten führt zum ersten.
         ui.handle(Event::Gesture(Gesture::short(Button::Down)), 2, &small);
         assert_eq!(ui.screen(), Screen::Menu { selected: 0 });
     }

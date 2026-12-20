@@ -22,6 +22,16 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Name in der Einordnung und in der Web-Schnittstelle.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Task => "aufgabe",
+            Self::Appointment => "termin",
+            Self::Reminder => "erinnerung",
+            Self::Note => "notiz",
+        }
+    }
+
     fn parse(s: &str) -> Self {
         match s {
             "aufgabe" => Self::Task,
@@ -122,6 +132,38 @@ pub fn open_tasks<'a>(entries: &'a [Entry], done: &HashSet<String>) -> Vec<&'a E
         (None, None) => b.recorded.cmp(&a.recorded).then_with(|| a.id.cmp(&b.id)),
     });
     out
+}
+
+/// Termine nach Fälligkeit, die ohne Fälligkeit zuletzt (neueste Aufnahme zuerst).
+pub fn appointments(entries: &[Entry]) -> Vec<&Entry> {
+    let mut out: Vec<&Entry> = entries
+        .iter()
+        .filter(|e| e.kind == Kind::Appointment)
+        .collect();
+    out.sort_by(|a, b| match (&a.due, &b.due) {
+        (Some(x), Some(y)) => x.cmp(y).then_with(|| a.id.cmp(&b.id)),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => b.recorded.cmp(&a.recorded).then_with(|| a.id.cmp(&b.id)),
+    });
+    out
+}
+
+/// Ausschnitt um die erste Fundstelle von `needle` in `text` (ohne Beachtung der Groß- und
+/// Kleinschreibung): 30 Zeichen davor, danach so viel wie das Suchwort plus 60 Zeichen.
+/// `needle` muss schon kleingeschrieben und nicht leer sein.
+pub fn snippet(text: &str, needle: &str) -> Option<String> {
+    let lower = text.to_lowercase();
+    let pos = lower.find(needle)?;
+    // Die Position stammt aus dem kleingeschriebenen Text; bei Zeichen, die beim Umwandeln
+    // ihre Länge ändern, zählt hier die Zahl der Zeichen davor.
+    let before = lower[..pos].chars().count();
+    Some(
+        text.chars()
+            .skip(before.saturating_sub(30))
+            .take(needle.chars().count() + 60)
+            .collect(),
+    )
 }
 
 /// Datum (Jahr, Monat, Tag) und optional Uhrzeit (Stunde, Minute).

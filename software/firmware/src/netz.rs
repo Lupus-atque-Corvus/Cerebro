@@ -69,6 +69,14 @@ pub struct Status {
     pub setup_ready: AtomicBool,
     /// Einrichtung soll enden.
     pub setup_cancel: AtomicBool,
+    /// Web-Ansicht angefordert oder aktiv (bis sie endet).
+    pub web_active: AtomicBool,
+    /// Server der Web-Ansicht läuft, Zugang steht in [`crate::web::info`].
+    pub web_ready: AtomicBool,
+    /// Web-Ansicht soll enden.
+    pub web_cancel: AtomicBool,
+    /// Web-Ansicht konnte kein WLAN erreichen.
+    pub web_failed: AtomicBool,
 }
 
 /// Auftrag an den Netz-Thread.
@@ -78,6 +86,8 @@ enum Cmd {
     Wake,
     /// Einrichtungs-WLAN öffnen.
     Setup,
+    /// Web-Ansicht im Heimnetz öffnen.
+    Web,
 }
 
 /// Griff der Hauptschleife auf den Netz-Thread.
@@ -129,6 +139,19 @@ impl Netz {
         let _ = self.tx.send(Cmd::Setup);
     }
 
+    /// Öffnet die Web-Ansicht (Menü „Web-Ansicht“ oder Konsole `web`).
+    pub fn web(&self) {
+        self.status.web_cancel.store(false, Ordering::SeqCst);
+        self.status.web_failed.store(false, Ordering::SeqCst);
+        self.status.web_active.store(true, Ordering::SeqCst);
+        let _ = self.tx.send(Cmd::Web);
+    }
+
+    /// Beendet die Web-Ansicht vorzeitig.
+    pub fn cancel_web(&self) {
+        self.status.web_cancel.store(true, Ordering::SeqCst);
+    }
+
     /// Schaltet den Funk sofort ab, wenn eine Aufnahme beginnt: Laufende Verbindungen im
     /// Netz-Thread scheitern, der Thread räumt danach selbst auf. Kein Funk neben dem Mikrofon.
     pub fn radio_off(&self) {
@@ -157,14 +180,15 @@ fn run(
     // Bis wann die KI nach einem Fehler pausiert (Schlüssel, Guthaben, Server).
     let mut ki_pause: Option<Instant> = None;
     loop {
-        let (mut setup, mut wake) = match rx.recv_timeout(PERIOD) {
-            Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Wake),
-            Err(RecvTimeoutError::Timeout) => (false, true),
+        let (mut setup, mut web, mut wake) = match rx.recv_timeout(PERIOD) {
+            Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Web, cmd == Cmd::Wake),
+            Err(RecvTimeoutError::Timeout) => (false, false, true),
             Err(RecvTimeoutError::Disconnected) => return,
         };
         // Mehrere Weckrufe auf einmal zählen als einer.
         while let Ok(cmd) = rx.try_recv() {
             setup |= cmd == Cmd::Setup;
+            web |= cmd == Cmd::Web;
             wake |= cmd == Cmd::Wake;
         }
         if setup {
@@ -177,6 +201,22 @@ fn run(
             let _ = wifi.stop();
             status.setup_ready.store(false, Ordering::SeqCst);
             status.setup_active.store(false, Ordering::SeqCst);
+            if !wake && !web {
+                continue;
+            }
+        }
+        if web {
+            if recording.load(Ordering::SeqCst) {
+                warn!("Web-Ansicht: Aufnahme läuft, kein Funk");
+            } else if let Err(err) = crate::web::run(&mut wifi, settings, status, recording) {
+                warn!("Web-Ansicht gescheitert: {err}");
+            }
+            // Auch nach einem Fehler: WLAN und Server dürfen nicht stehen bleiben.
+            let _ = wifi.disconnect();
+            let _ = wifi.stop();
+            status.connected.store(false, Ordering::Relaxed);
+            status.web_ready.store(false, Ordering::SeqCst);
+            status.web_active.store(false, Ordering::SeqCst);
             if !wake {
                 continue;
             }
@@ -287,7 +327,10 @@ fn host(settings: &EspNvs<NvsDefault>) -> Option<Host> {
 }
 
 /// Versucht die gespeicherten Netze der Reihe nach.
-fn connect(wifi: &mut BlockingWifi<EspWifi<'static>>, settings: &EspNvs<NvsDefault>) -> bool {
+pub(crate) fn connect(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    settings: &EspNvs<NvsDefault>,
+) -> bool {
     let mut any = false;
     for slot in 1..=MAX_NETWORKS {
         let Some(ssid) = get_str(settings, &format!("wlan{slot}_ssid")) else {
