@@ -449,15 +449,12 @@ fn send_audio(req: Request<'_, '_>, id: &str) -> Result<(), EspIOError> {
     let Some(mut file) = daten::path_of(id, "wav").and_then(|p| File::open(p).ok()) else {
         return error(req, 404, "Kein Ton.");
     };
-    let len = file.metadata().map_err(|_| fail())?.len().to_string();
+    // Der Server sendet in Blöcken (Transfer-Encoding: chunked, am Board gesehen); eine Länge im
+    // Kopf käme nicht an.
     let mut resp = req.into_response(
         200,
         None,
-        &[
-            ("Content-Type", "audio/wav"),
-            ("Content-Length", len.as_str()),
-            ("Cache-Control", "no-store"),
-        ],
+        &[("Content-Type", "audio/wav"), ("Cache-Control", "no-store")],
     )?;
     let mut buf = vec![0u8; CHUNK];
     loop {
