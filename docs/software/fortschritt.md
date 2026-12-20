@@ -18,7 +18,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |
 | 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | in Arbeit |
-| 6b | SNTP stellt Systemzeit und Uhr | in Arbeit |
+| 6b | SNTP stellt Systemzeit und Uhr | fertig, `zeit-pruefprotokoll.md` |
 | 6c | PC-Host ausbauen (Web-Oberfläche, Upload der Transkripte, Archiv, Quelle für die App) | offen, nach Nr. 6 |
 | 7 | Sprachen (Deutsch und Englisch, Tabelle erweiterbar), Datums- und Zeitformat | offen, läuft nebenher |
 | 8 | Android-App (Flutter) mit Synchronisation, Ton-Übertragung (Löschfrist einstellbar) und Benachrichtigungen | offen, braucht 6 |

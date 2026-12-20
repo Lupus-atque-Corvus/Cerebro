@@ -19,7 +19,7 @@ pub fn read(i2c: &mut I2cDriver<'_>) -> Option<DateTime> {
     rtc::decode(raw)
 }
 
-fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime) -> bool {
+pub(crate) fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime) -> bool {
     let mut buf = [0u8; 8];
     buf[0] = REG_SECONDS;
     buf[1..].copy_from_slice(&rtc::encode(dt));
@@ -47,6 +47,47 @@ fn start_oscillator(i2c: &mut I2cDriver<'_>) {
             ctrl[0]
         );
     }
+}
+
+/// Holt die Zeit per SNTP (`pool.ntp.org`, Entscheidung Traum 20.12.2026) und stellt damit
+/// Systemzeit und Uhr. Das WLAN muss stehen. Ohne Antwort bleibt alles wie es war.
+///
+/// shortcut: Ein Server-Pool, höchstens 10 s Wartezeit, keine Plausibilitätsprüfung der
+/// Antwort; aufrüsten, wenn eine falsche Zeit auffällt.
+pub fn sync_network_time(bus: &crate::bus::Bus) -> bool {
+    use esp_idf_svc::sntp::{EspSntp, SyncStatus};
+    let sntp = match EspSntp::new_default() {
+        Ok(s) => s,
+        Err(err) => {
+            warn!("Zeit: SNTP startet nicht: {err}");
+            return false;
+        }
+    };
+    for _ in 0..40 {
+        if matches!(sntp.get_sync_status(), SyncStatus::Completed) {
+            let unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let Some(now) = rtc::from_unix_berlin(unix) else {
+                warn!("Zeit: Antwort außerhalb 2000 bis 2099");
+                return false;
+            };
+            let ok = crate::bus::with(bus, |i2c| set(i2c, &now));
+            info!(
+                "Zeit: per SNTP gestellt auf {:02}:{:02}:{:02} {:02}.{:02}.{}, Uhr gestellt: {ok}",
+                now.time.hour,
+                now.time.minute,
+                now.second,
+                now.date.day,
+                now.date.month,
+                now.date.year
+            );
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    warn!("Zeit: keine Antwort des Zeitservers");
+    false
 }
 
 /// Stellt die Uhr auf den Bauzeitpunkt, wenn sie ungültig ist oder davor steht.
