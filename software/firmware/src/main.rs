@@ -8,6 +8,8 @@ mod audio;
 mod aufnahme;
 mod board;
 mod bus;
+mod daten;
+mod daten_logik;
 mod display_messung;
 mod einrichtung;
 mod energie;
@@ -187,6 +189,9 @@ fn run(
     let _sd = sd::mount(p.sdmmc0, p.pins.gpio39, p.pins.gpio40, p.pins.gpio41)
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
         .ok();
+    if _sd.is_some() {
+        daten::refresh();
+    }
     let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
@@ -467,8 +472,10 @@ fn run(
             gestures.clear();
             changed = true;
         }
+        let snap = daten::snapshot();
+        let view = daten::view(&snap, None, None);
         for gesture in gestures {
-            let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+            let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
             let output = ui.handle(Event::Gesture(gesture), now, &data);
             info!(
                 "Geste {:?} {:?}: Bildschirm {:?}, Rückmeldung {:?}, Aktion {:?}",
@@ -507,11 +514,11 @@ fn run(
             {
                 n.wake();
             }
-            let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+            let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
             ui.handle(event, now, &data);
             changed = true;
         }
-        let data = anzeige::ui_data(&request, anzeige::blank_header(), None);
+        let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
         ui.handle(Event::Tick, now, &data);
         if toggle_image {
             request.content = if request.content == anzeige::Content::Screen

@@ -226,6 +226,8 @@ async fn get_manifest(State(config): State<Arc<Config>>) -> Response {
 }
 
 #[cfg(test)]
+mod daten_tests;
+#[cfg(test)]
 mod ki_tests;
 #[cfg(test)]
 mod tests;

@@ -248,6 +248,11 @@ fn run(
         {
             ki_pause =
                 crate::ki::run(cfg, settings, &ki_todo, recording).map(|w| Instant::now() + w);
+            // shortcut: Neue Einträge erscheinen erst beim nächsten Refresh; aufrüsten, wenn
+            // das Gerät nach der Auswertung selbst neu zeichnen soll.
+            if !recording.load(Ordering::SeqCst) {
+                crate::daten::refresh();
+            }
         }
         let _ = wifi.disconnect();
         let _ = wifi.stop();

@@ -386,16 +386,21 @@ fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
     Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
 }
 
-/// Daten für die Oberfläche; Termine, Aufgaben und Briefing bleiben leer, bis der Host-Sync sie liefert.
-pub fn ui_data(request: &Request, header: Header, today: Option<Date>) -> UiData<'static> {
+/// Daten für die Oberfläche; Aufgaben und Termine kommen aus den Einordnungen auf der Karte, das Briefing bleibt leer.
+pub fn ui_data<'a>(
+    request: &Request,
+    view: &'a crate::daten::View<'a>,
+    header: Header,
+    today: Option<Date>,
+) -> UiData<'a> {
     UiData {
         header,
         today,
-        next: None,
+        next: view.next,
         briefing: "",
         plugins: request.plugins,
         default_plugin: request.default_plugin,
-        tasks: &[],
+        tasks: &view.tasks,
         settings: Settings {
             rotate_180: request.rotate_180,
             power_switch: request.power_switch,
@@ -430,7 +435,9 @@ fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> 
         pending: request.pending,
         stand,
     };
-    let data = ui_data(request, header, today);
+    let snap = crate::daten::snapshot();
+    let view = crate::daten::view(&snap, today, stand);
+    let data = ui_data(request, &view, header, today);
     let mut frame = Framebuffer::new(data.settings.rotate_180);
     // Der Framebuffer meldet keine Zeichenfehler (Infallible).
     let _ = render_screen(request.screen, &data, &mut frame);
