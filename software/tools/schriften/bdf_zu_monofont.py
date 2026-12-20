@@ -21,7 +21,7 @@ FONTS = ["fixed-6x10", "fixed-7x13", "spleen-8x16", "spleen-12x24", "spleen-16x3
 
 
 def parse_bdf(path):
-    text = path.read_text(encoding="latin-1")
+    text = path.read_text(encoding="latin-1").replace("\r\n", "\n")  # CRLF-Checkout auf Windows
     w, h, bx, by = map(int, re.search(r"FONTBOUNDINGBOX (\d+) (\d+) (-?\d+) (-?\d+)", text).groups())
     glyphs = {}
     for block in text.split("STARTCHAR")[1:]:
