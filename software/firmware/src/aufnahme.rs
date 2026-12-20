@@ -12,8 +12,9 @@
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, TrySendError, channel, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -38,6 +39,16 @@ pub const ROOT: &str = "/cerebro";
 const MOUNT: &str = crate::sd::MOUNT_POINT;
 /// Proben je Lesevorgang (64 ms).
 const CHUNK: usize = 1024;
+/// Platz je Block zwischen Lese- und Schreib-Thread, knapp über 16 KB: `malloc` legt nur
+/// Anforderungen über `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` (16384 Byte, Grenze inklusiv)
+/// ins PSRAM. Darunter füllten die Blöcke bei einem Kartenstau den internen RAM, bis kleine
+/// Objekte (Arc, Kanäle) ins PSRAM ausweichen, wo Rust-Atomics (S32C1I) nicht funktionieren.
+/// Gefüllt werden 8192 Proben (8 × `CHUNK`).
+const BLOCK: usize = 8200;
+/// Blöcke im Puffer: 16 × 512 ms ≈ 8 s (128 KB PSRAM). Schreibvorgänge auf die Karte dauern
+/// meist unter 0,5 s, einzelne bis 3,6 s (Messung 19.12.2026, FAT32 mit 16-KB-Clustern); der
+/// I²S-DMA-Puffer fasst nur 0,5 s (F3, Messung 18.12.2026: 2 s Verlust in 10 min).
+const BLOCKS: usize = 16;
 /// So oft wird der WAV-Kopf mit der aktuellen Länge überschrieben, damit nach
 /// einem Stromausfall höchstens diese Zeit Ton unlesbar bleibt.
 const HEADER_REFRESH: Duration = Duration::from_secs(5);
@@ -104,6 +115,56 @@ impl AudioSource for RampSource {
     }
 }
 
+/// Liest die Quelle in eigenem Thread und reicht volle Blöcke weiter, damit langsame
+/// Schreibvorgänge auf die Karte keine Proben kosten. Nach `stop` geht der angefangene Block
+/// gekürzt hinaus, dann endet der Thread.
+fn spawn_reader(
+    mut source: Box<dyn AudioSource>,
+    stop: Arc<AtomicBool>,
+) -> io::Result<(Blocks, JoinHandle<()>)> {
+    let (tx, rx) = sync_channel(BLOCKS);
+    let handle = std::thread::Builder::new()
+        .name("aufnahme-lesen".into())
+        .stack_size(6 * 1024)
+        .spawn(move || {
+            loop {
+                let mut block = vec![0i16; BLOCK];
+                let mut filled = 0;
+                let result = loop {
+                    match source.read(&mut block[filled..filled + CHUNK]) {
+                        Ok(n) => filled += n,
+                        Err(err) => break Err(err),
+                    }
+                    if filled + CHUNK > BLOCK || stop.load(Ordering::Relaxed) {
+                        block.truncate(filled);
+                        break Ok(block);
+                    }
+                };
+                let last = result.is_err() || stop.load(Ordering::Relaxed);
+                let sent = match tx.try_send(result) {
+                    Ok(()) => true,
+                    Err(TrySendError::Full(result)) => {
+                        // Der Schreib-Thread kommt nicht nach; ab hier läuft der I²S-Puffer über.
+                        warn!("Aufnahme: Puffer voll, Ton kann verloren gehen");
+                        tx.send(result).is_ok()
+                    }
+                    Err(TrySendError::Disconnected(_)) => false,
+                };
+                if !sent || last {
+                    info!(
+                        "Lese-Thread Ende, Stapelreserve {} B",
+                        crate::stack_reserve()
+                    );
+                    return;
+                }
+            }
+        })?;
+    Ok((rx, handle))
+}
+
+/// Volle Blöcke vom Lese-Thread.
+type Blocks = Receiver<io::Result<Vec<i16>>>;
+
 enum Cmd {
     Marker,
     Pause,
@@ -133,7 +194,7 @@ pub struct Recorder {
 
 impl Recorder {
     fn start(
-        mut source: Box<dyn AudioSource>,
+        source: Box<dyn AudioSource>,
         start: DateTime,
         suffix: u16,
         plugin: &'static str,
@@ -153,75 +214,102 @@ impl Recorder {
         let json_path = json_path.as_str().to_owned();
         let handle = std::thread::Builder::new()
             .name("aufnahme".into())
-            .stack_size(32 * 1024)
+            // Gemessen (F3, k22) rund 6 KB belegt; 16 KB lassen Reserve, mehr passt neben den I²S-DMA-Puffern nicht.
+            .stack_size(16 * 1024)
             .spawn(move || {
                 let t0 = Instant::now();
                 let ms = || u32::try_from(t0.elapsed().as_millis()).unwrap_or(u32::MAX);
                 let mut session = Session::new();
-                let mut samples = [0i16; CHUNK];
-                let mut bytes = Vec::with_capacity(CHUNK * 2);
-                let mut data_len: u32 = 0;
-                let mut worst_write_ms = 0;
-                let mut header_at = Instant::now();
-                'run: loop {
-                    while let Ok(cmd) = rx.try_recv() {
-                        match cmd {
-                            Cmd::Marker => {
-                                session.mark(ms());
+                let stop = Arc::new(AtomicBool::new(false));
+                let (blocks, reader) = spawn_reader(source, Arc::clone(&stop))?;
+                // Rumpf als Closure, damit der Lese-Thread auch nach einem Fehler beendet und gejoint wird.
+                let result = (|| -> io::Result<Finished> {
+                    // shortcut: Befehle (Marker, Pause, Stopp) greifen je Block, also bis 0,5 s spät; genauer mit Zeitstempel je Befehl
+                    let mut bytes = Vec::with_capacity(BLOCK * 2);
+                    let mut data_len: u32 = 0;
+                    let mut worst_write_ms = 0;
+                    let mut header_at = Instant::now();
+                    'run: loop {
+                        while let Ok(cmd) = rx.try_recv() {
+                            match cmd {
+                                Cmd::Marker => {
+                                    session.mark(ms());
+                                }
+                                Cmd::Pause => {
+                                    session.toggle_pause(ms());
+                                }
+                                Cmd::Stop => stop.store(true, Ordering::Relaxed),
                             }
-                            Cmd::Pause => {
-                                session.toggle_pause(ms());
+                        }
+                        // Nach dem Stopp bis zum letzten (gekürzten) Block weiterschreiben.
+                        let Ok(samples) = blocks.recv() else {
+                            if stop.load(Ordering::Relaxed) {
+                                break 'run;
                             }
-                            Cmd::Stop => break 'run,
+                            return Err(io::Error::other("Lese-Thread beendet"));
+                        };
+                        let samples: Vec<i16> = samples?;
+                        let n = samples.len();
+                        // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
+                        if !session.is_paused() {
+                            bytes.clear();
+                            for sample in &samples[..n] {
+                                bytes.extend_from_slice(&sample.to_le_bytes());
+                            }
+                            let t = Instant::now();
+                            wav.write_all(&bytes)?;
+                            let took = u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX);
+                            worst_write_ms = worst_write_ms.max(took);
+                            data_len += u32::try_from(bytes.len()).unwrap_or(0);
+                        }
+                        if header_at.elapsed() >= HEADER_REFRESH {
+                            header_at = Instant::now();
+                            write_header(&mut wav, data_len)?;
+                            info!(
+                                "Aufnahme: {} ms, Stapelreserve {} B",
+                                ms(),
+                                crate::stack_reserve()
+                            );
                         }
                     }
-                    let n = source.read(&mut samples)?;
-                    // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
-                    if !session.is_paused() {
-                        bytes.clear();
-                        for sample in &samples[..n] {
-                            bytes.extend_from_slice(&sample.to_le_bytes());
-                        }
-                        let t = Instant::now();
-                        wav.write_all(&bytes)?;
-                        let took = u32::try_from(t.elapsed().as_millis()).unwrap_or(u32::MAX);
-                        worst_write_ms = worst_write_ms.max(took);
-                        data_len += u32::try_from(bytes.len()).unwrap_or(0);
-                    }
-                    if header_at.elapsed() >= HEADER_REFRESH {
-                        header_at = Instant::now();
-                        write_header(&mut wav, data_len)?;
-                        info!(
-                            "Aufnahme: {} ms, Stapelreserve {} B",
-                            ms(),
-                            crate::stack_reserve()
-                        );
-                    }
+                    session.finish(ms());
+                    write_header(&mut wav, data_len)?;
+                    wav.sync_all()?;
+                    let mut json = String::new();
+                    let meta = Metadata {
+                        id: &id,
+                        start: &start,
+                        kind: Kind::Note,
+                        plugin,
+                        sync: SyncState::Pending,
+                        session: &session,
+                    };
+                    meta.write_json(&mut json)
+                        .map_err(|_| io::Error::other("Metadaten zu lang"))?;
+                    let mut file = File::create(&json_path)?;
+                    file.write_all(json.as_bytes())?;
+                    file.sync_all()?;
+                    Ok(Finished {
+                        id,
+                        wav_path,
+                        duration_ms: session.duration_ms(),
+                        audio_bytes: data_len,
+                        worst_write_ms,
+                    })
+                })();
+                stop.store(true, Ordering::Relaxed);
+                drop(blocks);
+                if reader.join().is_err() {
+                    warn!("Lese-Thread mit Panik beendet");
                 }
-                session.finish(ms());
-                write_header(&mut wav, data_len)?;
-                wav.sync_all()?;
-                let mut json = String::new();
-                let meta = Metadata {
-                    id: &id,
-                    start: &start,
-                    kind: Kind::Note,
-                    plugin,
-                    sync: SyncState::Pending,
-                    session: &session,
-                };
-                meta.write_json(&mut json)
-                    .map_err(|_| io::Error::other("Metadaten zu lang"))?;
-                let mut file = File::create(&json_path)?;
-                file.write_all(json.as_bytes())?;
-                file.sync_all()?;
-                Ok(Finished {
-                    id,
-                    wav_path,
-                    duration_ms: session.duration_ms(),
-                    audio_bytes: data_len,
-                    worst_write_ms,
-                })
+                if let Err(err) = &result {
+                    warn!("Aufnahme-Thread endet mit Fehler: {err}");
+                }
+                info!(
+                    "Aufnahme-Thread Ende, Stapelreserve {} B",
+                    crate::stack_reserve()
+                );
+                result
             })?;
         Ok(Self { tx, handle })
     }
@@ -251,12 +339,16 @@ pub struct Aufnahme {
     plugins: &'static [ManifestPlugin<'static>],
     /// Ende der laufenden Aufnahme, wenn das Plugin eine Höchstdauer hat.
     deadline_ms: Option<u64>,
+    /// Mikrofon; ohne Codec oder per `test quelle zaehler` die Prüfquelle.
+    audio: Option<crate::audio::Audio>,
+    /// Prüfquelle statt Mikrofon erzwingen.
+    pub use_ramp: bool,
 }
 
 impl Aufnahme {
     /// `card`: ob eine Karte eingehängt ist.
     #[must_use]
-    pub const fn new(card: bool, bus: Bus) -> Self {
+    pub const fn new(card: bool, bus: Bus, audio: Option<crate::audio::Audio>) -> Self {
         Self {
             card,
             bus,
@@ -264,6 +356,8 @@ impl Aufnahme {
             pending: None,
             plugins: &[],
             deadline_ms: None,
+            audio,
+            use_ramp: false,
         }
     }
 
@@ -351,10 +445,13 @@ impl Aufnahme {
         let suffix = u16::try_from(unsafe { sys::esp_random() } & 0xFFFF).unwrap_or(0);
         let chosen = self.plugins.get(plugin);
         let plugin_id = chosen.map_or("auto", |p| p.id);
-        // shortcut: Prüfquelle statt Codec, bis der ES8311-Treiber steht
-        match Recorder::start(Box::new(RampSource::new()), start, suffix, plugin_id) {
+        let (source, source_name): (Box<dyn AudioSource>, &str) = match &self.audio {
+            Some(audio) if !self.use_ramp => (Box::new(audio.source()), "Mikrofon"),
+            _ => (Box::new(RampSource::new()), "Prüfquelle"),
+        };
+        match Recorder::start(source, start, suffix, plugin_id) {
             Ok(recorder) => {
-                info!("Aufnahme gestartet (Plugin {plugin_id}, Prüfquelle)");
+                info!("Aufnahme gestartet (Plugin {plugin_id}, {source_name})");
                 self.deadline_ms = chosen
                     .and_then(|p| p.max_duration_s)
                     .map(|s| now_ms + u64::from(s) * 1000);
@@ -432,6 +529,8 @@ pub fn verify_last() -> String {
         let header_ok = header[..4] == *b"RIFF" && header[8..12] == *b"WAVE";
         let mut buf = vec![0u8; 8192];
         let (mut prev, mut samples, mut jumps) = (None::<i16>, 0u64, 0u64);
+        // Pegel fürs Mikrofon: Spitze und Mittel des Betrags.
+        let (mut peak, mut abs_sum) = (0u16, 0u64);
         // Ein Lesevorgang kann mitten in einer Probe enden: das Einzelbyte wandert in den nächsten.
         let mut carry: Option<u8> = None;
         loop {
@@ -450,6 +549,8 @@ pub fn verify_last() -> String {
                 }
                 prev = Some(sample);
                 samples += 1;
+                peak = peak.max(sample.unsigned_abs());
+                abs_sum += u64::from(sample.unsigned_abs());
             }
         }
         let mut text = String::new();
@@ -458,6 +559,11 @@ pub fn verify_last() -> String {
             "{path}: Datei {file_len} Byte, Kopf {} (Länge {data_len}), {samples} Proben = {} ms, Sprünge im Zähler: {jumps}",
             if header_ok { "ok" } else { "FEHLER" },
             samples * 1000 / u64::from(SAMPLE_RATE)
+        );
+        let _ = write!(
+            text,
+            ", Pegel Spitze {peak}, Mittel {}",
+            abs_sum.checked_div(samples).unwrap_or(0)
         );
         if u64::from(data_len) + WAV_HEADER_LEN as u64 != file_len {
             text.push_str(", LÄNGE PASST NICHT");

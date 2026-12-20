@@ -213,7 +213,7 @@ Jede Peripherie steckt hinter einem Trait, die Anwendungslogik kennt nur die Tra
 | `Eingabe` | GPIO1, 2, 3, BOOT, PWR, serielle Konsole; liefert Rohereignisse an die Gestenerkennung in `cerebro-core` |
 | `Haptik` | LEDC-PWM auf GPIO44 |
 | `Statuslicht` | GPIO43, aktiv LOW |
-| `Audio` | ES8311 über I²C und I²S; Aufnahme und Wiedergabe; Verstärker über GPIO42 |
+| `Audio` | ES8311 über I²C und I²S; Aufnahme und Wiedergabe; GPIO42 versorgt den Audioteil (LOW = an), GPIO46 schaltet den Verstärker (HIGH = an) |
 | `Speicher` | microSD über SDMMC 1-Bit, FAT |
 | `Anzeige` | `cerebro-epd` |
 | `Uhr` | PCF85063 |
@@ -327,6 +327,52 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Sprachen | **Entschieden 18.12.2026: Deutsch, Englisch und weitere** über eine Übersetzungstabelle; Datums- und Zeitformat einstellbar |
 | Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Die Firmware wird lokal gebaut und am Board geprüft (Prüfprotokoll), `software/firmware/release-dateien.sh` erzeugt Bootloader, Partitionstabelle und App; sie hängen am Release, die GitHub Action veröffentlicht daraus die Seite `web-flasher/` auf GitHub Pages. Geflasht werden nur diese drei Teile (0x0, 0x8000, 0x20000), NVS bleibt erhalten |
 | Companion-App | **Entschieden 18.12.2026: eigene Android-App mit Synchronisation**: holt Transkripte, Aufgaben und Termine vom Gerät, speichert sie im Telefon, zeigt sie offline, mit Benachrichtigungen |
+| Android-Technik | **Entschieden 19.12.2026: Flutter** (SDK liegt auf dem PC) statt der bisherigen Java-WebView-App |
+| Modelle | **Entschieden 19.12.2026:** Transkription `gpt-transcribe`, Einordnung `gpt-6-luna`; Namen in der Konfiguration. Sprache der Erkennung folgt der am Gerät gewählten Oberfläche (einstellbar) |
+| Antwort auf Fragen | **Entschieden 19.12.2026: Text auf dem Display (mit Ton), Sprachausgabe später.** OpenAI schaltet `/v1/audio/speech` am 06.01.2027 ab; der Nachfolger geht nur über die Realtime-API mit WebSocket. Sprachausgabe bleibt eingeplant, nach den Kernfunktionen |
+| Einrichtungs-WLAN | **Entschieden 19.12.2026: WPA2**, Passwort steht zufällig auf dem Display; Einrichtungsseite mit Datenschutzhinweis (OpenAI, § 201 StGB bei Aufnahmen Dritter, Kostenlimit im OpenAI-Konto), der vor dem Speichern des Schlüssels bestätigt wird; derselbe Text in der README |
+| Web-Zugriff | **Entschieden 19.12.2026: 6-stellige PIN vom Display** beim Öffnen der Web-Ansicht, gilt bis die Ansicht endet |
+| Ton nach der Verarbeitung | **Entschieden 19.12.2026:** Die WAV-Datei wird nach einstellbarer Zeit automatisch aufs Android-Handy übertragen; wann sie auf der Karte gelöscht wird, ist einstellbar (sofort nach dem Text, nach Übertragung plus Frist, nie). Entwurf: Löschen nach Übertragung erst nach Empfangsbestätigung der App; „sofort nach dem Text“ löscht ohne Kopie und wird in den Einstellungen entsprechend benannt |
+| Briefing | **Entschieden 19.12.2026: auf Knopfdruck**, dazu optional eine feste Uhrzeit (Standard aus; das Gerät wacht dafür auf und braucht WLAN) |
+| Kosten | **Entschieden 19.12.2026:** Das Gerät zählt Aufnahmeminuten und geschätzte OpenAI-Kosten je Monat und zeigt sie auf der Einrichtungsseite an, ohne Abschalten |
+| Sprachen | **Präzisiert 19.12.2026: zuerst nur Deutsch und Englisch**, Tabelle erweiterbar |
+| Abhängigkeiten | **Freigabe 19.12.2026** für die Firmware: Crate `serde_json` und ESP-IDF-Komponente `mdns` (Nennung im PR und in `NOTICE.md`); alles weitere Neue wird einzeln gefragt |
+| Release | **Entschieden 19.12.2026: erstes öffentliches Release (v0.2.0) nach Einrichtungsseite und OpenAI-Anbindung**; Firmware wird lokal gebaut, nicht in der GitHub Action |
+| Arbeitsweise | **Freigabe 19.12.2026:** PRs mit grünen Prüfungen und Prüfprotokoll (CLAUDE.md) selbst mergen; ausgenommen CI, Infrastruktur, kostenpflichtige Dienste, echte OpenAI-Aufrufe |
+| Design | **Entschieden 20.12.2026:** Entwurf 1 „Etikett auf Perforation“ (`C:\dev\cerebro-design\ergebnis`, Schriften Misc Fixed und Spleen) wird übernommen, als eigener PR mit Schriften als Bitmap-Atlas aus einem Skript (keine neue Abhängigkeit) |
+| Release | **Entschieden 20.12.2026: v0.2.0 jetzt veröffentlichen**, mit dem Hinweis, dass echte OpenAI-Aufrufe noch nicht getestet sind |
+| Web-Flasher | **Entschieden 20.12.2026:** PR #40 mergen, Browser-Test am Board folgt vor dem ersten Release-Lauf der Action |
+| Zeit | **Entschieden 20.12.2026:** SNTP über `pool.ntp.org` nach dem WLAN-Aufbau stellt Systemzeit und Uhr (ESP-IDF-Funktion, keine neue Abhängigkeit) |
+| Web-Ansicht, Transport | **Entschieden 20.12.2026:** HTTP mit PIN im Heimnetz (Klartext im eigenen WLAN), kein HTTPS |
+| Benachrichtigungen | **Entschieden 20.12.2026:** nur lokal in der App, ohne Firebase |
+| PC-Host | **Entschieden 20.12.2026: ausbauen**: Web-Oberfläche wie die Geräte-Ansicht, Gerät lädt Transkripte, Aufgaben und Termine mit hoch (Host transkribiert dann nicht selbst), Langzeitarchiv und Backup der Karte, Quelle für die Android-App |
+| Löschfrist Ton | **Entschieden 20.12.2026:** in der App einstellbar, kein fester Wert im Gerät; Voreinstellung der App 7 Tage nach Empfangsbestätigung (Annahme) |
+| Fragen, Kontext | **Entschieden 20.12.2026:** das Gerät schickt offene Aufgaben, Termine und per Stichwort gefundene Transkripte (Zeitraum aus der Frage), nicht das ganze Archiv |
+| App-Signatur | **Entschieden 20.12.2026:** nur Debug-APK, keine Signatur; Releases enthalten die App erst, wenn Traum einen Schlüssel freigibt |
+
+### OpenAI am Gerät, Umsetzung Nr. 3 (20.12.2026)
+
+- **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.
+- **Lange Aufnahmen:** Teile von höchstens 10 min (19,2 MB, Grenze der API 25 MB), Texte werden verbunden.
+- **Gelesen, nicht geraten (OpenAI-Seiten vom 20.12.2026):** `gpt-transcribe` nimmt `response_format` `json` (`text` ist nur für whisper-1 belegt) und `languages` statt `language`; `json_schema` für `gpt-6-luna` ist nicht belegt. Deshalb: JSON aus der Antwort ziehen (erste `{` bis letzte `}`), Einträge prüfen und kürzen. `languages` sendet das Gerät vorerst nicht (Kodierung des Arrays im Multipart ist nicht belegt), die Erkennung läuft automatisch; die Spracheinstellung kommt mit Nr. 7.
+- **Fehler:** 401 und 403: Schlüssel abgelehnt, Durchlauf endet. 429, 5xx, Netzfehler: nächster Durchlauf. Andere 4xx oder unbrauchbare Antworten: `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+- **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
+- **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
+- **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
+- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
+- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; SNTP ist nicht eingebaut.
+
+### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
+
+| Aufgabe | Modell | Preis | Hinweis |
+|---|---|---|---|
+| Transkription | `gpt-transcribe` über `/v1/audio/transcriptions` | 0,0045 USD je Minute | Nachfolger von whisper-1, gpt-4o-transcribe und gpt-4o-mini-transcribe, die am 26.02.2027 abgeschaltet werden. Dateien bis 25 MB; die Parameter `languages` (statt `language`), `keywords` und `prompt` gelten für dieses Modell |
+| Einordnung (Aufgaben, Termine, Titel) | günstigstes Text-Modell der mini/nano-Klasse, derzeit `gpt-6-luna` | 0,10 USD Eingabe, 0,50 USD Ausgabe je 1 Mio. Token | JSON-Schema-Ausgabe ist **nicht geprüft**; vor der Festlegung die Modellseite lesen |
+| Sprachausgabe | **offen** | je Token statt je Minute | tts-1, tts-1-hd und gpt-4o-mini-tts werden am **06.01.2027** abgeschaltet (Nachfolger laut OpenAI: das Realtime-Modell `gpt-realtime-2.1-mini`, 20 USD je 1 Mio. Audio-Ausgabe-Token). Ein REST-Endpunkt für die Nachfolger ist nicht bestätigt |
+
+Folgen für den Entwurf: Die Modellnamen stehen in der Konfiguration, nicht im Code, weil OpenAI Modelle im Halbjahrestakt abschaltet. Eine Sprachausgabe über die Realtime-API braucht eine Websocket-Verbindung vom Gerät und ist deutlich aufwendiger als ein einzelner HTTP-Aufruf; bis geklärt ist, wie das Gerät antwortet (Display, Ton aus der Konserve oder OpenAI-Stimme), bleibt Nr. 5 der To-do-Liste offen.
+
+Quellen: developers.openai.com/api/docs/pricing, developers.openai.com/api/docs/deprecations, developers.openai.com/api/docs/guides/speech-to-text.
 
 ## Quellen
 

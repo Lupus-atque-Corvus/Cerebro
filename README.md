@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Das Erinnerungsgerät, das du selbst baust.</b><br>
-  Ein Tastendruck nimmt auf. Dein eigener Rechner hört zu, schreibt mit und erinnert dich. Keine Cloud, kein Abo.
+  Ein Tastendruck nimmt auf. Das Gerät schreibt mit und erinnert dich, mit deinem eigenen OpenAI-Schlüssel. Kein Abo bei uns.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <img alt="Status Prototyp" src="https://img.shields.io/badge/Status-Passprobe%203D--Druck-2a2c30?style=flat-square">
   <img alt="ESP32-S3" src="https://img.shields.io/badge/MCU-ESP32--S3-2a2c30?style=flat-square">
   <img alt="Firmware Rust" src="https://img.shields.io/badge/Firmware-Rust%20%C2%B7%20esp--idf--svc-2a2c30?style=flat-square">
-  <img alt="Lokal" src="https://img.shields.io/badge/Auswertung-lokal-2a2c30?style=flat-square">
+  <img alt="Auswertung über OpenAI" src="https://img.shields.io/badge/Auswertung-OpenAI%20(eigener%20Schl%C3%BCssel)-2a2c30?style=flat-square">
   <img alt="Lizenz CC BY-NC 4.0" src="https://img.shields.io/badge/Lizenz-CC%20BY--NC%204.0-2a2c30?style=flat-square">
 </p>
 
@@ -30,7 +30,7 @@
 
 ## Was Cerebro ist
 
-Cerebro ist ein kleines Gerät zum Umhängen, 40 × 54 × 17 mm groß, das Kunststoffgehäuse wiegt rund 12 g. Es nimmt Gedanken, Gespräche und Notizen auf, sobald du die orangefarbene REC-Taste drückst, und bestätigt mit einem kurzen Vibrationsimpuls. Die Aufnahme landet zuerst auf der microSD-Karte im Gerät. Wenn Cerebro wieder im WLAN ist, holt dein eigener PC die Aufnahmen ab, schreibt sie als Text mit, fasst sie zusammen und macht sie durchsuchbar. Auf dem E-Paper-Display stehen danach die Dinge, die heute wichtig sind.
+Cerebro ist ein kleines Gerät zum Umhängen, 40 × 54 × 17 mm groß, das Kunststoffgehäuse wiegt rund 12 g. Es nimmt Gedanken, Gespräche und Notizen auf, sobald du die orangefarbene REC-Taste drückst, und bestätigt mit einem kurzen Vibrationsimpuls. Die Aufnahme landet zuerst auf der microSD-Karte im Gerät. Wenn Cerebro im WLAN ist, schickt es die Aufnahme mit deinem eigenen OpenAI-Schlüssel zur Transkription und Einordnung an OpenAI, ohne PC dazwischen (siehe [Datenschutz](#datenschutz)). Ein PC-Host zum Sichern und Durchsuchen ist optional. Auf dem E-Paper-Display stehen danach die Dinge, die heute wichtig sind.
 
 **Stand Dezember 2026:** Hardware Rev H ist konstruiert und als 3D-Druck-Passprobe bereit, die Firmware entsteht gerade. Die beschriebenen Funktionen sind das Ziel von Version 1.
 
@@ -56,7 +56,7 @@ Alles, was du zum Nachbauen brauchst, liegt in diesem Repository: Gehäuse als S
 | **Ein Knopf, eine Aufnahme** | REC seitlich, groß und gerillt: auch in der Jackentasche blind zu finden. HOCH und RUNTER auf der anderen Seite. |
 | **Spürbare Rückmeldung** | Vibrationsmotor und Status-LED bestätigen Start und Stopp. Das E-Paper zeigt Ruhe-Inhalte, keine Menüs. |
 | **Anzeige ohne Dauerstrom** | Das E-Paper hält sein Bild ohne Energie: Tagesbriefing, To-dos, Zeit der letzten Synchronisation. |
-| **Deine Daten bleiben bei dir** | Transkription und Auswertung laufen auf deinem PC oder Heimserver, zum Beispiel mit whisper.cpp und einem lokalen Sprachmodell. |
+| **Du kontrollierst die Daten** | Aufnahmen liegen zuerst auf der microSD-Karte. Zur Auswertung gehen Ton und Text an OpenAI, nur mit deinem Schlüssel und nach deiner Bestätigung. Ohne Schlüssel verlässt nichts das Gerät. Details unter [Datenschutz](#datenschutz). |
 | **Laden ohne Fummeln** | Gerät in die Ladeschale stellen, vier Magnete richten es aus, zwei Federkontakte laden. USB-C geht weiterhin. |
 | **Robust zum Umhängen** | Gedichtetes Gehäuse gegen Staub und Spritzwasser, feste Öse unten links, Halskordel mit Sollbruch-Verbinder. |
 | **Offen bis zur letzten Schraube** | CAD als Python-Code, alle Maße dokumentiert, Kaufteile mit Herstellernummer. |
@@ -201,6 +201,18 @@ Wichtig für die Firmware: GPIO17 sofort nach dem Start auf HIGH setzen und im D
 - [ ] Host: Transkription und Auswertung, Handy-App und Web-Oberfläche
 - [ ] CNC-Aluminium-Gehäuse mit Antennenfenster
 - [ ] Version 2: eigenes Mainboard und größeres E-Paper
+
+## Datenschutz
+
+Cerebro wertet Aufnahmen nicht lokal aus. Sobald du einen OpenAI-Schlüssel auf der Einrichtungsseite des Geräts gespeichert und den Hinweis dort bestätigt hast, gilt:
+
+- **Ton und Text verlassen das Gerät.** Jede Aufnahme geht zur Transkription an OpenAI (`gpt-transcribe`), der Text zur Einordnung in Aufgaben und Termine ebenfalls (`gpt-6-luna`). Wie OpenAI die Daten aufbewahrt und verwendet, regeln dessen Bedingungen für die API; lies sie vor der Nutzung.
+- **Der Schlüssel liegt unverschlüsselt im Gerät** (NVS-Speicher). Wer das Gerät hat und den Flash ausliest, kommt an ihn. Lege deshalb im OpenAI-Konto ein Kostenlimit und einen eigenen Schlüssel nur für Cerebro an und widerrufe ihn bei Verlust.
+- **Kosten** entstehen bei dir, bei OpenAI. Das Gerät zählt Aufnahmeminuten und schätzt die Kosten des Monats; die Zahl steht auf der Einrichtungsseite und ist nur ein Anhaltswert.
+- **Ohne Schlüssel** bleibt alles auf der Karte. Der Schlüssel lässt sich auf der Einrichtungsseite oder über die Konsole (`schluessel -`) löschen.
+- **Aufnahmen anderer Personen** ohne deren Wissen sind in Deutschland strafbar (siehe unten). Wer sie danach an OpenAI schickt, gibt sie zusätzlich an Dritte weiter.
+
+Das ist keine Rechtsberatung.
 
 ## Sicherheit und Recht
 

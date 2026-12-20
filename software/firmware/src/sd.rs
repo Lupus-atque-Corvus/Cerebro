@@ -22,6 +22,20 @@ pub struct Sd {
     _card: Card,
 }
 
+/// Größe und freier Platz des eingehängten Volumes in Byte (Konsole `karte`).
+///
+/// Zeigt die Größe der Partition, die FAT gemountet hat, nicht die der Karte.
+#[must_use]
+pub fn space() -> Option<(u64, u64)> {
+    let path = c"/sdcard";
+    let (mut total, mut free) = (0u64, 0u64);
+    // SAFETY: Pfad ist NUL-terminiert, beide Zeiger zeigen auf lebende u64.
+    let ok =
+        unsafe { esp_idf_svc::sys::esp_vfs_fat_info(path.as_ptr(), &raw mut total, &raw mut free) }
+            == esp_idf_svc::sys::ESP_OK;
+    ok.then_some((total, free))
+}
+
 /// Hängt die Karte ein.
 ///
 /// # Errors

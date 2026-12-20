@@ -14,7 +14,7 @@ use std::io::Read as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cerebro_core::manifest::Manifest;
 use esp_idf_svc::eventloop::EspSystemEventLoop;
@@ -58,11 +58,26 @@ pub struct Status {
     pub connected: AtomicBool,
     /// Neues Manifest liegt auf der Karte.
     pub manifest_loaded: AtomicBool,
+    /// Einrichtung angefordert oder aktiv (bis sie endet).
+    pub setup_active: AtomicBool,
+    /// Einrichtungs-WLAN läuft, Zugang steht in [`crate::einrichtung::access`].
+    pub setup_ready: AtomicBool,
+    /// Einrichtung soll enden.
+    pub setup_cancel: AtomicBool,
+}
+
+/// Auftrag an den Netz-Thread.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Cmd {
+    /// Aufnahmen hochladen und Manifest holen.
+    Wake,
+    /// Einrichtungs-WLAN öffnen.
+    Setup,
 }
 
 /// Griff der Hauptschleife auf den Netz-Thread.
 pub struct Netz {
-    tx: Sender<()>,
+    tx: Sender<Cmd>,
     /// Gemeinsamer Zustand.
     pub status: Arc<Status>,
 }
@@ -83,39 +98,80 @@ impl Netz {
             EspWifi::new(modem, sysloop.clone(), Some(nvs.clone()))?,
             sysloop,
         )?;
-        let settings = EspNvs::new(nvs, "cerebro", true)?;
+        let settings = EspNvs::new(nvs.clone(), "cerebro", true)?;
         let status = Arc::new(Status::default());
         let (tx, rx) = channel();
         let thread_status = Arc::clone(&status);
         std::thread::Builder::new()
             .name("netz".into())
             .stack_size(24 * 1024)
-            .spawn(move || run(wifi, &settings, &rx, &recording, &thread_status))?;
+            .spawn(move || run(wifi, &settings, &nvs, &rx, &recording, &thread_status))?;
         // Erster Durchlauf gleich nach dem Start.
-        let _ = tx.send(());
+        let _ = tx.send(Cmd::Wake);
         Ok(Self { tx, status })
     }
 
     /// Weckt den Thread, etwa nach einer gespeicherten Aufnahme.
     pub fn wake(&self) {
-        let _ = self.tx.send(());
+        let _ = self.tx.send(Cmd::Wake);
+    }
+
+    /// Öffnet das Einrichtungs-WLAN (Menü „WLAN“ oder Konsole `einrichtung`).
+    pub fn setup(&self) {
+        self.status.setup_cancel.store(false, Ordering::SeqCst);
+        self.status.setup_active.store(true, Ordering::SeqCst);
+        let _ = self.tx.send(Cmd::Setup);
+    }
+
+    /// Schaltet den Funk sofort ab, wenn eine Aufnahme beginnt: Laufende Verbindungen im
+    /// Netz-Thread scheitern, der Thread räumt danach selbst auf. Kein Funk neben dem Mikrofon.
+    pub fn radio_off(&self) {
+        // SAFETY: Der ESP-IDF-Aufruf ist von jedem Task aus erlaubt; ein Fehler (Funk war
+        // schon aus) ist harmlos.
+        let _ = unsafe { esp_idf_svc::sys::esp_wifi_stop() };
+    }
+
+    /// Beendet die Einrichtung vorzeitig.
+    pub fn cancel_setup(&self) {
+        self.status.setup_cancel.store(true, Ordering::SeqCst);
     }
 }
 
 fn run(
     mut wifi: BlockingWifi<EspWifi<'static>>,
     settings: &EspNvs<NvsDefault>,
-    rx: &Receiver<()>,
+    nvs: &EspDefaultNvsPartition,
+    rx: &Receiver<Cmd>,
     recording: &AtomicBool,
     status: &Status,
 ) {
+    // Bis wann die KI nach einem Fehler pausiert (Schlüssel, Guthaben, Server).
+    let mut ki_pause: Option<Instant> = None;
     loop {
-        match rx.recv_timeout(PERIOD) {
-            Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+        let (mut setup, mut wake) = match rx.recv_timeout(PERIOD) {
+            Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Wake),
+            Err(RecvTimeoutError::Timeout) => (false, true),
             Err(RecvTimeoutError::Disconnected) => return,
-        }
+        };
         // Mehrere Weckrufe auf einmal zählen als einer.
-        while rx.try_recv().is_ok() {}
+        while let Ok(cmd) = rx.try_recv() {
+            setup |= cmd == Cmd::Setup;
+            wake |= cmd == Cmd::Wake;
+        }
+        if setup {
+            if recording.load(Ordering::SeqCst) {
+                warn!("Einrichtung: Aufnahme läuft, kein Funk");
+            } else if let Err(err) = crate::einrichtung::run(&mut wifi, nvs, status, recording) {
+                warn!("Einrichtung gescheitert: {err}");
+            }
+            // Auch nach einem Fehler: Das Einrichtungs-WLAN darf nicht stehen bleiben.
+            let _ = wifi.stop();
+            status.setup_ready.store(false, Ordering::SeqCst);
+            status.setup_active.store(false, Ordering::SeqCst);
+            if !wake {
+                continue;
+            }
+        }
         let pending = pending_recordings();
         status.pending.store(
             u16::try_from(pending.len()).unwrap_or(u16::MAX),
@@ -124,39 +180,57 @@ fn run(
         if recording.load(Ordering::SeqCst) {
             continue;
         }
-        let Some(host) = host(settings) else {
+        let host = host(settings);
+        let ki_config = crate::ki::config(settings);
+        // Wartende KI-Aufträge nur zählen, wenn ein Schlüssel da ist (Kartenzugriff sparen).
+        let ki_ready = ki_pause.is_none_or(|t| Instant::now() >= t);
+        let ki_todo = if ki_config.is_some() && ki_ready {
+            crate::ki::pending()
+        } else {
+            Vec::new()
+        };
+        if host.is_none() && ki_todo.is_empty() {
             if !pending.is_empty() {
                 info!("Netz: kein Host eingerichtet (Konsole: host <url> <token>)");
             }
             continue;
-        };
+        }
         if !connect(&mut wifi, settings) {
             continue;
         }
         status.connected.store(true, Ordering::Relaxed);
-        let mut left = pending.len();
-        for (json, wav) in &pending {
-            if recording.load(Ordering::SeqCst) {
-                info!("Netz: Aufnahme läuft, Upload unterbrochen");
-                break;
-            }
-            match upload(&host, json, wav) {
-                Ok(id) => {
-                    left -= 1;
-                    info!("Netz: {id} hochgeladen");
-                }
-                Err(err) => {
-                    warn!("Netz: Upload {json} gescheitert: {err}");
+        if let Some(host) = &host {
+            let mut left = pending.len();
+            for (json, wav) in &pending {
+                if recording.load(Ordering::SeqCst) {
+                    info!("Netz: Aufnahme läuft, Upload unterbrochen");
                     break;
                 }
+                match upload(host, json, wav) {
+                    Ok(id) => {
+                        left -= 1;
+                        info!("Netz: {id} hochgeladen");
+                    }
+                    Err(err) => {
+                        warn!("Netz: Upload {json} gescheitert: {err}");
+                        break;
+                    }
+                }
+            }
+            status
+                .pending
+                .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
+            match load_manifest(host) {
+                Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
+                Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
             }
         }
-        status
-            .pending
-            .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
-        match load_manifest(&host) {
-            Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
-            Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
+        if let Some(cfg) = &ki_config
+            && !ki_todo.is_empty()
+            && !recording.load(Ordering::SeqCst)
+        {
+            ki_pause =
+                crate::ki::run(cfg, settings, &ki_todo, recording).map(|w| Instant::now() + w);
         }
         let _ = wifi.disconnect();
         let _ = wifi.stop();
@@ -170,8 +244,9 @@ struct Host {
     token: String,
 }
 
-fn get_str(settings: &EspNvs<NvsDefault>, key: &str) -> Option<String> {
-    let mut buf = [0u8; 200];
+pub(crate) fn get_str(settings: &EspNvs<NvsDefault>, key: &str) -> Option<String> {
+    // 256 Byte: der NVS-Aufruf braucht Platz für das NUL, Werte sind bis 200 Zeichen lang.
+    let mut buf = [0u8; 256];
     settings
         .get_str(key, &mut buf)
         .ok()
@@ -212,23 +287,27 @@ fn connect(wifi: &mut BlockingWifi<EspWifi<'static>>, settings: &EspNvs<NvsDefau
             },
             ..Default::default()
         });
-        let mut attempt = || -> Res<()> {
-            wifi.set_configuration(&config)?;
-            if !wifi.is_started()? {
-                wifi.start()?;
-            }
-            wifi.connect()?;
-            wifi.wait_netif_up()?;
-            Ok(())
-        };
-        match attempt() {
-            Ok(()) => {
-                info!("Netz: verbunden mit Netz {slot}");
-                return true;
-            }
-            Err(err) => {
-                warn!("Netz: Netz {slot} nicht erreichbar: {err}");
-                let _ = wifi.disconnect();
+        // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
+        // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
+        for try_no in 1..=2 {
+            let mut attempt = || -> Res<()> {
+                wifi.set_configuration(&config)?;
+                if !wifi.is_started()? {
+                    wifi.start()?;
+                }
+                wifi.connect()?;
+                wifi.wait_netif_up()?;
+                Ok(())
+            };
+            match attempt() {
+                Ok(()) => {
+                    info!("Netz: verbunden mit Netz {slot}");
+                    return true;
+                }
+                Err(err) => {
+                    warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
+                    let _ = wifi.disconnect();
+                }
             }
         }
     }
@@ -403,6 +482,16 @@ pub fn console(line: &str, settings: &EspNvs<NvsDefault>) -> bool {
         match result {
             Ok(what) => info!("Konsole: WLAN {slot} {what}"),
             Err(err) => warn!("Konsole: WLAN {slot} nicht gespeichert: {err}"),
+        }
+        return true;
+    }
+    if line == "schluessel -" {
+        match settings
+            .remove("openai_key")
+            .and(settings.remove("datenschutz_ok"))
+        {
+            Ok(_) => info!("Konsole: OpenAI-Schlüssel gelöscht"),
+            Err(err) => warn!("Konsole: Schlüssel nicht gelöscht: {err}"),
         }
         return true;
     }

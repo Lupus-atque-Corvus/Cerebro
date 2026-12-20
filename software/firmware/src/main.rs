@@ -4,13 +4,17 @@
 //! gehen über die Gestenerkennung in die Oberfläche (`cerebro-core`).
 
 mod anzeige;
+mod audio;
 mod aufnahme;
 mod board;
 mod bus;
 mod display_messung;
+mod einrichtung;
 mod energie;
 mod epd_hw;
 mod ident;
+mod ki;
+mod ki_antwort;
 mod konsole;
 mod netz;
 mod plugins;
@@ -26,10 +30,11 @@ use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_perc
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
+use cerebro_core::ui::data::SetupAccess;
 use cerebro_core::ui::data::{Controller, PowerSwitch};
 use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
-use cerebro_core::ui::state::{Action, Event, Screen, Ui};
+use cerebro_core::ui::state::{Action, Event, MessageKind, Screen, Ui};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
@@ -240,6 +245,7 @@ fn run(
         plugins: &[],
         default_plugin: 0,
         active: false,
+        setup: None,
     };
     anzeige.submit(request);
     let mut next_status = Instant::now() + STATUS_INTERVAL;
@@ -251,8 +257,23 @@ fn run(
     let motor_timer =
         LedcTimerDriver::new(p.ledc.timer0, &TimerConfig::new().frequency(5.kHz().into()))?;
     let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
-    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor)?;
-    let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone());
+    let audio = audio::Audio::open(
+        p.i2s0,
+        (
+            p.pins.gpio14,
+            p.pins.gpio15,
+            p.pins.gpio38,
+            p.pins.gpio16,
+            p.pins.gpio45,
+            p.pins.gpio42,
+            p.pins.gpio46,
+        ),
+        &bus,
+    )
+    .inspect_err(|err| warn!("Audio nicht verfügbar, Aufnahme mit Prüfquelle: {err}"))
+    .ok();
+    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor, audio.clone())?;
+    let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone(), audio.clone());
     if let Some(loaded) = plugins::load() {
         apply_plugins(loaded, &mut request, &mut recording);
         anzeige.submit(request);
@@ -303,6 +324,8 @@ fn run(
     });
 
     let mut ui = Ui::new();
+    let mut console_setup = false;
+    let mut setup_screen_before = false;
     let mut recognizer = Recognizer::new();
     let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
     let mut pwr_armed = false;
@@ -362,6 +385,17 @@ fn run(
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),
+                        "quelle zaehler" => recording.use_ramp = true,
+                        "quelle mikro" => recording.use_ramp = false,
+                        "ton start" | "ton fehler" => {
+                            if let Some(a) = &audio {
+                                a.tone(if line.ends_with("start") {
+                                    cerebro_core::feedback::Tone::Start
+                                } else {
+                                    cerebro_core::feedback::Tone::Error
+                                });
+                            }
+                        }
                         // Prüfung F8: Herunterfahren wie mit PWR, Wecken nach 15 s.
                         "aus" => {
                             recording.action(Action::StopRecording, now, &mut feedback);
@@ -372,6 +406,19 @@ fn run(
                     }
                 }
                 None if netz::console(&line, &settings) => {}
+                None if ki::console(&line, &settings, &|| {
+                    if let Some(n) = &netz {
+                        n.wake();
+                    }
+                }) => {}
+                // Prüfung Einrichtungsseite ohne Menü; Zugang erscheint im Log.
+                None if line.trim() == "einrichtung" => match &netz {
+                    Some(n) => {
+                        console_setup = true;
+                        n.setup();
+                    }
+                    None => warn!("Konsole: kein WLAN-Treiber"),
+                },
                 // Manifest ohne WLAN von Hand setzen (Einrichtung, Prüfung F7).
                 None if line.trim().starts_with("manifest ") => {
                     match plugins::store(line.trim()["manifest ".len()..].trim()) {
@@ -382,6 +429,19 @@ fn run(
                         None => warn!("Konsole: Manifest ungültig oder nicht gespeichert"),
                     }
                 }
+                // Prüfung Wiedergabe: WAV von der Karte über den Lautsprecher.
+                None if line.trim().starts_with("spiele ") => match &audio {
+                    Some(a) => a.play_wav(line.trim()["spiele ".len()..].trim()),
+                    None => warn!("Konsole: kein Codec"),
+                },
+                None if line.trim() == "karte" => match sd::space() {
+                    Some((total, free)) => info!(
+                        "Karte: Volume {} MB, frei {} MB",
+                        total / 1_048_576,
+                        free / 1_048_576
+                    ),
+                    None => warn!("Karte: Größe nicht lesbar (nicht eingehängt?)"),
+                },
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
                 }
@@ -417,13 +477,25 @@ fn run(
                 feedback.cue(Cue::KeyClick, now);
             }
             if let Some(action) = output.action {
+                if action == Action::StartWifiSetup
+                    && let Some(n) = &netz
+                {
+                    n.setup();
+                }
                 ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
             }
             changed = true;
         }
         ui_events.extend(recording.poll(now, &mut feedback));
-        recording_flag.store(recording.is_busy(), Ordering::SeqCst);
+        // Beginnt eine Aufnahme, geht der Funk sofort aus (CLAUDE.md: kein Funk beim Aufnehmen).
+        let busy = recording.is_busy();
+        if recording_flag.swap(busy, Ordering::SeqCst) != busy
+            && busy
+            && let Some(n) = &netz
+        {
+            n.radio_off();
+        }
         for event in ui_events {
             if event == Event::RecordingSaved
                 && let Some(n) = &netz
@@ -458,6 +530,37 @@ fn run(
                 request.pending = pending;
                 changed = true;
             }
+            // Einrichtungs-WLAN: Zugang aufs Display, Ende, wenn der Bildschirm verlassen wird.
+            let access = n
+                .status
+                .setup_ready
+                .load(Ordering::SeqCst)
+                .then(einrichtung::access)
+                .flatten()
+                .map(|a| SetupAccess {
+                    ssid: a.ssid.as_str(),
+                    password: a.password.as_str(),
+                });
+            if access != request.setup {
+                request.setup = access;
+                changed = true;
+                if let (Some(a), true) = (access, console_setup) {
+                    // Nur für die Prüfung über die Konsole; auf dem Display steht es ohnehin.
+                    info!(
+                        "Einrichtung (Konsole): WLAN {} Passwort {}",
+                        a.ssid, a.password
+                    );
+                    console_setup = false;
+                }
+            }
+            let on_setup_screen = ui.screen() == Screen::Message(MessageKind::WifiSetup);
+            if setup_screen_before
+                && !on_setup_screen
+                && n.status.setup_active.load(Ordering::SeqCst)
+            {
+                n.cancel_setup();
+            }
+            setup_screen_before = on_setup_screen;
         }
         if changed || ui.screen() != request.screen {
             request.screen = ui.screen();
@@ -603,7 +706,9 @@ fn apply_action(
         Action::StartRecording { .. }
         | Action::StopRecording
         | Action::SetMarker
-        | Action::TogglePause => return,
+        | Action::TogglePause
+        // Einrichtung: `netz::Netz::setup`
+        | Action::StartWifiSetup => return,
         other => {
             warn!("Aktion {other:?} ist noch nicht umgesetzt (F4 bis F7)");
             return;

@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cerebro_core::ui::data::{Controller, Date, Header, Info, PowerSwitch, Settings, Time, UiData};
+use cerebro_core::ui::data::{
+    Controller, Date, Header, Info, PowerSwitch, Settings, SetupAccess, Time, UiData,
+};
 use cerebro_core::ui::display::{
     Capabilities, Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner,
 };
@@ -90,6 +92,8 @@ pub struct Request {
     pub default_plugin: usize,
     /// Das Gerät wird gerade bedient, dann gilt die 180-s-Grenze nicht.
     pub active: bool,
+    /// Zugang zum Einrichtungs-WLAN, solange es läuft.
+    pub setup: Option<SetupAccess<'static>>,
 }
 
 struct Shared {
@@ -190,7 +194,15 @@ fn task(
     let count = nvs.get_u32("refreshes")?.unwrap_or(0);
     info!("Anzeige: bisher {count} Refreshs in NVS");
 
-    bus::with(bus, crate::uhr::init);
+    bus::with(bus, |i2c| {
+        crate::uhr::init(i2c);
+        // Systemzeit für TLS (Zertifikatsprüfung) und die Monatszähler; vor dem ersten Refresh,
+        // damit die Sperre zwischen Refreshs nie über einen Zeitsprung rechnet.
+        match crate::uhr::read(i2c) {
+            Some(now) => crate::ki::set_system_clock(&now),
+            None => warn!("Uhr: nicht lesbar, Systemzeit bleibt ungestellt"),
+        }
+    });
     // „Stand“: Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr.
     let mut stand: Option<Time> = None;
     let mut last_today: Option<Date> = None;
@@ -395,6 +407,7 @@ pub fn ui_data(request: &Request, header: Header, today: Option<Date>) -> UiData
             free_heap_kb: request.free_heap_kb,
             ip: None,
             host: None,
+            setup: request.setup,
         },
     }
 }
