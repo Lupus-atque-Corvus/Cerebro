@@ -10,7 +10,7 @@
 //! sie Teile des Schlüssels enthalten können. Transkripte stehen nie im Log.
 //!
 //! Konsole: `ki` (jetzt verarbeiten), `ki-kosten`, `ki-basis <url>|-`, `ki-modell stt|chat <name>|-`,
-//! `ki-fehler-loeschen` (gesperrte Aufnahmen noch einmal versuchen).
+//! `ki-fehler-loeschen` (gesperrte Aufnahmen noch einmal versuchen), `ki-neu` (alle Ergebnisse löschen, Zähler auf null).
 //!
 //! Kein Funk während der Aufnahme: Beginnt eine, schaltet die Hauptschleife das WLAN hart ab
 //! ([`crate::netz::Netz::radio_off`]); laufende Aufrufe scheitern sofort und der Durchlauf
@@ -517,8 +517,8 @@ pub fn usage_text(settings: &EspNvs<NvsDefault>) -> String {
     )
 }
 
-/// Alle Aufnahmen mit einer Sperre `<id>.ki-fehler` wieder freigeben.
-fn clear_marks() -> usize {
+/// Löscht Dateien neben den Aufnahmen, deren Name auf eines der Enden passt; liefert die Zahl.
+fn remove_derived(endings: &[&str]) -> usize {
     let Ok(days) = fs::read_dir(format!("{}/aufnahmen", root())) else {
         return 0;
     };
@@ -529,8 +529,8 @@ fn clear_marks() -> usize {
         };
         for file in files.flatten() {
             let path = file.path();
-            if path.extension().is_some_and(|e| e == "ki-fehler") && fs::remove_file(&path).is_ok()
-            {
+            let name = path.to_string_lossy();
+            if endings.iter().any(|e| name.ends_with(e)) && fs::remove_file(&path).is_ok() {
                 n += 1;
             }
         }
@@ -550,7 +550,17 @@ pub fn console(line: &str, settings: &EspNvs<NvsDefault>, wake: &dyn Fn()) -> bo
         return true;
     }
     if line == "ki-fehler-loeschen" {
-        info!("KI: {} Sperren aufgehoben", clear_marks());
+        info!("KI: {} Sperren aufgehoben", remove_derived(&[".ki-fehler"]));
+        return true;
+    }
+    // Prüfhilfe: Transkripte und Einordnungen löschen, die Aufnahmen bleiben. Danach wird alles
+    // noch einmal an OpenAI gesendet und bezahlt.
+    if line == "ki-neu" {
+        let n = remove_derived(&[".txt", ".einordnung.json", ".ki-fehler"]);
+        for key in ["k_monat", "k_stt", "k_in", "k_out"] {
+            let _ = settings.remove(key);
+        }
+        info!("KI: {n} Ergebnisdateien gelöscht, Kostenzähler auf null, die Aufnahmen bleiben");
         return true;
     }
     let (key, value) = if let Some(v) = line.strip_prefix("ki-basis ") {

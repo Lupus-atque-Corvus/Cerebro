@@ -287,23 +287,27 @@ fn connect(wifi: &mut BlockingWifi<EspWifi<'static>>, settings: &EspNvs<NvsDefau
             },
             ..Default::default()
         });
-        let mut attempt = || -> Res<()> {
-            wifi.set_configuration(&config)?;
-            if !wifi.is_started()? {
-                wifi.start()?;
-            }
-            wifi.connect()?;
-            wifi.wait_netif_up()?;
-            Ok(())
-        };
-        match attempt() {
-            Ok(()) => {
-                info!("Netz: verbunden mit Netz {slot}");
-                return true;
-            }
-            Err(err) => {
-                warn!("Netz: Netz {slot} nicht erreichbar: {err}");
-                let _ = wifi.disconnect();
+        // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
+        // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
+        for try_no in 1..=2 {
+            let mut attempt = || -> Res<()> {
+                wifi.set_configuration(&config)?;
+                if !wifi.is_started()? {
+                    wifi.start()?;
+                }
+                wifi.connect()?;
+                wifi.wait_netif_up()?;
+                Ok(())
+            };
+            match attempt() {
+                Ok(()) => {
+                    info!("Netz: verbunden mit Netz {slot}");
+                    return true;
+                }
+                Err(err) => {
+                    warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
+                    let _ = wifi.disconnect();
+                }
             }
         }
     }

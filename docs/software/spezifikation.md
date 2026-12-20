@@ -348,7 +348,9 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 - **Fehler:** 401 und 403: Schlüssel abgelehnt, Durchlauf endet. 429, 5xx, Netzfehler: nächster Durchlauf. Andere 4xx oder unbrauchbare Antworten: `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
 - **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
 - **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
-- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; SNTP ist nicht eingebaut.
+- **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
+- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
+- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; SNTP ist nicht eingebaut.
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
 
