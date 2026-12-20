@@ -81,6 +81,8 @@ Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
 | Einstellungen | Drehung, Einschalter Taster/Schieber, Ansagen an/aus, Display-Controller, Zurück |
 | Info | Firmware-Version, freier Speicher, IP-Adresse, Host-Adresse |
 
+Gestaltung seit 20.12.2026: Entwurf 1 „Etikett auf Perforation“ (nur Schwarz-Weiß, Raster 4 px, Perforationslinien oben und unten, Etiketten für Gruppen, Tastensymbole statt „HOCH:“ in der Fußzeile). Die Maße stehen im Maßblatt des Designers (`C:\dev\cerebro-design\ergebnis\MASSBLATT.md`); `render.rs` setzt sie pixelgenau um, die Vorschau stimmt Bild für Bild mit den Soll-Bildern überein. Schriften: Bitmap-Atlanten aus `software/cerebro-core/fonts/`, erzeugt von `software/tools/schriften/bdf_zu_monofont.py`; feste Texte (derzeit nur Deutsch) in `ui/strings.rs`.
+
 Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff. Das Werkzeug `software/tools/ui-vorschau` rendert alle Bildschirme mit Beispieldaten als PNG. Ob ein Refresh während einer Aufnahme im Mikrofon hörbar ist (Aufnahme-Bildschirm beim Start, Wechsel auf PAUSE), wird am Board geprüft, sobald die Aufnahme läuft (F3; Auftrag Display, Teil 2, Bildschirm Aufnahme).
 
 ## 3. Bedienung

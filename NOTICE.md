@@ -33,6 +33,10 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - Flash- und PSRAM-Einstellungen in `software/firmware/sdkconfig.defaults` und die ADC-Einstellung der Akkumessung, übernommen aus den ESP-IDF-Beispielen 01, 08 und 09 des Repos waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f (Apache-2.0, Waveshare)
 - Befehlsfolge des E-Paper-Treibers `software/cerebro-epd` (E9 01, PON, DTM, DRF, POF, DSLP und die schnelle Folge EF/F6/E0/E6/A5): eigene Umsetzung nach SSD2681-Datenblatt und Spezifikation GDEM0154F61H (Good Display); die Bytefolge ist belegt durch Waveshare `epd1in54g_V2.py` (MIT, Waveshare). Der Beispielcode von Good Display (ohne Lizenzangabe) diente nur als Referenz, es ist nichts übernommen.
 - `docs/software/waveform/werk-mtp.bin`: Auslesung des MTP des eigenen Panels (Werks-Waveform von Good Display), nur zur Sicherung, nicht zur Weitergabe als Bauteil dieses Projekts gedacht; Rechte liegen beim Hersteller.
+- Schriften der Geräte-Oberfläche in `software/cerebro-core/fonts/` (BDF-Quellen und daraus erzeugte `.raw`-Atlanten, per `software/tools/schriften/bdf_zu_monofont.py` ohne Änderung der Glyphen umgesetzt):
+  - Misc Fixed 6x10 (`fixed-6x10.bdf`) und 7x13 (`fixed-7x13.bdf`), X11 misc-fixed, BDF aus https://github.com/olikraus/u8g2 (`tools/font/bdf/`), Public Domain (Vermerk in den Dateien: „Public domain font. Share and enjoy.“)
+  - Spleen 8x16, 12x24 und 16x32 (`spleen-*.bdf`), Version 2.1.0, https://github.com/fcambus/spleen, Copyright (c) 2018-2024 Frederic Cambus, BSD 2-Clause, Lizenztext in `software/cerebro-core/fonts/SPLEEN-LICENSE.txt`
+- Gestaltung der Geräte-Oberfläche (Entwurf 1 „Etikett auf Perforation“): Auftragsarbeit für dieses Projekt, Maßblatt und Referenzrenderer vom 20.12.2026
 - axum und tokio (MIT) im Host `cerebro-host`, über Cargo eingebunden
 - reqwest (MIT oder Apache-2.0) im Host `cerebro-host` für die OpenAI-API, über Cargo eingebunden
 - serde_json (MIT oder Apache-2.0) im Host `cerebro-host` und in der Firmware `cerebro-fw`, über Cargo eingebunden

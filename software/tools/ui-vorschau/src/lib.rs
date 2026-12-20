@@ -93,7 +93,7 @@ pub fn sample_data() -> UiData<'static> {
         }),
         briefing: "Drei Termine heute, der erste um 14:30. Zwei Aufgaben sind fällig. \
                    Morgen früh Frost, Fahrrad bleibt stehen. Im Labor wartet die \
-                   Display-Messung auf das Foto vom Panel.",
+                   Lieferung vom Montag.",
         plugins: &PLUGINS,
         default_plugin: 0,
         tasks: &TASKS,
@@ -105,7 +105,7 @@ pub fn sample_data() -> UiData<'static> {
         },
         info: Info {
             firmware: "0.1.0 (F0)",
-            free_heap_kb: 312,
+            free_heap_kb: 142,
             ip: Some("192.168.178.42"),
             host: Some("192.168.178.20:8080"),
             setup: None,
@@ -155,7 +155,7 @@ pub fn scenes() -> Vec<Scene> {
         rotate_180: true,
         power_switch: PowerSwitch::Slider,
         announcements: true,
-        controller: Controller::Jd79660,
+        controller: Controller::Ssd1681,
     };
     let scene = |name, title, screen, data| Scene {
         name,
@@ -193,7 +193,7 @@ pub fn scenes() -> Vec<Scene> {
             "06-aufnahme-pause",
             "Aufnahme pausiert",
             Screen::Recording {
-                plugin: 4,
+                plugin: 1,
                 started: Time::new(9, 41),
                 paused: true,
             },
@@ -233,7 +233,11 @@ pub fn scenes() -> Vec<Scene> {
             "12-aufgaben-leer",
             "Aufgaben, Liste leer",
             Screen::Tasks { selected: 0 },
-            empty_data(),
+            {
+                let mut none = d;
+                none.tasks = &[];
+                none
+            },
         ),
         scene(
             "13-einstellungen",

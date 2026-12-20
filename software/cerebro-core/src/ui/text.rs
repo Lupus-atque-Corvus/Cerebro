@@ -59,8 +59,8 @@ fn byte_index_after_chars(s: &str, n: usize) -> usize {
     s.char_indices().nth(n).map_or(s.len(), |(i, _)| i)
 }
 
-/// Auslassungszeichen. ISO-8859-1 hat kein „…“, deshalb drei Punkte.
-pub const ELLIPSIS: &str = "...";
+/// Auslassungszeichen (in allen Bitmap-Schriften der Oberfläche vorhanden).
+pub const ELLIPSIS: &str = "…";
 
 /// Kürzt `s` auf höchstens `max_chars` Zeichen. Ist gekürzt worden, endet das
 /// Ergebnis mit [`ELLIPSIS`], siehe [`ellipsize`].
@@ -75,31 +75,17 @@ pub fn truncate<const N: usize>(s: &str, max_chars: usize) -> TextBuf<N> {
     }
 }
 
-/// Hängt immer [`ELLIPSIS`] an und kürzt `s` so weit, dass alles in
-/// `max_chars` Zeichen passt. Geschnitten wird bevorzugt an einem
-/// Leerzeichen, solange dabei höchstens die Hälfte des Platzes verloren geht;
-/// Satzzeichen am Schnitt entfallen, damit keine vier Punkte entstehen.
-/// Bei höchstens drei Zeichen Platz wird ohne Auslassungszeichen hart gekürzt.
+/// Hängt immer [`ELLIPSIS`] an: behält die ersten `max_chars - 1` Zeichen
+/// (ohne Leerraum am Ende) und setzt „…“ dahinter, wie im Entwurf. Bei
+/// `max_chars == 0` ist das Ergebnis leer.
 #[must_use]
 pub fn ellipsize<const N: usize>(s: &str, max_chars: usize) -> TextBuf<N> {
     let mut out = TextBuf::new();
-    let dots = ELLIPSIS.len();
-    if max_chars <= dots {
-        out.push_str(&s[..byte_index_after_chars(s, max_chars)]);
+    if max_chars == 0 {
         return out;
     }
-    let keep = max_chars - dots;
-    let head = &s[..byte_index_after_chars(s, keep)];
-    let at_word_end = head.len() == s.len() || s[head.len()..].starts_with(' ');
-    let cut = if at_word_end {
-        head
-    } else {
-        match head.rfind(' ') {
-            Some(i) if head[..i].chars().count() * 2 >= keep => &head[..i],
-            _ => head,
-        }
-    };
-    out.push_str(cut.trim_end_matches([' ', '.', ',', ';', ':', '-']));
+    let head = &s[..byte_index_after_chars(s, max_chars - 1)];
+    out.push_str(head.trim_end());
     out.push_str(ELLIPSIS);
     out
 }
@@ -175,33 +161,24 @@ mod tests {
             truncate::<32>("Einkaufsliste", 20).as_str(),
             "Einkaufsliste"
         );
-        assert_eq!(truncate::<32>("Einkaufsliste", 8).as_str(), "Einka...");
-        // Schnitt an der Wortgrenze statt mitten im Wort („Müll.“).
+        assert_eq!(truncate::<32>("Einkaufsliste", 8).as_str(), "Einkauf…");
+        // Leerraum vor dem Schnitt entfällt.
         assert_eq!(
-            truncate::<32>("Rückruf Herr Müller", 17).as_str(),
-            "Rückruf Herr..."
+            truncate::<32>("Zahnarzt Termin bestätigen", 17).as_str(),
+            "Zahnarzt Termin…"
         );
         assert_eq!(
             truncate::<32>("Idee für Projekt Gewächshaus", 20).as_str(),
-            "Idee für Projekt..."
+            "Idee für Projekt Ge…"
         );
-        // Wortgrenze nur, wenn höchstens die Hälfte verloren geht.
-        assert_eq!(
-            truncate::<32>("Zu Steuererklärung", 12).as_str(),
-            "Zu Steuer..."
-        );
-        assert_eq!(truncate::<32>("Einkaufsliste", 3).as_str(), "Ein");
+        assert_eq!(truncate::<32>("Einkaufsliste", 1).as_str(), "…");
         assert_eq!(truncate::<32>("Einkaufsliste", 0).as_str(), "");
     }
 
     #[test]
-    fn ellipsize_always_marks_and_never_doubles_dots() {
-        assert_eq!(ellipsize::<32>("Satz.", 20).as_str(), "Satz...");
-        assert_eq!(
-            ellipsize::<32>("Fahrrad. Im Labor", 11).as_str(),
-            "Fahrrad..."
-        );
-        assert_eq!(ellipsize::<32>("äöüäöü", 5).as_str(), "äö...");
+    fn ellipsize_always_marks_and_fits() {
+        assert_eq!(ellipsize::<32>("Satz.", 20).as_str(), "Satz.…");
+        assert_eq!(ellipsize::<32>("äöüäöü", 5).as_str(), "äöüä…");
         for max in 0..12 {
             let out = ellipsize::<32>("Heute drei Termine", max);
             assert!(
