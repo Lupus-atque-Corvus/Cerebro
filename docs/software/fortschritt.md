@@ -17,7 +17,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin | fertig (20.12.). Abhaken am Gerät offen: Geste noch nicht festgelegt, `daten.rs` führt `erledigt.txt` erst mit Web-Ansicht und App |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |
-| 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | in Arbeit |
+| 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | fertig (#49), alle 17 Szenen pixelgleich zum Entwurf. Lesbarkeit am Panel und englische Texte (Nr. 7) offen |
 | 6b | SNTP stellt Systemzeit und Uhr | fertig, `zeit-pruefprotokoll.md` |
 | 6c | PC-Host ausbauen (Web-Oberfläche, Upload der Transkripte, Archiv, Quelle für die App) | offen, nach Nr. 6 |
 | 7 | Sprachen (Deutsch und Englisch, Tabelle erweiterbar), Datums- und Zeitformat | offen, läuft nebenher |
