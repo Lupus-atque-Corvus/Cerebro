@@ -279,9 +279,14 @@ fn run(
         anzeige.submit(request);
     }
     let recording_flag = Arc::new(AtomicBool::new(false));
-    let netz = netz::Netz::spawn(p.modem, nvs_partition, Arc::clone(&recording_flag))
-        .inspect_err(|err| warn!("WLAN nicht verfügbar: {err}"))
-        .ok();
+    let netz = netz::Netz::spawn(
+        p.modem,
+        nvs_partition,
+        Arc::clone(&recording_flag),
+        bus.clone(),
+    )
+    .inspect_err(|err| warn!("WLAN nicht verfügbar: {err}"))
+    .ok();
 
     // Eingänge mit internem Pull-up, aktiv LOW (Pinbelegung CLAUDE.md).
     let mut inputs: [(&str, PinDriver<'_, Input>); 5] = [

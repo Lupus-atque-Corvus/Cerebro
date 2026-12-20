@@ -360,7 +360,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 - **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
 - **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
 - **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
-- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; SNTP ist nicht eingebaut.
+- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; Nach dem WLAN-Aufbau stellt SNTP (`pool.ntp.org`) Systemzeit und Uhr (ab 20.12.2026).
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
 

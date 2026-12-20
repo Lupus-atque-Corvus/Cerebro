@@ -38,8 +38,13 @@ macro_rules! ensure {
 }
 
 use crate::aufnahme::ROOT;
+use crate::bus::Bus;
 use crate::sd::MOUNT_POINT;
 
+/// So selten stellt das Gerät die Uhr per Zeitserver.
+const TIME_SYNC_PERIOD: Duration = Duration::from_secs(6 * 3600);
+/// Wartezeit nach einem fehlgeschlagenen Zeitabgleich.
+const TIME_RETRY: Duration = Duration::from_secs(3600);
 /// So oft schaut der Thread ohne Anlass nach wartenden Aufnahmen und dem Manifest.
 const PERIOD: Duration = Duration::from_secs(15 * 60);
 /// Höchstzahl gespeicherter Netze (Spezifikation 11).
@@ -92,6 +97,7 @@ impl Netz {
         modem: Modem<'static>,
         nvs: EspDefaultNvsPartition,
         recording: Arc<AtomicBool>,
+        bus: Bus,
     ) -> Res<Self> {
         let sysloop = EspSystemEventLoop::take()?;
         let wifi = BlockingWifi::wrap(
@@ -105,7 +111,7 @@ impl Netz {
         std::thread::Builder::new()
             .name("netz".into())
             .stack_size(24 * 1024)
-            .spawn(move || run(wifi, &settings, &nvs, &rx, &recording, &thread_status))?;
+            .spawn(move || run(wifi, &settings, &nvs, &rx, &recording, &thread_status, &bus))?;
         // Erster Durchlauf gleich nach dem Start.
         let _ = tx.send(Cmd::Wake);
         Ok(Self { tx, status })
@@ -144,7 +150,10 @@ fn run(
     rx: &Receiver<Cmd>,
     recording: &AtomicBool,
     status: &Status,
+    bus: &Bus,
 ) {
+    // Nächster Zeitabgleich: alle 6 h genügen, nach einem Fehlschlag in 1 h noch einmal.
+    let mut time_next = Instant::now();
     // Bis wann die KI nach einem Fehler pausiert (Schlüssel, Guthaben, Server).
     let mut ki_pause: Option<Instant> = None;
     loop {
@@ -189,16 +198,24 @@ fn run(
         } else {
             Vec::new()
         };
-        if host.is_none() && ki_todo.is_empty() {
+        let time_due = Instant::now() >= time_next;
+        if host.is_none() && ki_todo.is_empty() && !time_due {
             if !pending.is_empty() {
                 info!("Netz: kein Host eingerichtet (Konsole: host <url> <token>)");
             }
             continue;
         }
         if !connect(&mut wifi, settings) {
+            if time_due {
+                time_next = Instant::now() + TIME_RETRY;
+            }
             continue;
         }
         status.connected.store(true, Ordering::Relaxed);
+        if time_due && !recording.load(Ordering::SeqCst) {
+            let ok = crate::uhr::sync_network_time(bus);
+            time_next = Instant::now() + if ok { TIME_SYNC_PERIOD } else { TIME_RETRY };
+        }
         if let Some(host) = &host {
             let mut left = pending.len();
             for (json, wav) in &pending {
