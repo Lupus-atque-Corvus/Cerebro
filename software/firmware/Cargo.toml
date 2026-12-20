@@ -46,3 +46,8 @@ cerebro-epd = { path = "../cerebro-epd" }
 
 [build-dependencies]
 embuild = "0.33"
+
+# ESP-IDF-Komponente für `cerebro.local` (mDNS), Freigabe Traum 19.12.2026. Eigene Komponenten-Registry
+# von Espressif; die Version steht in components_esp32s3.lock.
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/mdns", version = "^1.8" }

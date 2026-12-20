@@ -7,9 +7,12 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write as _;
+
+use cerebro_core::web::valid_id;
 
 use crate::aufnahme::ROOT;
-use crate::daten_logik::{Entry, parse_done, parse_einordnung};
+use crate::daten_logik::{Entry, appointments, parse_done, parse_einordnung, snippet};
 use crate::sd::MOUNT_POINT;
 
 /// Größe der Liste der erledigten Kennungen, die gelesen wird (genug für Tausende).
@@ -74,6 +77,26 @@ use crate::daten_logik::{Kind, due_parts, next_item, open_tasks};
 pub struct Snapshot {
     entries: Vec<Entry>,
     done: HashSet<String>,
+}
+
+impl Snapshot {
+    /// Offene Aufgaben und Erinnerungen, nach Fälligkeit.
+    pub fn tasks(&self) -> Vec<&Entry> {
+        open_tasks(&self.entries, &self.done)
+    }
+
+    /// Alle Termine, nach Fälligkeit.
+    pub fn appointments(&self) -> Vec<&Entry> {
+        appointments(&self.entries)
+    }
+
+    /// Einträge einer Aufnahme, in der Reihenfolge der Einordnung.
+    pub fn of_recording(&self, id: &str) -> Vec<&Entry> {
+        self.entries
+            .iter()
+            .filter(|e| e.id.strip_prefix(id).is_some_and(|r| r.starts_with('#')))
+            .collect()
+    }
 }
 
 static SNAPSHOT: Mutex<Option<Arc<Snapshot>>> = Mutex::new(None);
@@ -142,4 +165,156 @@ pub fn view<'a>(snap: &'a Snapshot, today: Option<Date>, now: Option<Time>) -> V
         })
     });
     View { tasks, next }
+}
+
+/// Hakt einen offenen Eintrag ab: hängt die Kennung an `erledigt.txt` und merkt sie im
+/// Stand. Nur Kennungen von Aufgaben und Erinnerungen aus dem Stand gehen durch, damit nichts
+/// anderes in die Datei kommt.
+///
+/// # Errors
+///
+/// Wenn die Kennung unbekannt oder nicht abhakbar ist, oder die Karte nicht schreibbar.
+pub fn mark_done(id: &str) -> std::io::Result<()> {
+    let snap = snapshot();
+    if !snap.entries.iter().any(|e| e.id == id && e.can_be_done()) {
+        return Err(std::io::Error::other("unbekannter Eintrag"));
+    }
+    if snap.done.contains(id) {
+        return Ok(());
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(format!("{}/erledigt.txt", root()))?;
+    writeln!(file, "{id}")?;
+    file.sync_all()?;
+    let mut done = snap.done.clone();
+    done.insert(id.to_owned());
+    let next = Arc::new(Snapshot {
+        entries: snap.entries.clone(),
+        done,
+    });
+    if let Ok(mut slot) = SNAPSHOT.lock() {
+        *slot = Some(next);
+    }
+    Ok(())
+}
+
+/// Aufnahme für die Listen der Web-Ansicht und der App.
+pub struct Recording {
+    /// Kennung.
+    pub id: String,
+    /// Beginn (Ortszeit, ISO).
+    pub start: String,
+    /// Dauer in ms.
+    pub duration_ms: u64,
+    /// `notiz` oder `frage`.
+    pub kind: String,
+    /// Plugin-Kennung.
+    pub plugin: String,
+    /// Der Ton liegt noch auf der Karte.
+    pub has_audio: bool,
+    /// Beginn des Transkripts, höchstens 80 Zeichen.
+    pub preview: Option<String>,
+}
+
+/// Pfad einer Datei der Aufnahme (`wav`, `json`, `txt`, `einordnung.json`); `None`, wenn die
+/// Kennung nicht wie eine aussieht.
+pub fn path_of(id: &str, ext: &str) -> Option<String> {
+    valid_id(id).then(|| {
+        format!(
+            "{}/aufnahmen/{}-{}-{}/{id}.{ext}",
+            root(),
+            &id[..4],
+            &id[4..6],
+            &id[6..8]
+        )
+    })
+}
+
+/// Kennungen aller Aufnahmen, neueste zuerst.
+fn recording_ids() -> Vec<String> {
+    let Ok(days) = fs::read_dir(format!("{}/aufnahmen", root())) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = days
+        .flatten()
+        .filter_map(|d| fs::read_dir(d.path()).ok())
+        .flat_map(|d| d.flatten())
+        .filter_map(|f| {
+            let name = f.file_name().into_string().ok()?;
+            let id = name.strip_suffix(".json")?;
+            valid_id(id).then(|| id.to_owned())
+        })
+        .collect();
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    ids
+}
+
+/// Die `limit` neuesten Aufnahmen.
+pub fn list_recordings(limit: usize) -> Vec<Recording> {
+    recording_ids()
+        .into_iter()
+        .take(limit)
+        .filter_map(|id| {
+            let meta: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(path_of(&id, "json")?).ok()?).ok()?;
+            let text = |k: &str, d: &str| {
+                meta.get(k)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(d)
+                    .to_owned()
+            };
+            let preview = transcript(&id).map(|t| t.chars().take(80).collect());
+            Some(Recording {
+                start: text("start", ""),
+                duration_ms: meta
+                    .get("dauer_ms")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0),
+                kind: text("art", "notiz"),
+                plugin: text("plugin", "auto"),
+                has_audio: fs::metadata(path_of(&id, "wav")?).is_ok(),
+                preview,
+                id,
+            })
+        })
+        .collect()
+}
+
+/// Transkript einer Aufnahme, falls vorhanden.
+pub fn transcript(id: &str) -> Option<String> {
+    fs::read_to_string(path_of(id, "txt")?).ok()
+}
+
+/// Treffer der Suche: Kennung und Ausschnitt um die Fundstelle.
+pub struct Hit {
+    /// Kennung.
+    pub id: String,
+    /// Ausschnitt.
+    pub snippet: String,
+}
+
+/// Sucht `query` in den Transkripten der neuesten `scan` Aufnahmen; höchstens `limit` Treffer.
+///
+/// shortcut: Stichwortsuche ohne Index, liest jedes Transkript; bei Tausenden Aufnahmen wird das
+/// langsam, dann `scan` begrenzen oder einen Index auf der Karte anlegen.
+pub fn search(query: &str, scan: usize, limit: usize) -> Vec<Hit> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    for id in recording_ids().into_iter().take(scan) {
+        let Some(text) = transcript(&id) else {
+            continue;
+        };
+        if let Some(snippet) = snippet(&text, &needle) {
+            hits.push(Hit { id, snippet });
+            if hits.len() >= limit {
+                break;
+            }
+        }
+    }
+    hits
 }

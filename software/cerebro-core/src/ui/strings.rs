@@ -53,6 +53,8 @@ pub struct Texts {
     pub menu_sync: &'static str,
     /// Menü: WLAN einrichten.
     pub menu_wifi: &'static str,
+    /// Menü: Web-Ansicht.
+    pub menu_web: &'static str,
     /// Menü: Einstellungen.
     pub menu_settings: &'static str,
     /// Menü: Info.
@@ -97,6 +99,14 @@ pub struct Texts {
     pub wifi_setup: &'static str,
     /// Meldung WLAN-Einrichtung: Satz.
     pub wifi_setup_text: &'static str,
+    /// Meldung und Seite Web-Ansicht: Titel.
+    pub web_view: &'static str,
+    /// Meldung Web-Ansicht: Satz, solange der Server startet.
+    pub web_view_text: &'static str,
+    /// Etikett Adresse.
+    pub tag_address: &'static str,
+    /// Etikett PIN.
+    pub tag_pin: &'static str,
     /// Etikett Netzname.
     pub tag_network: &'static str,
     /// Etikett Passwort.
@@ -161,6 +171,7 @@ pub const DE: Texts = Texts {
     menu_tasks: "Aufgaben",
     menu_sync: "Synchronisieren",
     menu_wifi: "WLAN einrichten",
+    menu_web: "Web-Ansicht",
     menu_settings: "Einstellungen",
     menu_info: "Info",
     since: "seit",
@@ -183,7 +194,11 @@ pub const DE: Texts = Texts {
     sync_text: "Wartende Aufnahmen gehen jetzt an den Host.",
     wifi_setup: "WLAN-Einrichtung",
     wifi_setup_text: "Am Handy mit dem WLAN des Geräts verbinden und dort einrichten.",
+    web_view: "Web-Ansicht",
+    web_view_text: "Verbinde mit dem WLAN, einen Moment.",
+    tag_address: "ADRESSE",
     tag_network: "NETZ",
+    tag_pin: "PIN",
     tag_password: "PASSWORT",
     no_tasks: "Keine Aufgaben",
     set_rotation: "Drehung",

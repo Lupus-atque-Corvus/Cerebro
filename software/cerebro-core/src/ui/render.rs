@@ -16,7 +16,9 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 use embedded_graphics::text::{Baseline, Text};
 
-use super::data::{Controller, Header, NextKind, PowerSwitch, SetupAccess, Time, UiData};
+use super::data::{
+    Controller, Header, NextKind, PowerSwitch, SetupAccess, Time, UiData, WebAccess,
+};
 use super::fonts::{F6, F7, F8, F12, F16};
 use super::state::{
     ErrorKind, MenuItem, MessageKind, ROWS_PER_PAGE, SETTINGS_ITEMS, Screen, SettingsItem, Ui,
@@ -533,6 +535,7 @@ fn menu_label<'a>(x: &'a Texts, data: &UiData<'a>, item: MenuItem) -> &'a str {
         MenuItem::Tasks => x.menu_tasks,
         MenuItem::Sync => x.menu_sync,
         MenuItem::Wifi => x.menu_wifi,
+        MenuItem::Web => x.menu_web,
         MenuItem::Settings => x.menu_settings,
         MenuItem::Info => x.menu_info,
     }
@@ -669,7 +672,7 @@ where
                 p.hline(cx - 1, cy - 11 + dy, 10 - dy.abs() * 10 / 6, 1, INK)?;
             }
         }
-        MessageKind::WifiSetup => {
+        MessageKind::WifiSetup | MessageKind::WebView => {
             // Funkfächer aus drei Bögen und Punkt.
             let oy = cy + 9;
             for r in [7, 12, 17] {
@@ -696,6 +699,9 @@ where
     if let (MessageKind::WifiSetup, Some(access)) = (kind, data.info.setup) {
         return draw_setup_access(p, x, access);
     }
+    if let (MessageKind::WebView, Some(access)) = (kind, data.info.web) {
+        return draw_web_access(p, x, access);
+    }
     let (title, detail) = match kind {
         MessageKind::Saved => (x.saved, x.saved_text),
         MessageKind::Error(error) => (
@@ -709,6 +715,7 @@ where
         ),
         MessageKind::SyncStarted => (x.sync, x.sync_text),
         MessageKind::WifiSetup => (x.wifi_setup, x.wifi_setup_text),
+        MessageKind::WebView => (x.web_view, x.web_view_text),
     };
     draw_stamp(p, 100, 52, kind)?;
     p.text_center(100, 84, title, &F12)?;
@@ -734,6 +741,24 @@ where
     let password = truncate::<64>(access.password, 11);
     p.text_center(100, 106, password.as_str(), &F16)?;
     p.ink(4, 152, crate::einrichtung::SETUP_URL, &F8)?;
+    draw_footer(p, &[(&[Key::Up, Key::Down, Key::Rec], x.key_end)], None)
+}
+
+/// Zugang zur Web-Ansicht: Adresse im Heimnetz, IP-Adresse und PIN.
+fn draw_web_access<D>(p: &mut Pen<'_, D>, x: &Texts, access: WebAccess<'_>) -> Res<D>
+where
+    D: DrawTarget<Color = BinaryColor>,
+{
+    p.ink(4, 22, x.web_view, &F8)?;
+    p.legend_tag(4, 42, x.tag_address)?;
+    let host = truncate::<64>(access.host, 16);
+    p.ink(4, 56, host.as_str(), &F12)?;
+    p.legend_tag(4, 88, x.tag_pin)?;
+    p.frame(4, 102, 192, 40, 2, INK)?;
+    let pin = truncate::<64>(access.pin, 11);
+    p.text_center(100, 106, pin.as_str(), &F16)?;
+    let ip = truncate::<64>(access.ip, 24);
+    p.ink(4, 152, ip.as_str(), &F8)?;
     draw_footer(p, &[(&[Key::Up, Key::Down, Key::Rec], x.key_end)], None)
 }
 
@@ -924,6 +949,7 @@ mod tests {
                 ip: None,
                 host: None,
                 setup: None,
+                web: None,
             },
         }
     }
@@ -943,6 +969,32 @@ mod tests {
         let mut with = Framebuffer::new(false);
         render_screen(screen, &data, &mut with).unwrap();
         assert_ne!(without.as_bytes(), with.as_bytes());
+    }
+
+    #[test]
+    fn web_view_screen_shows_address_and_pin() {
+        let plugins = [Plugin { name: "Auto" }];
+        let tasks = [];
+        let mut data = sample(&plugins, &tasks);
+        let screen = Screen::Message(MessageKind::WebView);
+        let mut without = Framebuffer::new(false);
+        render_screen(screen, &data, &mut without).unwrap();
+        data.info.web = Some(WebAccess {
+            host: "cerebro.local",
+            ip: "192.168.178.23",
+            pin: "042917",
+        });
+        let mut with = Framebuffer::new(false);
+        render_screen(screen, &data, &mut with).unwrap();
+        assert_ne!(without.as_bytes(), with.as_bytes());
+        data.info.web = Some(WebAccess {
+            host: "cerebro.local",
+            ip: "192.168.178.23",
+            pin: "042918",
+        });
+        let mut other = Framebuffer::new(false);
+        render_screen(screen, &data, &mut other).unwrap();
+        assert_ne!(with.as_bytes(), other.as_bytes(), "die PIN ist sichtbar");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Fortschritt (To-do-Liste)
 
-Stand 20.12.2026, nach den Entscheidungen vom 19.12. und 20.12. (Spezifikation 11). Wird nach jeder erledigten Aufgabe aktualisiert.
+Stand 21.12.2026, nach den Entscheidungen vom 19.12. und 20.12. (Spezifikation 11). Wird nach jeder erledigten Aufgabe aktualisiert.
 
 ## Erledigt
 
@@ -16,7 +16,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | gemergt (#45), Prüfprotokoll `ki-pruefprotokoll.md`; echter Aufruf mit Schlüssel von Traum steht aus |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin | fertig (20.12.). Abhaken am Gerät offen: Geste noch nicht festgelegt, `daten.rs` führt `erledigt.txt` erst mit Web-Ansicht und App |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
-| 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |
+| 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | fertig (21.12.), am Board geprüft, `web-pruefprotokoll.md`. Anzeige am Panel von Traum anzusehen; Abhaken ist über die Web-Ansicht möglich, die Geste am Gerät bleibt offen |
 | 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | fertig (#49), alle 17 Szenen pixelgleich zum Entwurf. Lesbarkeit am Panel und englische Texte (Nr. 7) offen |
 | 6b | SNTP stellt Systemzeit und Uhr | fertig, `zeit-pruefprotokoll.md` |
 | 6c | PC-Host ausbauen (Web-Oberfläche, Upload der Transkripte, Archiv, Quelle für die App) | offen, nach Nr. 6 |

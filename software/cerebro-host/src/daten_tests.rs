@@ -7,7 +7,9 @@
 #[path = "../../firmware/src/daten_logik.rs"]
 mod logik;
 
-use logik::{Entry, Kind, next_item, open_tasks, parse_done, parse_einordnung};
+use logik::{
+    Entry, Kind, appointments, next_item, open_tasks, parse_done, parse_einordnung, snippet,
+};
 
 const JSON: &str = r#"{"plugin":"auto","eintraege":[
  {"art":"termin","text":"Zahnarzt","faellig":"2026-12-22T09:30"},
@@ -100,4 +102,44 @@ fn due_parts_accepts_only_valid_forms() {
     ] {
         assert_eq!(due_parts(bad), None, "{bad}");
     }
+}
+
+#[test]
+fn appointments_are_sorted_and_names_are_stable() {
+    let mut e = entries();
+    e.push(Entry {
+        id: "x#0".into(),
+        kind: Kind::Appointment,
+        text: "Ohne Datum".into(),
+        due: None,
+        recorded: "2026-12-21T08:00:00+01:00".into(),
+    });
+    e.push(Entry {
+        id: "x#1".into(),
+        kind: Kind::Appointment,
+        text: "Früher".into(),
+        due: Some("2026-12-21".into()),
+        recorded: String::new(),
+    });
+    let texts: Vec<&str> = appointments(&e).iter().map(|a| a.text.as_str()).collect();
+    assert_eq!(texts, ["Früher", "Zahnarzt", "Ohne Datum"]);
+    assert_eq!(Kind::Task.name(), "aufgabe");
+    assert_eq!(Kind::Appointment.name(), "termin");
+    assert_eq!(Kind::Reminder.name(), "erinnerung");
+    assert_eq!(Kind::Note.name(), "notiz");
+}
+
+#[test]
+fn snippet_cuts_around_the_hit() {
+    let text = "Heute muss ich unbedingt noch Milch und Brot kaufen, danach zum Zahnarzt und dann nach Hause fahren.";
+    let s = snippet(text, "milch").unwrap();
+    assert!(s.contains("Milch"));
+    assert!(s.starts_with("Heute muss")); // weniger als 30 Zeichen davor
+    assert!(s.chars().count() <= "milch".len() + 60);
+    assert_eq!(snippet(text, "kaffee"), None);
+    // Groß- und Kleinschreibung, Umlaute.
+    assert!(snippet("Äpfel und Birnen", "äpfel").is_some());
+    // Ein Zeichen, das beim Kleinschreiben länger wird (İ: 2 Byte mehr), verschiebt nichts.
+    let s = snippet("İstanbul ist schön, sagt Anna", "anna").unwrap();
+    assert!(s.ends_with("Anna"));
 }

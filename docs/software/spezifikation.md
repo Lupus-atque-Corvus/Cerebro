@@ -352,6 +352,15 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Fragen, Kontext | **Entschieden 20.12.2026:** das Gerät schickt offene Aufgaben, Termine und per Stichwort gefundene Transkripte (Zeitraum aus der Frage), nicht das ganze Archiv |
 | App-Signatur | **Entschieden 20.12.2026:** nur Debug-APK, keine Signatur; Releases enthalten die App erst, wenn Traum einen Schlüssel freigibt |
 
+### Web-Ansicht am Gerät, Umsetzung Nr. 6 (20.12.2026)
+
+- **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit dem ersten erreichbaren gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
+- **Ende:** 10 min ohne Zugriff, Taste am Gerät (Bildschirm verlassen), 5 falsche PIN-Eingaben insgesamt oder Beginn einer Aufnahme (kein Funk neben dem Mikrofon). Danach schaltet das Gerät den Funk ab. Kann kein Netz erreicht werden, erscheint die Meldung „Kein WLAN verbunden.“
+- **Anmeldung:** `POST /api/login` mit der PIN als Körper liefert eine Sitzungskennung (16 Zufallsbyte, hex); alle weiteren Aufrufe tragen `Authorization: Bearer <Kennung>`. Bis zu vier Sitzungen gleichzeitig (Browser, App). PIN und Kennungen stehen nie im Log.
+- **Schnittstelle** (dieselbe liest später die Android-App): `GET /` Seite, `GET /api/aufgaben`, `GET /api/termine`, `POST /api/erledigt` (Körper: Kennung des Eintrags, schreibt `erledigt.txt`), `GET /api/suche?q=`, `GET /api/aufnahmen`, `GET /api/aufnahme/<id>` (Text und Einträge), `GET /api/aufnahme/<id>/ton` (WAV). Aufnahme-Kennungen müssen dem Muster `JJJJMMTT-HHMMSS-xxxx` entsprechen, nur dann wird daraus ein Dateipfad.
+- **Bildschirm der Dienste:** Die Meldungen „WLAN-Einrichtung“ und „Web-Ansicht“ stehen bis zum Ende des Dienstes (höchstens 11 min), nicht mehr nur 30 s wie gewöhnliche Meldungen. Vorher beendete das Schließen der Einrichtungsmeldung nach 30 s die Einrichtung.
+- **Noch nicht enthalten:** Empfangsbestätigung und Löschen des Tons (kommt mit der App, Nr. 8), englische Texte der Seite (Nr. 7).
+
 ### OpenAI am Gerät, Umsetzung Nr. 3 (20.12.2026)
 
 - **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.

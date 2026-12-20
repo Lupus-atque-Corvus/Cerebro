@@ -72,3 +72,7 @@ Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz
 
 ![Meldung: WLAN-Einrichtung mit Zugangsdaten](17-wlan-zugang.png)
 
+## Meldung: Web-Ansicht mit Adresse und PIN
+
+![Meldung: Web-Ansicht mit Adresse und PIN](18-web-zugang.png)
+

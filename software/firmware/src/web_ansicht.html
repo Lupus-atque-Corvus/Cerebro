@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cerebro</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.4 system-ui,sans-serif;max-width:42rem;margin:0 auto;padding:1rem}
+h1{font-size:1.3rem;margin:.2rem 0 1rem}
+nav{display:flex;gap:.5rem;margin-bottom:1rem}
+button,input{font:inherit;padding:.5rem .8rem;border:2px solid currentColor;background:transparent;color:inherit;border-radius:4px}
+button[aria-pressed=true]{background:currentColor;color:Canvas}
+button:focus-visible,input:focus-visible{outline:3px solid Highlight;outline-offset:2px}
+ul{list-style:none;padding:0}
+li{border-bottom:1px solid #8888;padding:.6rem 0}
+small{opacity:.75}
+.fehler{border:2px solid currentColor;padding:.6rem}
+</style>
+<h1>Cerebro</h1>
+<div id="login">
+<form id="f"><label>PIN vom Display <input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" size="8"></label> <button>Anmelden</button></form>
+</div>
+<div id="app" hidden>
+<nav>
+<button data-t="aufgaben" aria-pressed="true">Aufgaben</button>
+<button data-t="termine" aria-pressed="false">Termine</button>
+<button data-t="aufnahmen" aria-pressed="false">Aufnahmen</button>
+</nav>
+<form id="s" hidden><input id="q" type="search" placeholder="Suche in Texten" aria-label="Suche"> <button>Suchen</button></form>
+<p id="msg" class="fehler" hidden role="alert"></p>
+<ul id="list"></ul>
+<div id="detail"></div>
+</div>
+<script>
+let token = sessionStorage.getItem("t"), tab = "aufgaben";
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+async function api(path, opt = {}) {
+  opt.headers = Object.assign({Authorization: "Bearer " + token}, opt.headers);
+  const r = await fetch(path, opt);
+  if (r.status === 401) { token = null; sessionStorage.removeItem("t"); show(); throw new Error("Bitte erneut anmelden."); }
+  if (!r.ok) throw new Error("Fehler " + r.status);
+  return r;
+}
+function msg(t) { $("msg").hidden = !t; $("msg").textContent = t || ""; }
+function show() { $("login").hidden = !!token; $("app").hidden = !token; if (token) load(); }
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const r = await fetch("/api/login", {method: "POST", body: $("pin").value});
+  if (!r.ok) { $("pin").value = ""; alert(r.status === 429 ? "Zu viele Versuche, das Gerät hat die Ansicht beendet." : "PIN falsch."); return; }
+  token = (await r.json()).token; sessionStorage.setItem("t", token); show();
+};
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  tab = b.dataset.t; document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  load();
+});
+$("s").onsubmit = e => { e.preventDefault(); load(); };
+function due(d) { return d ? d.replace("T", " ") : ""; }
+async function load() {
+  msg(""); $("detail").replaceChildren(); $("s").hidden = tab !== "aufnahmen";
+  const list = $("list"); list.replaceChildren();
+  try {
+    if (tab === "aufgaben") {
+      const d = await (await api("/api/aufgaben")).json();
+      for (const t of d.offen) {
+        const li = el("li"), b = el("button", "Erledigt");
+        b.onclick = async () => { await api("/api/erledigt", {method: "POST", body: t.id}); load(); };
+        li.append(b, " ", el("span", t.text), " ", el("small", due(t.faellig)));
+        list.append(li);
+      }
+      if (!d.offen.length) list.append(el("li", "Keine offenen Aufgaben."));
+    } else if (tab === "termine") {
+      const d = await (await api("/api/termine")).json();
+      const n = new Date(), p2 = v => String(v).padStart(2, "0");
+      const today = n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate());
+      d.termine = d.termine.filter(t => !t.faellig || t.faellig.slice(0, 10) >= today);
+      for (const t of d.termine) { const li = el("li"); li.append(el("strong", due(t.faellig)), " ", el("span", t.text)); list.append(li); }
+      if (!d.termine.length) list.append(el("li", "Keine Termine."));
+    } else {
+      const q = $("q").value.trim();
+      if (q) {
+        const d = await (await api("/api/suche?q=" + encodeURIComponent(q))).json();
+        for (const h of d.treffer) { const li = el("li"), b = el("button", h.id); b.onclick = () => open(h.id); li.append(b, " ", el("span", h.ausschnitt)); list.append(li); }
+        if (!d.treffer.length) list.append(el("li", "Nichts gefunden."));
+      } else {
+        const d = await (await api("/api/aufnahmen")).json();
+        for (const a of d.aufnahmen) {
+          const li = el("li"), b = el("button", a.start.replace("T", " ").slice(0, 16));
+          b.onclick = () => open(a.id);
+          li.append(b, " ", el("small", Math.round(a.dauer_ms / 1000) + " s"), " ", el("span", a.vorschau || ""));
+          list.append(li);
+        }
+        if (!d.aufnahmen.length) list.append(el("li", "Keine Aufnahmen."));
+      }
+    }
+  } catch (e) { msg(e.message); }
+}
+async function open(id) {
+  const box = $("detail"); box.replaceChildren(el("h2", id));
+  try {
+    const d = await (await api("/api/aufnahme/" + id)).json();
+    box.append(el("p", d.text || "(noch kein Text)"));
+    for (const e of d.eintraege || []) box.append(el("p", e.art + ": " + e.text + (e.faellig ? " (" + due(e.faellig) + ")" : "")));
+    if (d.hat_ton) {
+      const r = await api("/api/aufnahme/" + id + "/ton"), a = el("audio");
+      const url = URL.createObjectURL(await r.blob()), dl = el("a", "Herunterladen");
+      a.controls = true; a.src = url; dl.href = url; dl.download = id + ".wav"; box.append(a, " ", dl);
+    }
+  } catch (e) { msg(e.message); }
+}
+show();
+</script>

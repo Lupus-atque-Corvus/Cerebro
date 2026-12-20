@@ -23,6 +23,7 @@ mod plugins;
 mod rueckmeldung;
 mod sd;
 mod uhr;
+mod web;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,11 +33,11 @@ use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_perc
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
-use cerebro_core::ui::data::SetupAccess;
 use cerebro_core::ui::data::{Controller, PowerSwitch};
+use cerebro_core::ui::data::{SetupAccess, WebAccess};
 use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
-use cerebro_core::ui::state::{Action, Event, MessageKind, Screen, Ui};
+use cerebro_core::ui::state::{Action, ErrorKind, Event, MessageKind, Screen, Ui};
 use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
@@ -251,6 +252,7 @@ fn run(
         default_plugin: 0,
         active: false,
         setup: None,
+        web: None,
     };
     anzeige.submit(request);
     let mut next_status = Instant::now() + STATUS_INTERVAL;
@@ -335,7 +337,11 @@ fn run(
 
     let mut ui = Ui::new();
     let mut console_setup = false;
+    let mut console_web = false;
     let mut setup_screen_before = false;
+    let mut setup_active_before = false;
+    let mut web_screen_before = false;
+    let mut web_active_before = false;
     let mut recognizer = Recognizer::new();
     let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
     let mut pwr_armed = false;
@@ -429,6 +435,14 @@ fn run(
                     }
                     None => warn!("Konsole: kein WLAN-Treiber"),
                 },
+                // Prüfung Web-Ansicht ohne Menü; die PIN erscheint im Log.
+                None if line.trim() == "web" => match &netz {
+                    Some(n) => {
+                        console_web = true;
+                        n.web();
+                    }
+                    None => warn!("Konsole: kein WLAN-Treiber"),
+                },
                 // Manifest ohne WLAN von Hand setzen (Einrichtung, Prüfung F7).
                 None if line.trim().starts_with("manifest ") => {
                     match plugins::store(line.trim()["manifest ".len()..].trim()) {
@@ -493,6 +507,11 @@ fn run(
                     && let Some(n) = &netz
                 {
                     n.setup();
+                }
+                if action == Action::StartWebView
+                    && let Some(n) = &netz
+                {
+                    n.web();
                 }
                 ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
@@ -573,6 +592,56 @@ fn run(
                 n.cancel_setup();
             }
             setup_screen_before = on_setup_screen;
+            // Web-Ansicht: Zugang aufs Display, Ende, wenn der Bildschirm verlassen wird.
+            let web_info = n
+                .status
+                .web_ready
+                .load(Ordering::SeqCst)
+                .then(web::info)
+                .flatten()
+                .map(|i| WebAccess {
+                    host: i.host.as_str(),
+                    ip: i.ip.as_str(),
+                    pin: i.pin.as_str(),
+                });
+            if web_info != request.web {
+                request.web = web_info;
+                changed = true;
+                if let (Some(w), true) = (web_info, console_web) {
+                    // Nur für die Prüfung über die Konsole; auf dem Display steht sie ohnehin.
+                    info!("Web-Ansicht (Konsole): {} PIN {}", w.host, w.pin);
+                    console_web = false;
+                }
+            }
+            let on_web_screen = ui.screen() == Screen::Message(MessageKind::WebView);
+            let web_active = n.status.web_active.load(Ordering::SeqCst);
+            if web_screen_before && !on_web_screen && web_active {
+                n.cancel_web();
+            }
+            web_screen_before = on_web_screen;
+            // Ein Dienst, der von selbst endet (Zeit, gespeichert, Aufnahme), schließt seinen Bildschirm;
+            // gelang die Verbindung nicht, kommt stattdessen die Fehlermeldung.
+            let setup_active = n.status.setup_active.load(Ordering::SeqCst);
+            let event = if web_active_before && !web_active {
+                Some(
+                    if n.status.web_failed.load(Ordering::SeqCst) && on_web_screen {
+                        Event::Failed(ErrorKind::NoWifi)
+                    } else {
+                        Event::ServiceEnded
+                    },
+                )
+            } else if setup_active_before && !setup_active {
+                Some(Event::ServiceEnded)
+            } else {
+                None
+            };
+            if let Some(event) = event {
+                let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
+                ui.handle(event, now, &data);
+                changed = true;
+            }
+            web_active_before = web_active;
+            setup_active_before = setup_active;
         }
         if changed || ui.screen() != request.screen {
             request.screen = ui.screen();
@@ -720,7 +789,8 @@ fn apply_action(
         | Action::SetMarker
         | Action::TogglePause
         // Einrichtung: `netz::Netz::setup`
-        | Action::StartWifiSetup => return,
+        | Action::StartWifiSetup
+        | Action::StartWebView => return,
         other => {
             warn!("Aktion {other:?} ist noch nicht umgesetzt (F4 bis F7)");
             return;

@@ -30,3 +30,7 @@ ESP_IDF_VERSION = "v5.5.5"
 ESP_IDF_SDKCONFIG_DEFAULTS = { value = "sdkconfig.defaults", relative = true }
 # ESP-IDF und Werkzeuge nach %USERPROFILE%\.espressif statt nach C:\.embuild
 ESP_IDF_TOOLS_INSTALL_DIR = "global"
+# esp-idf-sys liest die Paket-Metadaten (ESP-IDF-Komponente mdns in Cargo.toml) im
+# „Workspace-Ordner“, den es sonst aus dem target-dir ableitet (hier C:\). Dort findet es keine
+# Cargo.toml und überspringt die Metadaten ohne Fehler; mit dieser Angabe liest es sie hier.
+CARGO_WORKSPACE_DIR = { value = "", relative = true }

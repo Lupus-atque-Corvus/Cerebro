@@ -40,6 +40,7 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 - axum und tokio (MIT) im Host `cerebro-host`, über Cargo eingebunden
 - reqwest (MIT oder Apache-2.0) im Host `cerebro-host` für die OpenAI-API, über Cargo eingebunden
 - serde_json (MIT oder Apache-2.0) im Host `cerebro-host` und in der Firmware `cerebro-fw`, über Cargo eingebunden
+- espressif/mdns (Apache-2.0, Espressif Systems), ESP-IDF-Komponente aus der Komponenten-Registry von Espressif, in der Firmware `cerebro-fw` für `cerebro.local`; Version in `software/firmware/components_esp32s3.lock`
 - Registerfolge des ES8311 in `software/firmware/src/audio.rs` (Init, Takt-Teiler für 16 kHz bei MCLK 4,096 MHz, Lautstärke, Mikrofon) nach dem Espressif-Treiber `es8311.c` (Apache-2.0, Copyright 2015-2022 Espressif Systems) aus waveshareteam/ESP32-S3-ePaper-1.54G, Commit a92097f, Example/Arduino_3.2.0/examples/07_Audio_out; Belegung GPIO42 (Audio-Versorgung) und GPIO46 (Verstärker) aus Example/ESP-IDF_5.5.1/07_Audio_Test
 - Build-Gerüst der Firmware (`build.rs`, `.cargo/config.toml`, `rust-toolchain.toml`) nach der Vorlage esp-rs/esp-idf-template (Apache-2.0, esp-rs)
 
