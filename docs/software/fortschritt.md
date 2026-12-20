@@ -14,7 +14,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 1a | Neustart durch Interrupt-Watchdog während langer Aufnahmen | behoben mit `opt-level = 2` (#39), E6 bis E10 ohne Reset |
 | 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | gemergt (#43), `einrichtung-pruefprotokoll.md`; Anzeige am Panel und Handy-Test offen |
 | 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | gemergt (#45), Prüfprotokoll `ki-pruefprotokoll.md`; echter Aufruf mit Schlüssel von Traum steht aus |
-| 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |
+| 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin | fertig (20.12.). Abhaken am Gerät offen: Geste noch nicht festgelegt, `daten.rs` führt `erledigt.txt` erst mit Web-Ansicht und App |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |
 | 6a | Neues Design (Entwurf 1) in die Oberfläche übernehmen | in Arbeit |
