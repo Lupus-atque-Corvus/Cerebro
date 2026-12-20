@@ -1,0 +1,47 @@
+# Veröffentlicht den Web-Flasher auf GitHub Pages, sobald ein Release erscheint.
+# Die Firmware wird lokal gebaut und geprüft (Prüfprotokoll) und als Release-Dateien
+# bootloader.bin, partitions.bin und app.bin angehängt; die Action baut sie nicht neu.
+name: Web-Flasher
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag, dessen Dateien veröffentlicht werden"
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p site/firmware
+          cp -r web-flasher/index.html web-flasher/vendor site/
+          gh release download "$TAG" --dir site/firmware --pattern bootloader.bin --pattern partitions.bin --pattern app.bin
+          sed "s/VERSION/$TAG/" web-flasher/manifest.vorlage.json > site/manifest.json
+          ls -lR site/firmware
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

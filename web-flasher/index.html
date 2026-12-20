@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerebro installieren</title>
+<style>
+  :root { color-scheme: light dark; --fg: #141414; --bg: #f4f1ea; --mute: #4a4a4a; --line: #141414; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f4f1ea; --bg: #141414; --mute: #bdbab2; --line: #f4f1ea; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.55 system-ui, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { font-size: 2.4rem; letter-spacing: -0.02em; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: .08em; margin: 2.5rem 0 .5rem; border-top: 2px solid var(--line); padding-top: .75rem; }
+  p, li { max-width: 36rem; }
+  .mute { color: var(--mute); }
+  esp-web-install-button button { font: inherit; font-weight: 600; color: var(--bg); background: var(--fg); border: 0; padding: .8rem 1.4rem; cursor: pointer; }
+  esp-web-install-button button:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cerebro installieren</h1>
+  <p class="mute">Version <span id="version">…</span></p>
+
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">Firmware installieren</button>
+    <span slot="unsupported">Dieser Browser kann nicht flashen. Bitte Chrome oder Edge am Computer benutzen.</span>
+    <span slot="not-allowed">Diese Seite muss über HTTPS geöffnet werden.</span>
+  </esp-web-install-button>
+
+  <h2>So geht es</h2>
+  <ol>
+    <li>Cerebro per USB-C mit dem Computer verbinden.</li>
+    <li>„Firmware installieren“ drücken und den USB-Anschluss des Boards auswählen (ESP32-S3, „USB JTAG/serial“).</li>
+    <li>Wird der Anschluss nicht angezeigt: BOOT gedrückt halten, USB einstecken, BOOT loslassen, erneut versuchen.</li>
+    <li>Nach dem Flashen startet das Gerät von selbst.</li>
+  </ol>
+  <p class="mute">Einstellungen auf dem Gerät (WLAN, Aufnahmen auf der Karte) bleiben bei einer Aktualisierung erhalten. Die Seite lädt nichts von fremden Servern und setzt keine Cookies.</p>
+
+  <h2 lang="en">English</h2>
+  <p lang="en">Connect Cerebro over USB-C, press “Firmware installieren” and pick the board’s USB port. If it is not listed, hold BOOT, plug in USB, release BOOT. Needs Chrome or Edge on a computer. Settings on the device are kept when you update.</p>
+
+  <h2>Quelle</h2>
+  <p>Firmware und Hardware: <a href="https://github.com/Lupus-atque-Corvus/Cerebro">github.com/Lupus-atque-Corvus/Cerebro</a>, Lizenz CC BY-NC 4.0. Flash-Werkzeug: ESP Web Tools (Apache-2.0).</p>
+</main>
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+<script>
+  fetch("manifest.json").then(r => r.json()).then(m => { document.getElementById("version").textContent = m.version; }).catch(() => {});
+</script>
+</body>
+</html>

@@ -325,7 +325,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Aufnahmeformat | WAV, Opus nach Messung |
 | Web-Oberfläche | **Entschieden 18.12.2026: auf dem Gerät, auf Abruf** über den Menüpunkt „Web-Ansicht“: WLAN und Webserver an, Adresse auf dem Display (`http://cerebro.local`), nach 10 min ohne Zugriff aus. Inhalt wie Pala Note: Suche, Anhören, Herunterladen, Aufgaben, Kalender |
 | Sprachen | **Entschieden 18.12.2026: Deutsch, Englisch und weitere** über eine Übersetzungstabelle; Datums- und Zeitformat einstellbar |
-| Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Firmware-Build per GitHub Action bei Releases |
+| Installation | **Entschieden 18.12.2026: Web-Flasher** (ESP Web Tools, Apache-2.0) auf GitHub Pages, Die Firmware wird lokal gebaut und am Board geprüft (Prüfprotokoll), `software/firmware/release-dateien.sh` erzeugt Bootloader, Partitionstabelle und App; sie hängen am Release, die GitHub Action veröffentlicht daraus die Seite `web-flasher/` auf GitHub Pages. Geflasht werden nur diese drei Teile (0x0, 0x8000, 0x20000), NVS bleibt erhalten |
 | Companion-App | **Entschieden 18.12.2026: eigene Android-App mit Synchronisation**: holt Transkripte, Aufgaben und Termine vom Gerät, speichert sie im Telefon, zeigt sie offline, mit Benachrichtigungen |
 | Android-Technik | **Entschieden 19.12.2026: Flutter** (SDK liegt auf dem PC) statt der bisherigen Java-WebView-App |
 | Modelle | **Entschieden 19.12.2026:** Transkription `gpt-transcribe`, Einordnung `gpt-6-luna`; Namen in der Konfiguration. Sprache der Erkennung folgt der am Gerät gewählten Oberfläche (einstellbar) |
