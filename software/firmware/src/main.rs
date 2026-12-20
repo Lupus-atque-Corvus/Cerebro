@@ -13,6 +13,8 @@ mod einrichtung;
 mod energie;
 mod epd_hw;
 mod ident;
+mod ki;
+mod ki_antwort;
 mod konsole;
 mod netz;
 mod plugins;
@@ -404,6 +406,11 @@ fn run(
                     }
                 }
                 None if netz::console(&line, &settings) => {}
+                None if ki::console(&line, &settings, &|| {
+                    if let Some(n) = &netz {
+                        n.wake();
+                    }
+                }) => {}
                 // Prüfung Einrichtungsseite ohne Menü; Zugang erscheint im Log.
                 None if line.trim() == "einrichtung" => match &netz {
                     Some(n) => {
@@ -481,7 +488,14 @@ fn run(
             changed = true;
         }
         ui_events.extend(recording.poll(now, &mut feedback));
-        recording_flag.store(recording.is_busy(), Ordering::SeqCst);
+        // Beginnt eine Aufnahme, geht der Funk sofort aus (CLAUDE.md: kein Funk beim Aufnehmen).
+        let busy = recording.is_busy();
+        if recording_flag.swap(busy, Ordering::SeqCst) != busy
+            && busy
+            && let Some(n) = &netz
+        {
+            n.radio_off();
+        }
         for event in ui_events {
             if event == Event::RecordingSaved
                 && let Some(n) = &netz

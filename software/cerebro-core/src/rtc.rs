@@ -168,6 +168,21 @@ pub fn berlin_offset_min(local: &DateTime) -> i16 {
     }
 }
 
+/// Unix-Sekunden aus deutscher Ortszeit (Gegenstück zu [`from_unix_berlin`]). Das Gerät stellt
+/// damit die Systemzeit, die TLS für die Prüfung der Zertifikate braucht.
+#[must_use]
+pub fn to_unix_berlin(local: &DateTime) -> i64 {
+    let day = days_from_civil(
+        i64::from(local.date.year),
+        i64::from(local.date.month),
+        i64::from(local.date.day),
+    );
+    let secs = i64::from(local.time.hour) * 3_600
+        + i64::from(local.time.minute) * 60
+        + i64::from(local.second);
+    day * 86_400 + secs - i64::from(berlin_offset_min(local)) * 60
+}
+
 /// Ortszeit in Deutschland (MEZ/MESZ, Umstellung letzter Sonntag im März und
 /// Oktober um 01:00 UTC) aus Unix-Sekunden. Nur für den Startwert der Uhr.
 #[must_use]
@@ -257,6 +272,20 @@ mod tests {
         assert_eq!(at(1_792_889_999), 120); // 02:59:59 MESZ
         assert_eq!(at(1_792_890_000), 120); // 02:00 MEZ nach dem Zurückstellen: mehrdeutig, gilt als Sommerzeit
         assert_eq!(at(1_792_893_600), 60); // 03:00 MEZ
+    }
+
+    #[test]
+    fn unix_roundtrips_through_local_time() {
+        for unix in [
+            1_797_508_800,
+            1_782_907_200,
+            1_774_745_999,
+            1_774_746_000,
+            1_798_759_800,
+        ] {
+            let local = from_unix_berlin(unix).unwrap();
+            assert_eq!(to_unix_berlin(&local), i64::try_from(unix).unwrap());
+        }
     }
 
     #[test]

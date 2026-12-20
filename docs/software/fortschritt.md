@@ -13,7 +13,7 @@ F0 bis F4, F5 (Upload zum PC), F7 (Plugins), F8 Teil (Herunterfahren, Akkuwächt
 | 1 | ES8311: Wiedergabe (Töne, WAV) und Mikrofon statt Prüfquelle | gemergt (#39), Hörprobe von Traum offen (`audio-pruefprotokoll.md`) |
 | 1a | Neustart durch Interrupt-Watchdog während langer Aufnahmen | behoben mit `opt-level = 2` (#39), E6 bis E10 ohne Reset |
 | 2 | Einrichtungsseite am Gerät: WLAN-Netze, OpenAI-Schlüssel, optional PC-Host | gemergt (#43), `einrichtung-pruefprotokoll.md`; Anzeige am Panel und Handy-Test offen |
-| 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | **als Nächstes**, Branch `fw/openai` |
+| 3 | Am Gerät: Transkription (`gpt-transcribe`) und Einordnung (`gpt-6-luna`) über OpenAI direkt nach der Aufnahme, offline nachholen, Kostenanzeige | Code fertig auf `fw/openai` (Host-Tests grün), Test am Board gegen Nachbau und TLS wartet auf ein WLAN am Gerät |
 | 4 | Startbildschirm mit offenen Aufgaben und nächstem Termin, Aufgaben abhaken | offen |
 | 5 | Frage per RUNTER halten, Antwort auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit (Sprachausgabe später) | offen, braucht 3 |
 | 6 | Web-Ansicht auf dem Gerät auf Abruf (PIN vom Display, `cerebro.local`, Suche, Anhören, Aufgaben, Kalender) | offen |

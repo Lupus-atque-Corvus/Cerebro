@@ -194,7 +194,15 @@ fn task(
     let count = nvs.get_u32("refreshes")?.unwrap_or(0);
     info!("Anzeige: bisher {count} Refreshs in NVS");
 
-    bus::with(bus, crate::uhr::init);
+    bus::with(bus, |i2c| {
+        crate::uhr::init(i2c);
+        // Systemzeit für TLS (Zertifikatsprüfung) und die Monatszähler; vor dem ersten Refresh,
+        // damit die Sperre zwischen Refreshs nie über einen Zeitsprung rechnet.
+        match crate::uhr::read(i2c) {
+            Some(now) => crate::ki::set_system_clock(&now),
+            None => warn!("Uhr: nicht lesbar, Systemzeit bleibt ungestellt"),
+        }
+    });
     // „Stand“: Zeit des letzten Refreshs mit geändertem Inhalt, keine laufende Uhr.
     let mut stand: Option<Time> = None;
     let mut last_today: Option<Date> = None;
