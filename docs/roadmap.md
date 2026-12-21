@@ -150,6 +150,8 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 
 ## Von Traum zu prüfen oder zu entscheiden
 
+- **Board per USB anschließen**: S2 (PR #57) wartet auf den Log-Auszug vom Board, dann Merge.
+- **Variante P oder D** (`hardware/rev-j/README.md`, Abschnitt 3): gewählt ist P (600 mAh, 20,1 mm); D bringt 800 bis 1000 mAh bei 26,9 bis 28,4 mm. Entscheidung vor H4.
 - Hörprobe der Töne und der Wiedergabe (`docs/software/pruefprotokolle/audio-pruefprotokoll.md`).
 - E-Paper zeigt den Einrichtungs-Bildschirm; Handy tritt dem Einrichtungs-WLAN bei, Schlüssel eingeben.
 - Flashen im Browser (Web-Flasher).

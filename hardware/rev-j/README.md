@@ -177,7 +177,7 @@ Die Hardware-Regeln in `CLAUDE.md` (Motor-Gate an GPIO44, LED an GPIO43, Gate-Pu
 ## 9. Offene Prüfungen
 
 Am echten Board (H2):
-- J1: Pin 1, Zuordnung von SDA und SCL an Pin 8 und 10, Lage und Höhe der Buchse (Modell: 9,0 mm).
+- J1: Pin 1, Zuordnung von SDA und SCL an Pin 8 und 10, Lage und Höhe der Buchse. Das STEP nennt das Teil `HEADER-SMD-F-2_54-2X5P-H8_5` (2 × 5, 8,5 mm hoch), der Hüllquader ist aber 15,7 mm lang (passt zu 2 × 6) und 9,0 mm hoch; der Schaltplan zeigt 2 × 6.
 - Pads für die zwei Litzen: Signalseite des PWR-Tasters, VBUS (C33 oder ein USB-C-Pin).
 - PWR-Knoten: Schaltet Dauer-LOW über den Schieber das Board ein und hält es (Annahme aus Rev H und Messung aus F0)?
 - Höhe von BOOT, PWR, microSD und L1 unter der Zelle; Dicke des Displays (Modell: S/W rund 0,5 mm flacher als G).
@@ -193,6 +193,7 @@ An Mustern (vor H6):
 
 | Pfad | Inhalt |
 |---|---|
+| `cad/step_teile.py` | listet die Körper eines STEP-Modells mit Hüllquader; Quelle der Maße in Abschnitt 2 |
 | `cad/bauraum.py` | Bauraumstudie mit Kollisionsprüfung; `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder nach `bilder/` |
 | `bilder/bauraum_platte.png`, `bilder/bauraum_deck.png` | Vorderansicht und Schnitt der Varianten P und D |
 
