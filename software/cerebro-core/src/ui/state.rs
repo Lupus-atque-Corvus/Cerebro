@@ -211,8 +211,8 @@ pub enum Action {
     StartWifiSetup,
     /// Web-Ansicht starten: WLAN, Server, PIN.
     StartWebView,
-    /// Anzeige drehen umschalten.
-    ToggleRotation,
+    /// Anzeige um 90° weiterdrehen.
+    NextRotation,
     /// Einschaltlogik umschalten.
     TogglePowerSwitch,
     /// Ansagen umschalten.
@@ -601,7 +601,7 @@ impl Ui {
             }
             Button::Rec => {
                 let action = match settings_item(selected) {
-                    SettingsItem::Rotation => Some(Action::ToggleRotation),
+                    SettingsItem::Rotation => Some(Action::NextRotation),
                     SettingsItem::PowerSwitch => Some(Action::TogglePowerSwitch),
                     SettingsItem::Announcements => Some(Action::ToggleAnnouncements),
                     SettingsItem::Controller => Some(Action::ToggleController),
@@ -656,7 +656,7 @@ mod tests {
             default_plugin: 0,
             tasks: &TASKS,
             settings: Settings {
-                rotate_180: false,
+                rotation: crate::ui::framebuffer::Rotation::Deg0,
                 power_switch: PowerSwitch::Button,
                 announcements,
                 controller: Controller::Jd79660,
@@ -792,7 +792,7 @@ mod tests {
         assert_eq!(ui.screen(), Screen::Settings { selected: 0 });
         assert_eq!(
             press(&mut ui, Button::Rec, 11).action,
-            Some(Action::ToggleRotation)
+            Some(Action::NextRotation)
         );
         press(&mut ui, Button::Up, 12);
         assert_eq!(ui.screen(), Screen::Settings { selected: 4 });

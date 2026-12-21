@@ -67,7 +67,7 @@ Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Tra
 - **Wenige Bildwechsel.** Jeder Bildschirm zeigt viel auf einmal. Listen mit 7 nummerierten Einträgen je Seite, Auswahl als invertierte Zeile, Blättern über das Seitenende wechselt die Seite.
 - **Kopfzeile** auf jedem Bildschirm: Akku, WLAN (durchgestrichen ohne Verbindung), Zahl wartender Aufnahmen, „Stand HH:MM“ statt laufender Uhr. Stand ist die Uhrzeit des letzten Refreshs mit geändertem Inhalt; sie ändert sich nicht allein durch Zeitablauf (kein Refresh nur wegen der Uhr). Die Uhr (PCF85063) braucht Control_1 ohne EXT_TEST und STOP. Bis zum Host-Sync (F5) wird sie auf den Bauzeitpunkt gestellt.
 - **Ansagen** beim Blättern (WAV vom Host) bleiben als Einstellung, Standard aus.
-- **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer.
+- **Drehung in Stufen von 90°** (0°, 90°, 180°, 270°) als Einstellung, gespeichert in NVS (`rotation`, Vierteldrehungen; der alte Schlüssel `rotate_180` bis v0.2.0 wird weiter gelesen). Gedreht wird beim Zeichnen in den Puffer, die Oberfläche bleibt 200 × 200. Querformat von Rev J: 270° (hergeleitet, am Board zu prüfen, H7).
 - **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Ein Schwarz/Weiß-Panel mit 0,3 s Teil-Refresh läuft ohne Änderung der Oberfläche schneller; dann wird nur der geänderte Bereich neu gezeichnet, nach 5 Teil-Refreshs folgt ein Voll-Refresh. Verbaut ist laut Aufdruck das Panel GDEM0154F61H mit Controller SSD2681 (bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt. Ein zweiter Controller (JD79660 für ein F51H-Panel) wird bei Bedarf per Einstellung gewählt, nicht automatisch erkannt. Das G-Panel zeigt immer das ganze Bild: Der erste Refresh ist voll, danach folgen bis zu 5 schnelle (12,3 s, nur bei 15 bis 35 °C), dann wieder ein Voll-Refresh (Messung `docs/software/pruefprotokolle/display-messung.md`, Entscheidung Traum 17.12.2026). Das Teilfenster PTLW spart keine Zeit.
 
 Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
@@ -176,8 +176,10 @@ Lösung (Vorschlag):
 3. **Virtuelle Tasten über die serielle Konsole.** Zeilen wie `hoch`, `runter`, `rec`, `rec lang`, `hoch doppelt` erzeugen dieselben Ereignisse wie echte Tasten. So lassen sich Menü und Briefings ohne HOCH und RUNTER testen.
 4. **Einschaltlogik als Einstellung.** `einschalter = taster | schieber`, gespeichert in NVS, umschaltbar über die Konsole:
    - `taster` (unmodifiziertes Board): PWR ist ein Taster. Einschalten per PWR, Ausschalten durch PWR 2 s halten.
-   - `schieber` (Rev H): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
+   - `schieber` (Rev H, Rev J): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
+   - Ohne gespeicherte Wahl gilt `taster`, mit erkannter Zusatzplatine `schieber` (Punkt 6).
 5. **Konsole nur über USB-Serial-JTAG.** GPIO43 und GPIO44 sind UART0. Die Konsole darf UART0 nicht benutzen.
+6. **Zusatzplatine Rev J erkennen** (S2). Beim Start liest die Firmware das Statusregister des Haptik-Treibers DRV2605L (I²C 0x5A). Meldet er die Geräte-ID 7, steckt die Zusatzplatine: Ohne gespeicherte Wahl gelten dann Drehung 270° (Querformat) und Einschalter `schieber`. Antwortet niemand, läuft alles wie auf dem unmodifizierten Board. Eine in den Einstellungen gespeicherte Wahl geht immer vor.
 
 Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
 - GPIO3 teilt die Leitung mit der grünen Onboard-LED und ist ein Strapping-Pin. Gemessen: Mit internem Pull-up liest die Firmware beim Start (rund 3,6 s nach dem Reset) und im Betrieb sauber HIGH; den Strapping-Pegel im Moment des Resets belegt das nicht. Ob die LED beim Drücken leuchtet, lässt sich erst mit eingelötetem REC-Taster prüfen.
@@ -318,7 +320,7 @@ Jeder Meilenstein ist ein eigener Branch und ein eigener Pull Request. Logik in 
 | F1 | Gestenerkennung und Zustandsautomat in `cerebro-core`, Eingabe-Trait mit BOOT, GPIO1 bis 3 und Konsole, Einschaltlogik `taster`/`schieber` | Tests grün; Gesten über BOOT und Konsole erscheinen im Log |
 | F2 | Haptik (GPIO44), Statuslicht (GPIO43), Töne über ES8311 und Verstärker | Rückmeldemuster aus 3.3 laufen; Ton hörbar |
 | F3 | Aufnahme: ES8311-ADC, I²S 16 kHz mono, WAV auf SD, Metadaten, Marker, Pause, RTC-Zeit | 10 Minuten Aufnahme ohne Aussetzer auf der Karte, am PC abspielbar |
-| F4 | E-Paper-Treiber G-Panel, Statusseite, Bild aus Datei, Refresh-Regeln aus 2.3, Drehung um 180° (vorgezogen im Auftrag Display, Teil 1) | Statusseite erscheint; Teil-Refresh getestet und Ergebnis dokumentiert |
+| F4 | E-Paper-Treiber G-Panel, Statusseite, Bild aus Datei, Refresh-Regeln aus 2.3, Drehung um 180° (vorgezogen im Auftrag Display, Teil 1; seit S2 in Stufen von 90°) | Statusseite erscheint; Teil-Refresh getestet und Ergebnis dokumentiert |
 | F5 | WLAN mit bis zu 5 Netzen, Einrichtungsportal, Upload, Manifest und Dateien laden; dazu ein Test-Empfänger in `cerebro-host` | Aufnahme landet auf dem PC; Manifest wird geladen |
 | F6 | Frage per REC halten, Antwort und Briefings abspielen | Frage geht hin, Test-Antwort-WAV wird abgespielt |
 | F7 | Menü und Plugins aus dem Manifest, Ansagen | Plugin wählen, aufnehmen, Plugin-ID steht in den Metadaten |

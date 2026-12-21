@@ -68,7 +68,7 @@ Firmware, Web-Oberfläche, PC-Host und Apps. Die Firmware muss weiter auf dem Bo
 | Kennung | Aufgabe | Ergebnis | Abhängig von | Status |
 |---|---|---|---|---|
 | S1 | **S/W-Panel als Standard**, danach G-Panel-Treiber, `display_messung.rs`, Waveform-Sicherung und G-Doku archivieren | Firmware wählt S/W ohne NVS-Eintrag; `cerebro-epd` nur noch S/W | H2 | wartet (H2) |
-| S2 | **Querformat und neue Tastenlage**: Drehung 0, 90, 180, 270 Grad in `cerebro-core` (Oberfläche bleibt 200 × 200), Tastenzuordnung für Rev J, Einschalter `schieber` als Standard mit Zusatzplatine, Erkennung der Zusatzplatine über I²C | Tests in `cerebro-core`, Vorschau in `docs/software/ui/` gedreht | H1 | offen |
+| S2 | **Querformat und neue Tastenlage**: Drehung 0, 90, 180, 270 Grad in `cerebro-core` (Oberfläche bleibt 200 × 200), Tastenzuordnung für Rev J, Einschalter `schieber` als Standard mit Zusatzplatine, Erkennung der Zusatzplatine über I²C | Tests in `cerebro-core`, Vorschau in `docs/software/ui/` gedreht | H1 | erledigt (21.12.), Richtung 270° am Board prüfen (H7) |
 | S3 | **Haptik und LED der Zusatzplatine**: Treiber für den in H1 gewählten Motortreiber, LED-Pin nach H1 (behebt Issue #7, Flackern beim Reset) | Prüfprotokoll | H7 | offen |
 | S4 | **Fragen und Briefings** (bisher Nr. 5): Frage per RUNTER halten, Antwort als Text auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit | Prüfprotokoll gegen Nachbau der API | – | offen |
 | S5 | **Abhaken am Gerät** (aus Nr. 4 und 6): Geste festlegen, `erledigt.txt` schreiben | Tests, Prüfprotokoll | S2 | offen |
@@ -146,6 +146,7 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 - **Schlüsselschutz** (S9) und **Update per WLAN** (S8) gehören vor ein öffentliches 1.0.
 - **CI für Rust**: erledigt (21.12.). `.github/workflows/rust.yml` prüft bei jedem PR, der `software/` ändert, und auf main: `cargo fmt`, `clippy -D warnings` und `test` für den Workspace, dazu das Format der Firmware.
 - **Fristen von OpenAI**: 06.01.2027 Ende von `/v1/audio/speech` (Sprachausgabe bleibt zurückgestellt), 26.02.2027 Ende von whisper-1 und gpt-4o-(mini-)transcribe (die Firmware nutzt schon `gpt-transcribe`).
+- **Tastenhinweise im Querformat**: Die Fußzeile („▲ Briefing ▼ Menü ● Aufnahme“) steht unten, die Tasten sitzen bei Rev J oben. Bei der Passprobe (G5) prüfen, ob die Hinweise an die Oberkante gehören (Entwurf 1 anpassen).
 - **Dock als Tischanzeige**: Steht das Gerät im Dock, darf die Anzeige häufiger auffrischen (Strom aus USB) und zeigt Tagesübersicht und Termine.
 
 ## Von Traum zu prüfen oder zu entscheiden

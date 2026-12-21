@@ -15,7 +15,7 @@ use cerebro_core::ui::data::{
 use cerebro_core::ui::display::{
     Capabilities, Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner,
 };
-use cerebro_core::ui::framebuffer::{Area, Framebuffer};
+use cerebro_core::ui::framebuffer::{Area, Framebuffer, Rotation};
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::Screen;
 use cerebro_epd::bw::{BW_FRAME_BYTES, BwPanel};
@@ -76,8 +76,8 @@ pub struct Request {
     pub free_heap_kb: u32,
     /// Akkustand für die Kopfzeile, `None` ohne Akku.
     pub battery_percent: Option<u8>,
-    /// Anzeige um 180° drehen.
-    pub rotate_180: bool,
+    /// Drehung der Anzeige.
+    pub rotation: Rotation,
     /// Einschaltlogik (Einstellungsseite).
     pub power_switch: PowerSwitch,
     /// Ansagen im Menü (Einstellungsseite).
@@ -375,7 +375,7 @@ fn remaining_idle_ms() -> u64 {
 
 fn frame_for(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
     if request.content == Content::Image {
-        match load_image(request.rotate_180) {
+        match load_image(request.rotation) {
             Ok(frame) => return frame,
             Err(err) => warn!("Anzeige: Bild nicht lesbar ({err}), zeige Statusseite"),
         }
@@ -383,9 +383,9 @@ fn frame_for(request: &Request, stand: Option<Time>, today: Option<Date>) -> Fra
     screen_frame(request, stand, today)
 }
 
-fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
+fn load_image(rotation: Rotation) -> Result<Framebuffer, String> {
     let data = std::fs::read(crate::sd::IMAGE_PATH).map_err(|err| err.to_string())?;
-    Framebuffer::from_pbm(&data, rotate_180).map_err(|err| format!("{err:?}"))
+    Framebuffer::from_pbm(&data, rotation).map_err(|err| format!("{err:?}"))
 }
 
 /// Daten für die Oberfläche; Aufgaben und Termine kommen aus den Einordnungen auf der Karte, das Briefing bleibt leer.
@@ -404,7 +404,7 @@ pub fn ui_data<'a>(
         default_plugin: request.default_plugin,
         tasks: &view.tasks,
         settings: Settings {
-            rotate_180: request.rotate_180,
+            rotation: request.rotation,
             power_switch: request.power_switch,
             announcements: request.announcements,
             controller: request.controller,
@@ -441,7 +441,7 @@ fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> 
     let snap = crate::daten::snapshot();
     let view = crate::daten::view(&snap, today, stand);
     let data = ui_data(request, &view, header, today);
-    let mut frame = Framebuffer::new(data.settings.rotate_180);
+    let mut frame = Framebuffer::new(data.settings.rotation);
     // Der Framebuffer meldet keine Zeichenfehler (Infallible).
     let _ = render_screen(request.screen, &data, &mut frame);
     frame

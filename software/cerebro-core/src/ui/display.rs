@@ -14,6 +14,8 @@
 //!   einer je [`MAX_INTERVAL_MS`].
 //! - Jeder Refresh zählt; die Firmware speichert den Zähler in NVS.
 
+#[cfg(test)]
+use super::framebuffer::Rotation;
 use super::framebuffer::{Area, Framebuffer};
 
 /// Mindestabstand zweier Refreshs im Ruhezustand (180 s, Waveshare).
@@ -108,7 +110,7 @@ impl RefreshPlanner {
         if !active && since < IDLE_MIN_INTERVAL_MS {
             return Plan::Wait;
         }
-        let rotation_changed = shown.rotate_180() != next.rotate_180();
+        let rotation_changed = shown.rotation() != next.rotation();
         if caps.partial_refresh_ms.is_some()
             && !rotation_changed
             && self.partial_in_a_row < PARTIAL_BEFORE_FULL
@@ -148,7 +150,7 @@ mod tests {
     };
 
     fn frame_with_dot(x: i32) -> Framebuffer {
-        let mut fb = Framebuffer::new(false);
+        let mut fb = Framebuffer::new(Rotation::Deg0);
         Pixel(Point::new(x, 10), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
@@ -159,7 +161,7 @@ mod tests {
     fn first_frame_is_full() {
         let p = RefreshPlanner::new(0);
         assert_eq!(
-            p.plan(&Framebuffer::new(false), 0, false, G_PANEL),
+            p.plan(&Framebuffer::new(Rotation::Deg0), 0, false, G_PANEL),
             Plan::Full
         );
     }
@@ -216,7 +218,7 @@ mod tests {
     fn rotation_change_forces_full() {
         let mut p = RefreshPlanner::new(0);
         p.mark_shown(&frame_with_dot(1), Plan::Full, 0);
-        let mut rotated = Framebuffer::new(true);
+        let mut rotated = Framebuffer::new(Rotation::Deg90);
         Pixel(Point::new(0, 0), BinaryColor::On)
             .draw(&mut rotated)
             .unwrap();

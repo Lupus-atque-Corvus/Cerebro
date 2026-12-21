@@ -495,6 +495,7 @@ mod tests {
     use std::vec::Vec;
 
     use super::*;
+    use cerebro_core::ui::framebuffer::Rotation;
 
     #[derive(Debug, PartialEq, Eq, Clone)]
     enum Ev {
@@ -723,7 +724,7 @@ mod tests {
     fn drawn_frame() -> Framebuffer {
         let mut pbm = std::vec::Vec::from(*b"P4\n200 200\n");
         pbm.extend(core::iter::repeat_n(0xAA, 5000));
-        Framebuffer::from_pbm(&pbm, false).unwrap()
+        Framebuffer::from_pbm(&pbm, Rotation::Deg0).unwrap()
     }
 
     #[test]

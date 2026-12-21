@@ -830,7 +830,7 @@ where
             select_bar(p, y, 23)?;
         }
         let (label, value) = match item {
-            SettingsItem::Rotation => (x.set_rotation, if s.rotate_180 { "180°" } else { "0°" }),
+            SettingsItem::Rotation => (x.set_rotation, s.rotation.label()),
             SettingsItem::PowerSwitch => (
                 x.set_power,
                 match s.power_switch {
@@ -917,7 +917,7 @@ where
 mod tests {
     use super::*;
     use crate::ui::data::{Date, Info, NextItem, Plugin, Settings, Task};
-    use crate::ui::framebuffer::Framebuffer;
+    use crate::ui::framebuffer::{Framebuffer, Rotation};
 
     fn sample<'a>(plugins: &'a [Plugin<'a>], tasks: &'a [Task<'a>]) -> UiData<'a> {
         UiData {
@@ -938,7 +938,7 @@ mod tests {
             default_plugin: 0,
             tasks,
             settings: Settings {
-                rotate_180: false,
+                rotation: Rotation::Deg0,
                 power_switch: PowerSwitch::Button,
                 announcements: false,
                 controller: Controller::Jd79660,
@@ -960,13 +960,13 @@ mod tests {
         let tasks = [];
         let mut data = sample(&plugins, &tasks);
         let screen = Screen::Message(MessageKind::WifiSetup);
-        let mut without = Framebuffer::new(false);
+        let mut without = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, &data, &mut without).unwrap();
         data.info.setup = Some(SetupAccess {
             ssid: "Cerebro-A1B2",
             password: "k3mrx9q2ab",
         });
-        let mut with = Framebuffer::new(false);
+        let mut with = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, &data, &mut with).unwrap();
         assert_ne!(without.as_bytes(), with.as_bytes());
     }
@@ -977,14 +977,14 @@ mod tests {
         let tasks = [];
         let mut data = sample(&plugins, &tasks);
         let screen = Screen::Message(MessageKind::WebView);
-        let mut without = Framebuffer::new(false);
+        let mut without = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, &data, &mut without).unwrap();
         data.info.web = Some(WebAccess {
             host: "cerebro.local",
             ip: "192.168.178.23",
             pin: "042917",
         });
-        let mut with = Framebuffer::new(false);
+        let mut with = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, &data, &mut with).unwrap();
         assert_ne!(without.as_bytes(), with.as_bytes());
         data.info.web = Some(WebAccess {
@@ -992,7 +992,7 @@ mod tests {
             ip: "192.168.178.23",
             pin: "042918",
         });
-        let mut other = Framebuffer::new(false);
+        let mut other = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, &data, &mut other).unwrap();
         assert_ne!(with.as_bytes(), other.as_bytes(), "die PIN ist sichtbar");
     }
@@ -1019,7 +1019,7 @@ mod tests {
             Screen::Info,
         ];
         for screen in screens {
-            let mut fb = Framebuffer::new(false);
+            let mut fb = Framebuffer::new(Rotation::Deg0);
             render_screen(screen, &data, &mut fb).unwrap();
             let black: u32 = fb.as_bytes().iter().map(|b| b.count_ones()).sum();
             // Kopfzeile allein ist schon 200 × 16 schwarz (abzüglich Schrift).
@@ -1031,12 +1031,15 @@ mod tests {
     fn rotated_render_is_point_mirrored() {
         let plugins = [Plugin { name: "Auto" }];
         let data = sample(&plugins, &[]);
-        let mut a = Framebuffer::new(false);
-        let mut b = Framebuffer::new(true);
+        let mut a = Framebuffer::new(Rotation::Deg0);
+        let mut b = Framebuffer::new(Rotation::Deg180);
+        let mut c = Framebuffer::new(Rotation::Deg270);
         render_screen(Screen::Start, &data, &mut a).unwrap();
         render_screen(Screen::Start, &data, &mut b).unwrap();
+        render_screen(Screen::Start, &data, &mut c).unwrap();
         for (x, y) in [(0, 0), (5, 8), (100, 30), (199, 199)] {
             assert_eq!(a.is_black(x, y), b.is_black(199 - x, 199 - y));
+            assert_eq!(a.is_black(x, y), c.is_black(y, 199 - x));
         }
     }
 
@@ -1048,7 +1051,7 @@ mod tests {
     }
 
     fn render_to_bytes(screen: Screen, data: &UiData<'_>) -> [u8; 5000] {
-        let mut fb = Framebuffer::new(false);
+        let mut fb = Framebuffer::new(Rotation::Deg0);
         render_screen(screen, data, &mut fb).unwrap();
         *fb.as_bytes()
     }
@@ -1131,7 +1134,7 @@ mod tests {
             render_to_bytes(Screen::Start, &cut)
         );
         let last_line_has_ink = (0..200).any(|x| {
-            let mut fb = Framebuffer::new(false);
+            let mut fb = Framebuffer::new(Rotation::Deg0);
             render_screen(Screen::Start, &data, &mut fb).unwrap();
             (170..184).any(|y| fb.is_black(x, y))
         });
@@ -1153,7 +1156,7 @@ mod tests {
             Screen::Info,
         ];
         for screen in screens {
-            let mut fb = Framebuffer::new(false);
+            let mut fb = Framebuffer::new(Rotation::Deg0);
             render_screen(screen, &data, &mut fb).unwrap();
             assert!((188..199).any(|y| fb.is_black(8, y)), "{screen:?}");
             // Perforation unten: y 185 und 186, Strich bei x 8 bis 11.

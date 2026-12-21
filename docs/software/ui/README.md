@@ -64,9 +64,9 @@ Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz
 
 ![Info](15-info.png)
 
-## Start, Anzeige um 180° gedreht (so liegt der Puffer im Panel)
+## Start, um 270° gedreht für das Querformat von Rev J (so liegt der Puffer im Panel)
 
-![Start, Anzeige um 180° gedreht (so liegt der Puffer im Panel)](16-start-gedreht.png)
+![Start, um 270° gedreht für das Querformat von Rev J (so liegt der Puffer im Panel)](16-start-quer.png)
 
 ## Meldung: WLAN-Einrichtung mit Zugangsdaten
 

@@ -2,7 +2,7 @@
 //!
 //! Gespeichert wird in Panel-Ausrichtung: Zeile für Zeile, je Zeile 25 Byte,
 //! höchstwertiges Bit links. Ein gesetztes Bit ist schwarz
-//! ([`BinaryColor::On`]), wie bei PBM. Die Drehung um 180° wirkt beim
+//! ([`BinaryColor::On`]), wie bei PBM. Die Drehung ([`Rotation`]) wirkt beim
 //! Zeichnen; der Treiber sendet den Puffer immer unverändert.
 //! Der Treiber des G-Panels wandelt beim Senden in 2 Bit je Pixel um.
 
@@ -18,6 +18,69 @@ pub const HEIGHT: u32 = 200;
 pub const ROW_BYTES: usize = (WIDTH as usize).div_ceil(8);
 /// Größe des Puffers in Byte (5000).
 pub const BYTES: usize = ROW_BYTES * HEIGHT as usize;
+
+// Drehungen um 90° tauschen Breite und Höhe; das geht nur beim quadratischen Panel.
+const _: () = assert!(WIDTH == HEIGHT);
+
+/// Drehung des Inhalts gegenüber dem Panel, im Uhrzeigersinn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rotation {
+    /// Ungedreht.
+    #[default]
+    Deg0,
+    /// 90° im Uhrzeigersinn.
+    Deg90,
+    /// 180°.
+    Deg180,
+    /// 270° im Uhrzeigersinn (90° dagegen).
+    Deg270,
+}
+
+impl Rotation {
+    /// Aus Vierteldrehungen; Werte ab 4 zählen modulo 4.
+    #[must_use]
+    pub const fn from_quarters(quarters: u8) -> Self {
+        match quarters % 4 {
+            0 => Self::Deg0,
+            1 => Self::Deg90,
+            2 => Self::Deg180,
+            _ => Self::Deg270,
+        }
+    }
+
+    /// Vierteldrehungen, 0 bis 3 (so in NVS gespeichert).
+    #[must_use]
+    pub const fn quarters(self) -> u8 {
+        self as u8
+    }
+
+    /// Nächste Stufe, 90° weiter im Uhrzeigersinn (Einstellungen).
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self::from_quarters(self.quarters() + 1)
+    }
+
+    /// Anzeige in den Einstellungen.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Deg0 => "0°",
+            Self::Deg90 => "90°",
+            Self::Deg180 => "180°",
+            Self::Deg270 => "270°",
+        }
+    }
+
+    /// Zeichenkoordinaten in Panel-Koordinaten.
+    const fn map(self, x: u32, y: u32) -> (u32, u32) {
+        match self {
+            Self::Deg0 => (x, y),
+            Self::Deg90 => (WIDTH - 1 - y, x),
+            Self::Deg180 => (WIDTH - 1 - x, HEIGHT - 1 - y),
+            Self::Deg270 => (y, HEIGHT - 1 - x),
+        }
+    }
+}
 
 /// Fehler beim Lesen eines PBM-Bildes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,14 +127,14 @@ impl Area {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Framebuffer {
     bits: [u8; BYTES],
-    rotate_180: bool,
+    rotation: Rotation,
 }
 
 impl core::fmt::Debug for Framebuffer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let black = self.bits.iter().map(|b| b.count_ones()).sum::<u32>();
         f.debug_struct("Framebuffer")
-            .field("rotate_180", &self.rotate_180)
+            .field("rotation", &self.rotation)
             .field("black_pixels", &black)
             .finish()
     }
@@ -80,10 +143,10 @@ impl core::fmt::Debug for Framebuffer {
 impl Framebuffer {
     /// Weißer Puffer.
     #[must_use]
-    pub const fn new(rotate_180: bool) -> Self {
+    pub const fn new(rotation: Rotation) -> Self {
         Self {
             bits: [0; BYTES],
-            rotate_180,
+            rotation,
         }
     }
 
@@ -93,15 +156,15 @@ impl Framebuffer {
         &self.bits
     }
 
-    /// Ob beim Zeichnen um 180° gedreht wird.
+    /// Drehung beim Zeichnen.
     #[must_use]
-    pub const fn rotate_180(&self) -> bool {
-        self.rotate_180
+    pub const fn rotation(&self) -> Rotation {
+        self.rotation
     }
 
     /// Setzt die Drehung für folgendes Zeichnen; der Inhalt bleibt.
-    pub fn set_rotate_180(&mut self, rotate_180: bool) {
-        self.rotate_180 = rotate_180;
+    pub fn set_rotation(&mut self, rotation: Rotation) {
+        self.rotation = rotation;
     }
 
     /// Alles weiß.
@@ -126,11 +189,7 @@ impl Framebuffer {
     }
 
     fn set(&mut self, x: u32, y: u32, black: bool) {
-        let (x, y) = if self.rotate_180 {
-            (WIDTH - 1 - x, HEIGHT - 1 - y)
-        } else {
-            (x, y)
-        };
+        let (x, y) = self.rotation.map(x, y);
         let (index, mask) = Self::locate(x, y);
         if black {
             self.bits[index] |= mask;
@@ -141,12 +200,12 @@ impl Framebuffer {
 
     /// Liest ein Bild im Format PBM P4 (binär, 1 = schwarz), genau 200 × 200.
     ///
-    /// Das Bild wird wie beim Zeichnen gedreht, wenn `rotate_180` gesetzt ist.
+    /// Das Bild wird wie beim Zeichnen um `rotation` gedreht.
     ///
     /// # Errors
     ///
     /// [`PbmError`] bei falschem Kopf, falscher Größe oder zu wenig Daten.
-    pub fn from_pbm(data: &[u8], rotate_180: bool) -> Result<Self, PbmError> {
+    pub fn from_pbm(data: &[u8], rotation: Rotation) -> Result<Self, PbmError> {
         let mut pos = 0;
         let mut next_token = |data: &[u8]| -> Option<(usize, usize)> {
             loop {
@@ -186,7 +245,7 @@ impl Framebuffer {
         if pixels.len() < BYTES {
             return Err(PbmError::Short);
         }
-        let mut fb = Self::new(rotate_180);
+        let mut fb = Self::new(rotation);
         for y in 0..HEIGHT {
             for x in 0..WIDTH {
                 let byte = pixels[y as usize * ROW_BYTES + x as usize / 8];
@@ -263,9 +322,9 @@ mod tests {
 
     #[test]
     fn pbm_black_and_white() {
-        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0xFF, BYTES), false).unwrap();
+        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0xFF, BYTES), Rotation::Deg0).unwrap();
         assert!(fb.is_black(0, 0) && fb.is_black(199, 199));
-        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0x00, BYTES), false).unwrap();
+        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0x00, BYTES), Rotation::Deg0).unwrap();
         assert!(!fb.is_black(0, 0));
     }
 
@@ -274,25 +333,28 @@ mod tests {
         let mut data = pbm(200, 200, 0, BYTES);
         let first = data.len() - BYTES;
         data[first] = 0x80; // Pixel (0,0) schwarz
-        let fb = Framebuffer::from_pbm(&data, false).unwrap();
+        let fb = Framebuffer::from_pbm(&data, Rotation::Deg0).unwrap();
         assert!(fb.is_black(0, 0) && !fb.is_black(1, 0));
-        let fb = Framebuffer::from_pbm(&data, true).unwrap();
+        let fb = Framebuffer::from_pbm(&data, Rotation::Deg180).unwrap();
         assert!(fb.is_black(199, 199) && !fb.is_black(0, 0));
     }
 
     #[test]
     fn pbm_rejects_wrong_input() {
         assert_eq!(
-            Framebuffer::from_pbm(b"P5\n200 200\n", false),
+            Framebuffer::from_pbm(b"P5\n200 200\n", Rotation::Deg0),
             Err(PbmError::Header)
         );
-        assert_eq!(Framebuffer::from_pbm(b"", false), Err(PbmError::Header));
         assert_eq!(
-            Framebuffer::from_pbm(&pbm(100, 100, 0, 1250), false),
+            Framebuffer::from_pbm(b"", Rotation::Deg0),
+            Err(PbmError::Header)
+        );
+        assert_eq!(
+            Framebuffer::from_pbm(&pbm(100, 100, 0, 1250), Rotation::Deg0),
             Err(PbmError::Size(100, 100))
         );
         assert_eq!(
-            Framebuffer::from_pbm(&pbm(200, 200, 0, BYTES - 1), false),
+            Framebuffer::from_pbm(&pbm(200, 200, 0, BYTES - 1), Rotation::Deg0),
             Err(PbmError::Short)
         );
     }
@@ -304,7 +366,7 @@ mod tests {
 
     #[test]
     fn pixel_layout_msb_first() {
-        let mut fb = Framebuffer::new(false);
+        let mut fb = Framebuffer::new(Rotation::Deg0);
         Pixel(Point::new(0, 0), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
@@ -318,29 +380,48 @@ mod tests {
 
     #[test]
     fn rotation_maps_corner_to_corner() {
-        let mut fb = Framebuffer::new(true);
-        Pixel(Point::new(0, 0), BinaryColor::On)
-            .draw(&mut fb)
-            .unwrap();
-        assert!(fb.is_black(199, 199));
-        assert!(!fb.is_black(0, 0));
+        // Ecke oben links des Inhalts landet je Drehung in dieser Panel-Ecke.
+        for (rotation, corner) in [
+            (Rotation::Deg0, (0, 0)),
+            (Rotation::Deg90, (199, 0)),
+            (Rotation::Deg180, (199, 199)),
+            (Rotation::Deg270, (0, 199)),
+        ] {
+            let mut fb = Framebuffer::new(rotation);
+            Pixel(Point::new(0, 0), BinaryColor::On)
+                .draw(&mut fb)
+                .unwrap();
+            assert!(fb.is_black(corner.0, corner.1), "{rotation:?}");
+            assert_eq!(fb.as_bytes().iter().map(|b| b.count_ones()).sum::<u32>(), 1);
+        }
+    }
+
+    #[test]
+    fn rotation_steps_and_quarters() {
+        assert_eq!(Rotation::default(), Rotation::Deg0);
+        assert_eq!(Rotation::Deg270.next(), Rotation::Deg0);
+        assert_eq!(Rotation::Deg90.next(), Rotation::Deg180);
+        for q in 0..4 {
+            assert_eq!(Rotation::from_quarters(q).quarters(), q);
+        }
+        assert_eq!(Rotation::from_quarters(6), Rotation::Deg180);
     }
 
     #[test]
     fn out_of_bounds_is_ignored() {
-        let mut fb = Framebuffer::new(false);
+        let mut fb = Framebuffer::new(Rotation::Deg0);
         Pixel(Point::new(-1, 5), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
         Pixel(Point::new(200, 5), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
-        assert_eq!(fb, Framebuffer::new(false));
+        assert_eq!(fb, Framebuffer::new(Rotation::Deg0));
     }
 
     #[test]
     fn changed_area_is_byte_aligned() {
-        let a = Framebuffer::new(false);
+        let a = Framebuffer::new(Rotation::Deg0);
         let mut b = a.clone();
         assert_eq!(a.changed_area(&b), None);
         Rectangle::new(Point::new(10, 20), Size::new(3, 4))

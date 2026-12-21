@@ -220,6 +220,7 @@ mod tests {
     use std::vec::Vec;
 
     use super::*;
+    use cerebro_core::ui::framebuffer::Rotation;
 
     #[derive(Debug, PartialEq, Eq, Clone)]
     enum Ev {
@@ -274,7 +275,7 @@ mod tests {
         let mut body = std::vec![0u8; BW_FRAME_BYTES];
         body[0] = 0x80;
         data.extend(body);
-        Framebuffer::from_pbm(&data, false).unwrap()
+        Framebuffer::from_pbm(&data, Rotation::Deg0).unwrap()
     }
 
     #[test]
@@ -292,7 +293,8 @@ mod tests {
         let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
         let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
         p.set_temperature(Some(2500));
-        p.show(&Framebuffer::new(false), Some(Area::FULL)).unwrap();
+        p.show(&Framebuffer::new(Rotation::Deg0), Some(Area::FULL))
+            .unwrap();
         assert_eq!(
             cmds(&mut p),
             [
@@ -320,7 +322,7 @@ mod tests {
         let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
         let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
         p.set_temperature(Some(2500));
-        p.show(&Framebuffer::new(false), None).unwrap();
+        p.show(&Framebuffer::new(Rotation::Deg0), None).unwrap();
         p.port().events.clear();
         p.show(&frame_with_black_corner(), Some(Area::FULL))
             .unwrap();
@@ -350,17 +352,17 @@ mod tests {
         let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
         let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
         assert_eq!(
-            p.show(&Framebuffer::new(false), None),
+            p.show(&Framebuffer::new(Rotation::Deg0), None),
             Err(Error::OutOfTemperature)
         );
         p.set_temperature(Some(4500));
         assert_eq!(
-            p.show(&Framebuffer::new(false), None),
+            p.show(&Framebuffer::new(Rotation::Deg0), None),
             Err(Error::OutOfTemperature)
         );
         p.set_temperature(Some(-100));
         assert_eq!(
-            p.show(&Framebuffer::new(false), None),
+            p.show(&Framebuffer::new(Rotation::Deg0), None),
             Err(Error::OutOfTemperature)
         );
         assert!(p.port().events.is_empty());
@@ -376,7 +378,7 @@ mod tests {
         let mut p = BwPanel::new(port, &mut n, &mut o);
         p.set_temperature(Some(2500));
         assert_eq!(
-            p.show(&Framebuffer::new(false), None),
+            p.show(&Framebuffer::new(Rotation::Deg0), None),
             Err(Error::BusyTimeout)
         );
         assert_eq!(p.port().events.last(), Some(&Ev::Power(false)));

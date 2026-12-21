@@ -24,6 +24,7 @@ mod rueckmeldung;
 mod sd;
 mod uhr;
 mod web;
+mod zusatzplatine;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +36,7 @@ use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
 use cerebro_core::ui::data::{Controller, PowerSwitch};
 use cerebro_core::ui::data::{SetupAccess, WebAccess};
+use cerebro_core::ui::framebuffer::Rotation;
 use cerebro_core::ui::gestures::{KeyEvent, Recognizer, logical_buttons, parse_console};
 use cerebro_core::ui::input::Gesture;
 use cerebro_core::ui::state::{Action, ErrorKind, Event, MessageKind, Screen, Ui};
@@ -196,11 +198,24 @@ fn run(
     let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
-    let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
-    let power_switch = if settings.get_u8("einschalter")?.unwrap_or(0) == 1 {
-        PowerSwitch::Slider
-    } else {
-        PowerSwitch::Button
+    // Ohne gespeicherte Wahl gelten mit Zusatzplatine Querformat und Schieber
+    // (Spezifikation 4), ohne sie die Werte des unmodifizierten Boards.
+    let addon = zusatzplatine::detect(&bus);
+    let rotation = match settings.get_u8("rotation")? {
+        Some(quarters) => Rotation::from_quarters(quarters),
+        // Schlüssel bis v0.2.0: nur 0° oder 180°.
+        None => match settings.get_u8("rotate_180")? {
+            Some(old) if old != 0 => Rotation::Deg180,
+            Some(_) => Rotation::Deg0,
+            None if addon => zusatzplatine::ROTATION,
+            None => Rotation::Deg0,
+        },
+    };
+    let power_switch = match settings.get_u8("einschalter")? {
+        Some(1) => PowerSwitch::Slider,
+        Some(_) => PowerSwitch::Button,
+        None if addon => PowerSwitch::Slider,
+        None => PowerSwitch::Button,
     };
     let announcements = settings.get_u8("ansagen")?.unwrap_or(0) != 0;
     // Standard ist das verbaute G-Panel; das S/W-Panel nur nach ausdrücklicher Wahl im Menü.
@@ -211,7 +226,7 @@ fn run(
     };
     info!(
         "Einstellungen: Drehung {}, Einschalter {power_switch:?}, Ansagen {}, Display {controller:?}",
-        if rotate_180 { "180°" } else { "aus" },
+        rotation.label(),
         if announcements { "an" } else { "aus" }
     );
 
@@ -243,7 +258,7 @@ fn run(
         screen: Screen::Start,
         free_heap_kb,
         battery_percent: None,
-        rotate_180,
+        rotation,
         power_switch,
         announcements,
         controller,
@@ -754,9 +769,9 @@ fn apply_action(
     settings: &EspNvs<esp_idf_svc::nvs::NvsDefault>,
 ) {
     let saved = match action {
-        Action::ToggleRotation => {
-            request.rotate_180 = !request.rotate_180;
-            settings.set_u8("rotate_180", u8::from(request.rotate_180))
+        Action::NextRotation => {
+            request.rotation = request.rotation.next();
+            settings.set_u8("rotation", request.rotation.quarters())
         }
         Action::TogglePowerSwitch => {
             request.power_switch = match request.power_switch {

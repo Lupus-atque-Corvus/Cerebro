@@ -11,7 +11,7 @@ use cerebro_core::ui::data::{
     Controller, Date, Header, Info, NextItem, NextKind, Plugin, PowerSwitch, Settings, SetupAccess,
     Task, Time, UiData, WebAccess,
 };
-use cerebro_core::ui::framebuffer::{Framebuffer, HEIGHT, WIDTH};
+use cerebro_core::ui::framebuffer::{Framebuffer, HEIGHT, Rotation, WIDTH};
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::{ErrorKind, MessageKind, Screen};
 
@@ -98,7 +98,7 @@ pub fn sample_data() -> UiData<'static> {
         default_plugin: 0,
         tasks: &TASKS,
         settings: Settings {
-            rotate_180: false,
+            rotation: Rotation::Deg0,
             power_switch: PowerSwitch::Button,
             announcements: false,
             controller: Controller::Ssd2681,
@@ -143,8 +143,8 @@ pub struct Scene {
     pub screen: Screen,
     /// Daten.
     pub data: UiData<'static>,
-    /// Um 180° gedreht rendern.
-    pub rotate_180: bool,
+    /// Drehung beim Rendern.
+    pub rotation: Rotation,
 }
 
 /// Alle Szenen der Vorschau.
@@ -153,7 +153,7 @@ pub fn scenes() -> Vec<Scene> {
     let d = sample_data();
     let mut settings_on = d;
     settings_on.settings = Settings {
-        rotate_180: true,
+        rotation: Rotation::Deg270,
         power_switch: PowerSwitch::Slider,
         announcements: true,
         controller: Controller::Ssd1681,
@@ -163,7 +163,7 @@ pub fn scenes() -> Vec<Scene> {
         title,
         screen,
         data,
-        rotate_180: false,
+        rotation: Rotation::Deg0,
     };
     vec![
         scene("01-start", "Start", Screen::Start, d),
@@ -254,11 +254,11 @@ pub fn scenes() -> Vec<Scene> {
         ),
         scene("15-info", "Info", Screen::Info, d),
         Scene {
-            name: "16-start-gedreht",
-            title: "Start, Anzeige um 180° gedreht (so liegt der Puffer im Panel)",
+            name: "16-start-quer",
+            title: "Start, um 270° gedreht für das Querformat von Rev J (so liegt der Puffer im Panel)",
             screen: Screen::Start,
             data: d,
-            rotate_180: true,
+            rotation: Rotation::Deg270,
         },
         scene(
             "17-wlan-zugang",
@@ -293,7 +293,7 @@ pub fn scenes() -> Vec<Scene> {
 /// Rendert eine Szene in einen Puffer.
 #[must_use]
 pub fn render(scene: &Scene) -> Framebuffer {
-    let mut fb = Framebuffer::new(scene.rotate_180);
+    let mut fb = Framebuffer::new(scene.rotation);
     match render_screen(scene.screen, &scene.data, &mut fb) {
         Ok(()) => fb,
         Err(never) => match never {},

@@ -190,8 +190,8 @@ pub enum Controller {
 /// Einstellungen, die die Oberfläche anzeigt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
-    /// Anzeige um 180° drehen.
-    pub rotate_180: bool,
+    /// Drehung der Anzeige.
+    pub rotation: super::framebuffer::Rotation,
     /// Einschaltlogik.
     pub power_switch: PowerSwitch,
     /// Gesprochene Ansagen im Menü (Standard aus).
