@@ -266,6 +266,8 @@ Zeiten (F3, `cerebro_core::recording`): Alle Zeiten zählen in Millisekunden ab 
 
 Sichern und Wiederherstellen (22.12.2026): Kopf und Metadaten stehen schon beim Aufnahmebeginn auf der Karte, das JSON mit `dauer_ms` 0. Alle 5 s setzt das Gerät die Länge im WAV-Kopf und sichert die Datei (`sync_all`); nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer (bis rund 8 s bei einem Kartenstau). Bricht eine Aufnahme durch einen Fehler ab, wird sie mit dem Ton bis dahin abgeschlossen. Beim Start stellt das Gerät Aufnahmen ohne gültiges JSON oder mit `dauer_ms` 0 aus der Dateigröße fertig (Plugin aus dem JSON, sonst `auto`; Marker und Pausen sind dann verloren), danach laufen Upload und KI wie gewohnt. Ein JSON mit `dauer_ms` 0 ohne Ton wird gelöscht. Ohne Codec (ES8311) lehnt das Gerät die Aufnahme mit einer Fehlermeldung ab; der Zähler statt Ton ist nur mit `test quelle zaehler` wählbar.
 
+Platz auf der Karte (22.12.2026, Schwellen als Vorschlag ohne Messung): Eine Aufnahme beginnt nur ab 8 MB freiem Platz. Während der Aufnahme prüft das Gerät alle 5 s und beendet sie unter 4 MB ordentlich; sie ist dann gespeichert, das Display zeigt „Die microSD-Karte ist voll.“. Unter 1 MB sendet das Gerät nichts an OpenAI, weil das bezahlte Ergebnis nicht auf die Karte passen könnte. Ist der freie Platz nicht lesbar, wird aufgenommen und gewarnt.
+
 `art` ist `notiz` oder `frage`. `sync` ist `wartet`, `gesendet` oder `bestaetigt`. Gelöscht wird nur nach `bestaetigt` und erst, wenn der Platz knapp wird.
 
 WLAN-Zugangsdaten und das Host-Token liegen in NVS, nie auf der Karte und nie im Repository.

@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 use cerebro_core::feedback::{Cue, pattern_len_ms};
 use cerebro_core::manifest::ManifestPlugin;
 use cerebro_core::recording::{
-    Kind, Metadata, SAMPLE_RATE, Session, Source, SyncState, WAV_HEADER_LEN, choose_source,
-    recording_id, recording_path,
+    Kind, Metadata, SAMPLE_RATE, START_MIN_FREE, STOP_MIN_FREE, Session, Source, SyncState,
+    WAV_HEADER_LEN, choose_source, recording_id, recording_path,
 };
 use cerebro_core::rtc::DateTime;
 use cerebro_core::ui::data::{Date, Time};
@@ -233,6 +233,7 @@ impl Recorder {
                 let stop = Arc::new(AtomicBool::new(false));
                 let (blocks, reader) = spawn_reader(source, Arc::clone(&stop))?;
                 let mut worst_write_ms = 0;
+                let mut card_full = false;
                 // Rumpf als Closure, damit der Lese-Thread auch nach einem Fehler beendet und
                 // gejoint und die Aufnahme abgeschlossen wird.
                 let result = (|| -> io::Result<()> {
@@ -278,6 +279,11 @@ impl Recorder {
                         if header_at.elapsed() >= HEADER_REFRESH {
                             header_at = Instant::now();
                             timed(&mut || write_header(&mut wav).map(drop))?;
+                            if !crate::sd::has_room(STOP_MIN_FREE) {
+                                // Ordentliches Ende, solange noch alles auf die Karte passt.
+                                card_full = true;
+                                stop.store(true, Ordering::Relaxed);
+                            }
                             info!(
                                 "Aufnahme: {} ms, Stapelreserve {} B",
                                 ms(),
@@ -312,7 +318,9 @@ impl Recorder {
                         duration_ms: session.duration_ms(),
                         audio_bytes,
                         worst_write_ms,
-                        error: result.err(),
+                        error: result
+                            .err()
+                            .or_else(|| card_full.then(|| io::ErrorKind::StorageFull.into())),
                     }),
                     // Der erste Fehler nennt die Ursache.
                     (Err(err), Err(_)) | (Ok(()), Err(err)) => Err(err),
@@ -410,6 +418,11 @@ impl Aufnahme {
                     warn!("Aufnahme abgelehnt: kein Codec");
                     fb.cue(Cue::Error, now_ms);
                     return vec![Event::Failed(ErrorKind::Other)];
+                }
+                if !crate::sd::has_room(START_MIN_FREE) {
+                    warn!("Aufnahme abgelehnt: Karte fast voll");
+                    fb.cue(Cue::Error, now_ms);
+                    return vec![Event::Failed(ErrorKind::CardFull)];
                 }
                 fb.cue(Cue::RecordingStart, now_ms);
                 self.pending = Some(Pending {

@@ -27,6 +27,26 @@ pub const MAX_MARKERS: usize = 256;
 /// Mehr Pausen je Aufnahme werden nicht gespeichert.
 pub const MAX_PAUSES: usize = 64;
 
+/// Freier Platz in Byte, ab dem eine Aufnahme beginnen darf (rund 4 min Ton).
+///
+/// Diese und die beiden folgenden Schwellen sind Vorschläge ohne Messung am Board.
+pub const START_MIN_FREE: u64 = 8 * 1024 * 1024;
+/// Unter diesem freien Platz endet eine laufende Aufnahme ordentlich, solange Kopf,
+/// Metadaten und der Ton im Puffer (256 KB) noch sicher auf die Karte passen.
+pub const STOP_MIN_FREE: u64 = 4 * 1024 * 1024;
+/// So viel Platz braucht es für Transkript und Einordnung, bevor ein bezahlter Aufruf beginnt.
+pub const RESULT_MIN_FREE: u64 = 1024 * 1024;
+
+/// Ob der freie Platz reicht. Ist er nicht lesbar (`None`), gilt er als ausreichend: Eine
+/// Aufnahme zu verweigern wäre der größere Schaden, der Schreibfehler fällt später auf.
+#[must_use]
+pub const fn has_room(free: Option<u64>, min: u64) -> bool {
+    match free {
+        Some(free) => free >= min,
+        None => true,
+    }
+}
+
 /// Kopf einer WAV-Datei (PCM, 16 kHz, 16 Bit, mono) für `data_len` Byte Ton.
 ///
 /// Die Firmware schreibt ihn zuerst mit 0 und danach, am Ende der Aufnahme,
@@ -432,6 +452,19 @@ mod tests {
         assert_eq!(choose_source(true, true), Some(Source::Counter));
         assert_eq!(choose_source(false, true), Some(Source::Counter));
         assert_eq!(choose_source(false, false), None);
+    }
+
+    #[test]
+    fn room_is_checked_at_every_threshold() {
+        for min in [START_MIN_FREE, STOP_MIN_FREE, RESULT_MIN_FREE] {
+            assert!(has_room(Some(min), min));
+            assert!(has_room(Some(min + 1), min));
+            assert!(!has_room(Some(min - 1), min), "{min}");
+            assert!(!has_room(Some(0), min));
+            assert!(has_room(None, min), "unbekannter Platz verhindert nichts");
+        }
+        // Was beginnen darf, endet nicht sofort wieder; danach bleibt Platz für das Transkript.
+        const { assert!(START_MIN_FREE > STOP_MIN_FREE && STOP_MIN_FREE > RESULT_MIN_FREE) };
     }
 
     #[test]

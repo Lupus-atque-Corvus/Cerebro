@@ -192,6 +192,14 @@ fn run(
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
         .ok();
     if _sd.is_some() {
+        // Der erste Aufruf zählt den freien Platz unter Umständen über die ganze Karte aus;
+        // hier stört das nicht, beim Druck auf REC schon.
+        let t = Instant::now();
+        let free = sd::space().map(|(_, free)| free / 1_048_576);
+        info!(
+            "Karte: {free:?} MB frei, ermittelt in {} ms",
+            t.elapsed().as_millis()
+        );
         // Vor allem anderen, was die Aufnahmen liest.
         let root = format!("{}{}", sd::MOUNT_POINT, aufnahme::ROOT);
         let (repaired, errors) = wiederherstellung::run(std::path::Path::new(&root));

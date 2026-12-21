@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use cerebro_core::ki as calc;
-use cerebro_core::recording::{WAV_HEADER_LEN, wav_header};
+use cerebro_core::recording::{RESULT_MIN_FREE, WAV_HEADER_LEN, wav_header};
 use cerebro_core::rtc;
 use esp_idf_svc::http::Method;
 use esp_idf_svc::http::client::{Configuration as HttpConfig, EspHttpConnection};
@@ -394,6 +394,7 @@ fn check(status: u16, body: &[u8]) -> Step<()> {
 }
 
 /// Ein POST an die API. Netzfehler und Abbrüche beenden den Durchlauf (`Failure::Stop`).
+/// Jeder kostet Geld: ohne Platz für das Ergebnis auf der Karte wird nichts gesendet.
 fn request(
     cfg: &Config,
     path: &str,
@@ -403,6 +404,9 @@ fn request(
     timeout: Duration,
     body: Body<'_>,
 ) -> Step<(u16, Vec<u8>)> {
+    if !crate::sd::has_room(RESULT_MIN_FREE) {
+        return Err(Failure::Stop("Karte voll".into(), RETRY_WAIT));
+    }
     // Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN ab und alle Aufrufe scheitern:
     // Das ist gewollt und soll sofort wieder versucht werden, sobald die Aufnahme vorbei ist.
     let net = |e: &dyn std::fmt::Display| {
