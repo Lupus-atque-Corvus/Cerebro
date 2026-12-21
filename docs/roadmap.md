@@ -1,6 +1,6 @@
 # Cerebro: Roadmap
 
-Stand 21.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; ersetzt `docs/software/fortschritt.md`. Was eine Funktion tun soll, steht in der [Spezifikation](software/spezifikation.md), hier steht, **wann** und **in welchem Schritt**.
+Stand 22.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; ersetzt `docs/software/fortschritt.md`. Was eine Funktion tun soll, steht in der [Spezifikation](software/spezifikation.md), hier steht, **wann** und **in welchem Schritt**.
 
 ## Auftrag (Traum, 21.12.2026)
 
@@ -16,21 +16,25 @@ Stand 21.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; erset
 - Status: **erledigt**, **in Arbeit**, **offen**, **wartet** (auf Lieferung, Messung oder ein OK).
 - Eine Zeile nach der anderen, in der Reihenfolge der Phasen. Was nur auf etwas Externes wartet, wird übersprungen und später aufgenommen.
 
-## Leitentscheidungen für Rev J (21.12.2026)
+## Leitentscheidungen für Rev K (22.12.2026)
 
-| Punkt | Festlegung | Begründung |
-|---|---|---|
-| Basis | Waveshare ESP32-S3-ePaper-1.54, Schwarz/Weiß, V2 | Entscheidung 18.12.2026; Teil-Refresh 0,3 s statt 12 bis 20 s |
-| Lage | Querformat, Display mittig, Gerät breiter als hoch | Auftrag; Standgerät im Dock wird zur Tischanzeige |
-| Elektrik | **Zusatzplatine** im Umriss der Hauptplatine mit SMD-Stiftleiste 2 × 6 / 2,54 mm, **aufgesteckt** auf die vorhandene Buchse J1 (9 mm hoch) | kein Auslöten, kein Freiverdrahten an J1; Signale GPIO1, 2, 3, 43, 44, I²C, 3V3, GND, VSYS liegen dort |
-| Zusätzliche Leitungen | zwei kurze Litzen zur Hauptplatine: PWR (Key2) und VBUS; BOOT über ein Nadelloch direkt auf den Board-Taster | diese Signale liegen nicht an J1; Laden über das Dock braucht VBUS |
-| Akku | Zelle 602535 (6 × 25 × 35 mm, 600 mAh) unter der Zusatzplatine, Gerät 53,9 × 39,4 × 20,1 mm; Rev H hatte rund 400 mAh bei 17,4 mm | H1: einzige lieferbare Zelle, die ohne Eingriff am Board passt; doppelte Kapazität (Variante D, 800 mAh) kostet 6,8 mm Dicke, Entscheidung vor H4 |
-| Bedienung | HOCH, RUNTER, REC und LED an der Oberkante, Ein/Aus-Schieber links oben, Ladekontakte unten rechts | H1, Ergonomie im Querformat |
-| Haptik und LED | DRV2605L mit LRA an I²C; LED auf GPIO44, VBUS-Erkennung auf GPIO43 | behebt Issue #7 |
-| Laden | Dock mit magnetischem 2-Pol-Verbinder oder Federkontakten und Magneten, Laden weiter auch per USB-C | Auftrag, Rev-H-Erfahrung |
-| Rev H | archiviert, nie gebaut | durch Rev J abgelöst |
+Rev K ersetzt Rev J, bevor Rev J gebaut wurde. Einzelheiten, Zahlen und Quellen in [`hardware/rev-k/README.md`](../hardware/rev-k/README.md). Wo unten noch Rev J, Querformat oder S/W-Board steht, gilt diese Tabelle.
 
-„Mehr Platz durch das neue Display“: Laut STEP-Modell ist das S/W-Panel rund 0,5 mm flacher als das G-Panel, die Platine ist gleich groß. Mehr Platz entsteht durch die neue Anordnung: Die Zelle liegt im Raum zwischen Hauptplatine und Zusatzplatine, den die 9 mm hohe Buchse J1 ohnehin vorgibt. Einzelheiten und Varianten in `hardware/rev-j/README.md`; H2 prüft die Maße am echten Board.
+| Punkt | Festlegung |
+|---|---|
+| Basis | das vorhandene Waveshare ESP32-S3-ePaper-1.54G; das S/W-Board ist abbestellt |
+| Display | Good Display GDEY029T94, 2,9 Zoll, 296 × 128, Schwarz/Weiß, SSD1680 |
+| Lage | **hochkant**, USB-C oben, auch im Dock |
+| Aufbau | Akku neben der Hauptplatine (900 mAh), J1 entfernt, Zusatzplatine flach und mit Kabel verbunden, 41,3 × 92,7 × 14,4 mm |
+| Bedienung | HOCH, RUNTER, REC und LED an der rechten Kante, Ein/Aus-Schieber oben |
+| Haptik und LED | DRV2605L mit LRA an I²C; LED auf GPIO44, VBUS-Erkennung auf GPIO43 (behebt Issue #7) |
+| Ruhezustand | GPIO17 im Deep-Sleep LOW, sobald eine Messung zeigt, dass der Schieber allein hält; REC halten bis Vibration startet die Aufnahme |
+| Dock | nur laden, Federstifte und Magnete an der Unterkante |
+| PC-Host | läuft aus, wird entfernt, sobald Plugins in der Web-Ansicht bearbeitbar sind (S13) |
+| Handy-App | entsteht im Repo TRAUM_OS; einmal per PIN koppeln, danach eigener, am Gerät widerrufbarer Schlüssel |
+| Fragen | REC halten (im wachen Zustand); Antworten nennen ihre Quellen |
+
+Neu auf dem Plan (22.12.2026): Abhaken per Sprache (nach S4 und S5), Einrichtung per USB beim Flashen, Suche nach Bedeutung als zuschaltbare Option (Standard aus, kostet je Aufnahme und Frage).
 
 ---
 
@@ -51,6 +55,7 @@ Ziel: eine bestückte Zusatzplatine, die auf das S/W-Board gesteckt wird, und ei
 | Kennung | Aufgabe | Ergebnis | Abhängig von | Status |
 |---|---|---|---|---|
 | H1 | **Konzept Rev J**: Bauraum aus dem STEP des S/W-Boards, Lage im Querformat, Schichtaufbau, Akkugröße, Lage aller Bedienelemente nach Ergonomie, Blockschaltbild, Pinplan, Stückliste mit Bezugsquellen, Dock-Konzept (Pogo, Magnete, Tischanzeige) | `hardware/rev-j/README.md` und CadQuery-Bauraumstudie `hardware/rev-j/cad/bauraum.py` | – | erledigt (21.12.) |
+| H1b | **Konzept Rev K** mit GDEY029T94: Anschlussvergleich, Varianten, Bedienung, Pinplan, Dock, Stückliste | `hardware/rev-k/README.md`, `hardware/rev-k/cad/bauraum.py` | – | erledigt (22.12.), Messliste offen |
 | H2 | **S/W-Board in Betrieb nehmen und vermessen**: Panel-Aufdruck und Controller lesen (nur lesende Befehle), Treiber `cerebro_epd::bw` am Panel, Messreihe wie `display-messung.md`; J1 (Pin 1, Raster, Lage), Pads PWR, BOOT, VBUS, Akkustecker J6, Panelhöhe | Prüfprotokoll `docs/software/pruefprotokolle/bw-board.md`, Maße in `hardware/basis-board/README.md` | Lieferung | wartet (bestellt) |
 | H3 | **Schaltplan Zusatzplatine** (KiCad) nach H1: Tasten REC, HOCH, RUNTER, Ein/Aus-Schieber, DRV2605L mit LRA, Status-LED an GPIO44, VBUS-Teiler an GPIO43, Ladekontakte mit Schottky und TVS, Testpunkte; keine Pins 7/9, keine I²C-Pull-ups | KiCad-Projekt `hardware/rev-j/zusatzplatine/`, ERC ohne Fehler | H1, KiCad | wartet auf KiCad-Installation |
 | H4 | **Layout Zusatzplatine**: vorher Variante P oder D festlegen; Umriss aus H1, Tasten an den Platinenkanten, Bauteile nur dort, wo Bauraum ist, keine Kupferflächen vor der Antenne | DRC ohne Fehler, Gerber, Stückliste und Bestückungsliste für JLCPCB, 3D-Ansicht als STEP für das Gehäuse | H3 | offen |
@@ -145,7 +150,7 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 - **Ladestrom**: 0,2 A laden die 600-mAh-Zelle in rund 3,5 h; R35 zu tauschen lohnt erst bei Variante D (H8).
 - **Schlüsselschutz** (S9) und **Update per WLAN** (S8) gehören vor ein öffentliches 1.0.
 - **CI für Rust**: erledigt (21.12.). `.github/workflows/rust.yml` prüft bei jedem PR, der `software/` ändert, und auf main: `cargo fmt`, `clippy -D warnings` und `test` für den Workspace, dazu das Format der Firmware.
-- **Fristen von OpenAI**: 06.01.2027 Ende von `/v1/audio/speech` (Sprachausgabe bleibt zurückgestellt), 26.02.2027 Ende von whisper-1 und gpt-4o-(mini-)transcribe (die Firmware nutzt schon `gpt-transcribe`).
+- **Fristen von OpenAI**: 06.01.2027 Ende von `/v1/audio/speech` (Sprachausgabe bleibt zurückgestellt), 14.01.2027 Ende von gpt-4o-mini (Standard im PC-Host), 26.02.2027 Ende von whisper-1 und gpt-4o-(mini-)transcribe (die Firmware nutzt schon `gpt-transcribe`).
 - **Dock als Tischanzeige**: Steht das Gerät im Dock, darf die Anzeige häufiger auffrischen (Strom aus USB) und zeigt Tagesübersicht und Termine.
 
 ## Von Traum zu prüfen oder zu entscheiden
