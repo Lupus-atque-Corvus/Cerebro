@@ -1,9 +1,8 @@
-"""Cerebro Rev K: Bauraumstudie mit Display GDEY029T94 (Querformat), Entscheidung STOPP 2.
+"""Cerebro Rev K: Bauraumstudie mit Display GDEY029T94, Gerät hochkant (Entscheidung Traum 21.12.2026).
 
-Koordinaten in mm, Ursprung wie im STEP der Hauptplatine:
-  x  Höhe:  0..34 Hauptplatine, x = 34 oben (J1, Akku- und Lautsprecherstecker, Antenne),
-            x = 0 unten (Board-Taster BOOT und PWR, microSD-Schlitz)
-  y  Breite: -4 links (USB-C) .. 43,8 Ende der Hauptplatine .. 79,9 Ende des Displays
+Koordinaten in mm, Ursprung wie im STEP der Hauptplatine. Gerät hochkant, Blick von vorn:
+  x  Breite: 0 links (Board-Taster BOOT und PWR, microSD-Schlitz) .. 34 rechts (J1, J6, J2, Antenne)
+  y  Höhe:  -4 oben (USB-C, Mikrofon) .. 43,8 Ende der Hauptplatine .. 79,9 Ende des Displays unten
   z  Tiefe: 0 = Rückseite der Hauptplatine, + nach hinten, - zum Betrachter
 
 Alle Maße stammen aus STEP, Zeichnung oder Datenblatt. NICHTS davon ist nachgemessen.
@@ -46,7 +45,7 @@ DISPLAY = {
     # Faltung: 1,3 vor der Glaskante, 2,6 hoch (wie im STEP des alten Panels)
     "flexleitung": (17 - 7.7, 17 + 7.7, PANEL_Y0 - 1.3, PANEL_Y0, PANEL_Z0, PANEL_Z0 + 2.6),
 }
-# Sichtbare Fläche: 9,1 Rand an der Seite der Flexleitung, 3,82 unten
+# Sichtbare Fläche: 9,1 Rand an der Seite der Flexleitung (oben), 3,82 links
 ACTIVE = (PANEL_X0 + 3.82, PANEL_X0 + 3.82 + ACTIVE_H, PANEL_Y0 + 9.104, PANEL_Y0 + 9.104 + ACTIVE_L)
 
 # Sperrzone Antenne: Hüllquader plus 4 mm; das Display davor ist unvermeidbar (Empfang messen)
@@ -56,6 +55,8 @@ GAP = 0.3
 WALL_FRONT, WALL_BACK, WALL_SIDE, FRONT_GAP = 1.4, 1.6, 2.0, 0.2
 INNER_X = (PANEL_X0, PANEL_X0 + PANEL_H)
 BESIDE_Y = (43.8 + GAP, PANEL_Y0 + PANEL_L)        # Raum neben der Hauptplatine
+NECK = 1.5                                           # Akku rückt bei C nach unten: Platz für den Platinensteg
+FOOT = 0.3 + 0.8 + 1.05                              # Fußplatine mit Ladekontakten vor der Unterkante
 SWELL = 1.10                                         # Quellreserve der Zelle in der Dicke
 
 # Zellen mit Schutzplatine (Packmaß): Dicke, Höhe (x), Breite (y), mAh. Quellen in ../README.md
@@ -87,10 +88,8 @@ TLW = 1.52                          # Träger der flachen Stiftleiste Samtec TLW
 VARIANTS = [
     Variant("a_stecken", "A: Akku neben der Platine, Zusatzplatine auf J1 gesteckt", "LP103035",
             db_z0=J1_TOP + TLW, stub=0.8),
-    Variant("b_ohne_traeger", "B: wie A, Kunststoffträger der Stiftleiste entfernt", "LP103035",
-            db_z0=J1_TOP + 0.1, stub=0.8),
-    Variant("c_flach", "C: J1 ausgelötet, Zusatzplatine flach aufgelötet", "803035",
-            db_z0=3.6, j1="ausgelötet", db_y=(-3.9, 43.8)),
+    Variant("c_kabel", "C: J1 entfernt, Zusatzplatine flach und mit Kabel verbunden", "803035",
+            db_z0=3.6, j1="kabel", db_y=(-3.9, 43.8)),
     Variant("d_unter", "D: Akku hinter der Platine (wie Rev J)", "602535",
             db_z0=J1_TOP + TLW, stub=0.8, place="unter",
             rejected="Zelle mit Schutzplatine passt nicht zwischen J1 und Antenne, nur 500 mAh"),
@@ -106,7 +105,8 @@ def box(x0, x1, y0, y1, z0, z1):
 def cell_box(v):
     t, h, w, _ = CELLS[v.cell]
     if v.place == "neben":
-        y0, x0, z0 = BESIDE_Y[0], INNER_X[0] + 0.2, PANEL_Z1 + GAP   # unten; oben bleibt ein Streifen
+        y0 = BESIDE_Y[0] + (NECK if v.j1 == "kabel" else 0)
+        x0, z0 = INNER_X[0] + 0.2, PANEL_Z1 + GAP        # links; rechts bleibt ein Streifen für REC und Motor
     elif v.place == "unter":
         y0, x0, z0 = -3.7, 0.2, 3.6
     else:
@@ -122,46 +122,31 @@ def db_parts(v):
         return top - 3.55, top + 0.65, y - 2.35, y + 2.35, z - 1.35, z
 
     p = {
-        "schieber": (25.0, 32.7, -4.0, -0.5, z - 1.4, z),     # Alps SSSS811101, links oben
+        "schieber": (25.0, 32.7, -4.0, -0.5, z - 1.4, z),     # Alps SSSS811101, Oberkante rechts
         "haptiktreiber": (6.0, 11.0, 24.0, 27.1, z - 1.1, z),
+        "taster_hoch": switch(11.2), "taster_runter": switch(24.7), "taster_rec": switch(49.0),
+        "led": (top - 1.2, top, 53.5, 55.2, z - 0.6, z),
+        # LRA Vybronics VLV041235L 12 x 4 x 3,5 mit Klebeband, im Streifen rechts neben dem Akku
+        "motor": (31.0, 35.5, 62.0, 74.5, 0.0, 4.4),
+        "lautsprecher": (5.0, 20.0, 5.0, 16.0, *((4.0, 7.5) if v.j1 == "stecken" else (1.9, 5.4))),
     }
     if v.j1 == "stecken":
-        # A: HOCH und RUNTER flach über J1, REC rechts der Antenne. B: über J1 kein Platz, alle rechts
-        up, down, rec = (10.8, 24.8, 58.0) if v.db_z0 - 1.35 > J1_TOP else (46.0, 60.0, 74.0)
-        p |= {
-            "taster_hoch": switch(up), "taster_runter": switch(down), "taster_rec": switch(rec),
-            "led": (top - 1.2, top, rec + 5.0, rec + 6.7, z - 0.6, z),
-            "loetstifte": (27.36, 32.44, 11.0, 25.7, z + v.db_t, z + v.db_t + v.stub),
-            "lautsprecher": (5.0, 20.0, 5.0, 16.0, 4.0, 7.5),
-            # LRA Vybronics VLV041235L 12 x 4 x 3,5 mit Klebeband, im Streifen neben dem Akku
-            "motor": (31.0, 35.5, 67.5, 80.0, 0.0, 4.4),
-        }
-        if z - TLW >= J1_TOP - 0.01:
-            p["stiftleiste"] = (27.36, 32.44, 10.75, 25.99, z - TLW, z)
-    else:                            # zwischen den 5,5 hohen Steckern J6 und J2
-        p |= {
-            "taster_hoch": switch(11.2), "taster_runter": switch(24.7),
-            "taster_rec": switch(58.0), "led": (top - 1.2, top, 63.0, 64.7, z - 0.6, z),
-            "motor": (31.0, 35.5, 67.5, 80.0, 0.0, 4.4),
-            "lautsprecher": (5.0, 20.0, 5.0, 16.0, 1.9, 5.4),
-        }
-    return p
-
-
-def wall_parts(v, back):
-    """Teile in der Rückwand unten: drei Ladekontakte und zwei Magnete 5 x 2 (Lage für das Dock)."""
-    y = (58.0, 62.5, 67.0)
-    p = {f"kontakt_{i}": (0.6, 3.8, c - 1.6, c + 1.6, back - WALL_BACK, back) for i, c in enumerate(y)}
-    for n, c in (("magnet_links", 48.5), ("magnet_rechts", 76.5)):
-        p[n] = (0.0, 5.0, c - 2.5, c + 2.5, back - WALL_BACK, back)
+        p["loetstifte"] = (27.36, 32.44, 11.0, 25.7, z + v.db_t, z + v.db_t + v.stub)
+        p["stiftleiste"] = (27.36, 32.44, 10.75, 25.99, z - TLW, z)
+    # Unterkante: kleine stehende Platine mit drei Ladekontakten, Magnete in der Bodenwand
+    y0 = max(cell_box(v)[3], PANEL_Y0 + PANEL_L) + 0.3
+    p["fussplatine"] = (2.0, 33.0, y0, y0 + 0.8, -2.5, 5.5)
+    for i, c in enumerate((13.0, 17.5, 22.0)):
+        p[f"kontakt_{i}"] = (c - 1.6, c + 1.6, y0 + 0.8, y0 + 3.85, 0.0, 3.2)
     return p
 
 
 def build(v):
     b = {k: box(*d) for k, d in {**BOARD, **DISPLAY}.items() if not (k == "j1_buchse" and v.j1 != "stecken")}
     db = box(*INNER_X, *v.db_y, v.db_z0, v.db_z0 + v.db_t)
-    if v.j1 != "stecken":                                 # eigene kleine Platine für REC und LED, mit Litzen
-        db = db.union(box(31.2, INNER_X[1], 54.0, 66.0, v.db_z0, v.db_z0 + v.db_t))
+    if v.j1 != "stecken":          # Steg unter der Sperrzone der Antenne durch, dann Streifen für REC und LED
+        z = (v.db_z0, v.db_z0 + v.db_t)
+        db = db.union(box(20.0, INNER_X[1], KEEPOUT[3], 45.4, *z)).union(box(31.2, INNER_X[1], 43.0, 57.0, *z))
     db = db.cut(box(*KEEPOUT))
     c = cell_box(v)
     if v.j1 != "stecken":                                 # Ausschnitte für die 5,5 hohen Stecker
@@ -214,12 +199,13 @@ def check(v, solids):
 
 def envelope(solids):
     # Lötstifte und Stößel enden in Taschen der Wand und zählen nicht zum Hüllmaß
-    bb = [s.val().BoundingBox() for k, s in solids.items() if k != "loetstifte"]
+    bb = [s.val().BoundingBox() for k, s in solids.items() if k != "loetstifte" and "kontakt" not in k]
     lo = [min(getattr(b, a + "min") for b in bb) for a in "xyz"]
     hi = [max(getattr(b, a + "max") for b in bb) for a in "xyz"]
     hi[0] = INNER_X[1]
     return ((lo[0] - GAP - WALL_SIDE, hi[0] + GAP + WALL_SIDE),
-            (lo[1] - WALL_SIDE + 0.5, hi[1] + GAP + WALL_SIDE),   # USB-C liegt bündig in der dünneren Wand
+            # USB-C liegt bündig in der dünneren Wand; unten enden die Ladekontakte bündig
+            (lo[1] - WALL_SIDE + 0.5, solids["fussplatine"].val().BoundingBox().ymax + 1.05 + WALL_SIDE),
             (PANEL_Z0 - FRONT_GAP - WALL_FRONT, hi[2] + GAP + WALL_BACK))
 
 
@@ -233,7 +219,7 @@ def main():
         d = [hi - lo for lo, hi in e]
         vol = d[0] * d[1] * d[2] / 1000
         mah = CELLS[v.cell][3]
-        print(f"{v.title} | {d[1]:.1f} x {d[0]:.1f} x {d[2]:.1f} | {vol:.1f} | {v.cell} | {mah} | {mah / vol:.1f}")
+        print(f"{v.title} | {d[0]:.1f} x {d[1]:.1f} x {d[2]:.1f} | {vol:.1f} | {v.cell} | {mah} | {mah / vol:.1f}")
         for p in probs:
             print("   !", p)
         if v.rejected:
@@ -247,7 +233,7 @@ def main():
 LABELS = {"taster_hoch": "HOCH", "taster_runter": "RUNTER", "taster_rec": "REC", "schieber": "Ein/Aus", "motor": "Motor",
           "taster_boot": "BOOT", "taster_pwr": "PWR", "j1_buchse": "J1", "akku": "Akku",
           "antenne": "Ant.", "usb_c": "USB-C", "microsd": "microSD", "j6_akku": "J6", "j2_lautsprecher": "J2",
-          "mikrofon": "Mikro", "magnet_links": "M", "magnet_rechts": "M", "kontakt_1": "Laden", "lautsprecher": "Lautspr."}
+          "mikrofon": "Mikro", "kontakt_1": "Laden", "lautsprecher": "Lautspr."}
 
 
 def export(v, solids, e):
@@ -256,7 +242,6 @@ def export(v, solids, e):
     here = Path(__file__).parent
     os.makedirs(here / "out", exist_ok=True)
     asm = cq.Assembly(name=f"rev_k_{v.key}")
-    solids = solids | {k: box(*d) for k, d in wall_parts(v, e[2][1]).items()}
     for k, s in solids.items():
         asm.add(s, name=k)
     asm.export(str(here / "out" / f"bauraum_{v.key}.step"))
@@ -266,40 +251,55 @@ def export(v, solids, e):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Rectangle
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(10, 8), gridspec_kw={"height_ratios": [44, 26]})
+    from matplotlib.patches import Polygon, Rectangle
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(8, 10), sharey=True, gridspec_kw={"width_ratios": [44, 22]})
     for k, s in solids.items():
         b = s.val().BoundingBox()
         color, alpha = "#777777", 0.15
         if k == "akku":
             color, alpha = "#c0392b", 0.30
-        elif k == "zusatzplatine":
-            color, alpha = "#3a7d44", 0.25
+        elif k in ("zusatzplatine", "fussplatine"):
+            color, alpha = "#3a7d44", 0.35
         elif k == "display":
             color, alpha = "#111111", 0.05
         elif k not in BOARD and k not in DISPLAY:
             color, alpha = "#2c6fbb", 0.55
-        a1.add_patch(Rectangle((b.ymin, b.xmin), b.ylen, b.xlen, fc=color, alpha=alpha, ec=color))
-        a2.add_patch(Rectangle((b.ymin, b.zmin), b.ylen, b.zlen, fc=color, alpha=alpha, ec=color))
+        if k == "zusatzplatine":                           # echter Umriss statt Hüllquader
+            for f in s.faces("<Z").vals():
+                pts = [(q.x, q.y) for w in [f.outerWire()] for q in ordered(w)]
+                a1.add_patch(Polygon(pts, fc=color, alpha=alpha, ec=color))
+        else:
+            a1.add_patch(Rectangle((b.xmin, b.ymin), b.xlen, b.ylen, fc=color, alpha=alpha, ec=color))
+        a2.add_patch(Rectangle((b.zmin, b.ymin), b.zlen, b.ylen, fc=color, alpha=alpha, ec=color))
         if k in LABELS:
-            a1.text(b.ymin + b.ylen / 2, b.xmin + b.xlen / 2, LABELS[k], ha="center", va="center", fontsize=7)
+            a1.text(b.xmin + b.xlen / 2, b.ymin + b.ylen / 2, LABELS[k], ha="center", va="center", fontsize=7)
     x0, x1, y0, y1 = ACTIVE
-    a1.add_patch(Rectangle((y0, x0), y1 - y0, x1 - x0, fill=False, ec="k", lw=1, ls=":"))
-    a1.text(y1 - 0.5, x0 + 0.5, "sichtbare Fläche", ha="right", fontsize=6)
+    a1.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec="k", lw=1, ls=":"))
+    a1.text(x0 + 0.5, y1 - 0.6, "sichtbare Fläche", fontsize=6)
     k = KEEPOUT
-    a1.add_patch(Rectangle((k[2], k[0]), k[3] - k[2], k[1] - k[0], fill=False, ls="--", ec="#c0392b"))
-    a1.add_patch(Rectangle((e[1][0], e[0][0]), e[1][1] - e[1][0], e[0][1] - e[0][0], fill=False, ec="k", lw=1.4))
-    a2.add_patch(Rectangle((e[1][0], e[2][0]), e[1][1] - e[1][0], e[2][1] - e[2][0], fill=False, ec="k", lw=1.4))
-    for a, lim in ((a1, e[0]), (a2, e[2])):
+    a1.add_patch(Rectangle((k[0], k[2]), k[1] - k[0], k[3] - k[2], fill=False, ls="--", ec="#c0392b"))
+    for a, h in ((a1, e[0]), (a2, e[2])):
+        a.add_patch(Rectangle((h[0], e[1][0]), h[1] - h[0], e[1][1] - e[1][0], fill=False, ec="k", lw=1.4))
         a.set_aspect("equal")
-        a.set_xlim(e[1][0] - 2, e[1][1] + 2)
-        a.set_ylim(lim[0] - 2, lim[1] + 2)
+        a.set_xlim(h[0] - 2, h[1] + 2)
+        a.set_ylim(e[1][1] + 2, e[1][0] - 2)               # y wächst nach unten
         a.grid(True, lw=0.2)
-    a1.set_title(f"{v.title}\nVorderansicht, durchsichtig (mm)", fontsize=9)
-    a2.set_title(f"Schnitt von unten, Display unten; Dicke {e[2][1] - e[2][0]:.1f} mm", fontsize=9)
+    a1.set_title("Vorderansicht, durchsichtig (mm)", fontsize=8)
+    a2.set_title(f"Seite, vorn = links\nDicke {e[2][1] - e[2][0]:.1f} mm", fontsize=8)
+    fig.suptitle(v.title, fontsize=9)
     fig.tight_layout()
     fig.savefig(here.parent / "bilder" / f"bauraum_{v.key}.png", dpi=100)
     plt.close(fig)
+
+
+def ordered(wire):
+    """Eckpunkte eines Drahts in Umlaufrichtung."""
+    from OCP.BRepTools import BRepTools_WireExplorer
+    ex, pts = BRepTools_WireExplorer(wire.wrapped), []
+    while ex.More():
+        pts.append(cq.Vertex(ex.CurrentVertex()).toTuple())
+        ex.Next()
+    return [cq.Vector(*q) for q in pts]
 
 
 if __name__ == "__main__":

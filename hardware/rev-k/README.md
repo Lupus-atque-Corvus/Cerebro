@@ -4,7 +4,17 @@ Stand 21.12.2026, **Entwurf bis zur Wahl der Anordnung**. Nichts davon ist gebau
 
 Belegart: **[D]** Datenblatt oder Schaltplan, **[S]** STEP-Modell oder Zeichnung, **[H]** Händlerangabe, **[R]** gerechnet, **[A]** angenommen, **[M]** am Board gemessen.
 
-Basis bleibt das vorhandene Waveshare ESP32-S3-ePaper-1.54G. Neu ist das Display **Good Display GDEY029T94** (2,9 Zoll, 296 × 128, Schwarz/Weiß, SSD1680), quer genutzt. Dazu kommen eine Zusatzplatine, ein größerer Akku und ein Dock.
+Basis bleibt das vorhandene Waveshare ESP32-S3-ePaper-1.54G. Neu ist das Display **Good Display GDEY029T94** (2,9 Zoll, 296 × 128, Schwarz/Weiß, SSD1680). Das Gerät wird **hochkant** genutzt. Dazu kommen eine Zusatzplatine, ein größerer Akku und ein Dock.
+
+### Entscheidungen von Traum (21.12.2026)
+
+| Punkt | Entscheidung |
+|---|---|
+| Lage | **hochkant**, nicht quer. Ersetzt das Querformat aus dem Auftrag und aus Rev J, auch im Dock |
+| Anordnung | Akku neben der Platine (A). Offen: Zusatzplatine mit Kabel statt gesteckt (C), siehe Abschnitt 2 |
+| GPIO17 im Deep-Sleep | darf LOW, **nachdem** eine Messung am Board zeigt, dass der Schieber allein hält |
+| Dock | nur laden, kein USB |
+| REC im Ruhezustand | halten, bis das Gerät vibriert, dann läuft die Aufnahme |
 
 ## 1. Passt das Display an die Platine?
 
@@ -33,30 +43,33 @@ Schaltplan- und Maßdatei des 1.54G sind bytegleich mit denen des S/W-Boards (SH
 
 ## 2. Bauraum und Varianten
 
-Das Panel ist 79 × 36,7 mm groß, die Hauptplatine 47,8 × 34 mm. Seine 14,4 mm lange Flexleitung legt die Lage fest: USB-C links, rechts steht das Panel 36 mm über. Dahinter liegt der Akku.
+Das Panel ist 36,7 × 79 mm groß, die Hauptplatine 34 × 47,8 mm. Die 14,4 mm lange Flexleitung legt die Lage fest: Die Hauptplatine sitzt oben, das Panel steht unten 36 mm über. Dahinter liegt der Akku.
+
+**Warum USB-C nach oben zeigt:** Die Seite mit den Anschlüssen für die Tasten liegt dann rechts am Daumen, das Mikrofon oben und nicht in der Handfläche, die Antenne über der Hand, die Dock-Kontakte unten weit weg von Antenne und Lautsprecher.
 
 Rechenmodell: `cad/bauraum.py` mit Kollisionsprüfung, Wänden (vorn 1,4, hinten 1,6, seitlich 2,0 mm) und 10 % Quellreserve für die Zelle.
 
 | Variante | Breite × Höhe × Dicke (mm) | Volumen | Akku | Laufzeit im Alltag [R] | Montage | Risiko | Urteil |
 |---|---|---|---|---|---|---|---|
-| **A: Akku neben der Platine, Zusatzplatine auf J1 gesteckt** | **89,4 × 41,3 × 19,2** | 71 cm³ | **1050 mAh** [D] | rund 10 Tage | stecken, zwei Litzen | gering | **empfohlen** |
-| B: wie A, Kunststoffträger der Stiftleiste entfernt | 89,4 × 41,3 × 17,8 | 66 cm³ | 1050 mAh [D] | rund 10 Tage | 12 Stifte frei einlöten, Träger abziehen | mittel: Stifte müssen ohne Träger fluchten; über J1 ist kein Platz für Taster, alle drei rücken nach rechts | nur wenn 1,4 mm zählen |
-| C: J1 ausgelötet, Zusatzplatine flach aufgelötet | 89,4 × 41,3 × **14,4** | 53 cm³ | 900 mAh [H] | rund 8 bis 9 Tage | Heißluft am Board, REC auf eigener kleiner Platine | hoch: Platine kann Schaden nehmen, kaum rückgängig zu machen; Akkumaß nur geschätzt | Option für das flachste Gerät |
-| D: Akku hinter der Platine (wie Rev J) | 87,8 × 41,3 × 19,2 | 70 cm³ | 500 mAh | – | – | – | verworfen: halber Akku bei gleicher Größe, reale Zelle kollidiert |
-| E: flacher Akku hinter allem | 87,8 × 41,3 × 27,6 | 100 cm³ | 2100 mAh [D] | – | – | – | verworfen: 8 mm dicker, Akku liegt über der Antenne |
+| A: Zusatzplatine auf J1 gesteckt | 41,3 × 91,2 × 19,2 | 72 cm³ | 1050 mAh [D] | rund 10 Tage | stecken, zwei Litzen | gering | Rückfall, wenn J1 bleiben soll |
+| **C: J1 entfernt, Zusatzplatine mit Kabel** | **41,3 × 92,7 × 14,4** | **55 cm³** | **900 mAh** [H] | rund 8 bis 9 Tage | J1 entfernen, 11 Adern löten, Stecker an der Zusatzplatine | mittel | **empfohlen** |
+| D: Akku hinter der Platine (wie Rev J) | 41,3 × 89,5 × 19,2 | 71 cm³ | 500 mAh | – | – | – | verworfen: halber Akku bei gleicher Größe, reale Zelle kollidiert |
+| E: flacher Akku hinter allem | 41,3 × 89,5 × 27,6 | 102 cm³ | 2100 mAh [D] | – | – | – | verworfen: Akku liegt über der Antenne |
 
 Laufzeit gerechnet mit 30 min Aufnahme und 5 min WLAN am Tag, 80 % nutzbarer Kapazität und der Einschaltlösung aus Abschnitt 4. Ohne Messung.
 
-![Variante A](bilder/bauraum_a_stecken.png)
+![Variante C](bilder/bauraum_c_kabel.png)
 
-Bilder: [B](bilder/bauraum_b_ohne_traeger.png), [C](bilder/bauraum_c_flach.png).
+Bild: [Variante A](bilder/bauraum_a_stecken.png).
 
-**Warum A.** Die Platine bleibt unverändert und lässt sich jederzeit abziehen. Der Akku fasst den größeren der beiden realistischen Werte. Der Preis sind 4,8 mm mehr Dicke als bei C. Handgeräte liegen bis rund 16 mm Dicke gut in der Hand [A]; das erreicht nur C.
+**Warum C.** Die 9 mm hohe Buchse J1 bestimmt die Dicke. Ohne sie wird das Gerät 4,8 mm dünner und 24 % kleiner, der Akku verliert nur 14 %. Handgeräte liegen bis rund 16 mm Dicke gut in der Hand [A]; das erreicht nur C. Das Kabel hat an der Zusatzplatine einen Stecker, sie bleibt also abziehbar.
 
-**Was allen Varianten gemeinsam ist**
-- Sichtbare Fläche 66,9 × 29,1 mm. Links bleibt ein breiterer Rand (rund 16 mm), rechts rund 7 mm: Das Bild sitzt nicht mittig.
+**J1 entfernen, ohne Heißluft:** Akku und USB ab. Kunststoff der Buchse vorsichtig wegschneiden, dann jeden der zwölf Kontakte einzeln mit dem Lötkolben abheben. Nie ziehen, solange das Lot fest ist: Sonst reißen Lötflächen ab. Danach Durchgang jeder Lötfläche und Kurzschluss zu den Nachbarn prüfen. Der Schritt lässt sich nur mit einer neuen Buchse rückgängig machen. Vorher mit gesteckter Verdrahtung alle Signale prüfen.
+
+**Was für beide gilt**
+- Sichtbare Fläche 29,1 × 66,9 mm. Oben bleibt ein breiterer Rand (rund 16 mm), unten rund 10 mm.
 - Das Panel liegt vor der Antenne. Vor dem Gehäuse den Empfang mit und ohne Panel und Akku messen.
-- Eine Verlängerung der Flexleitung würde rund 5 mm Breite sparen, bringt aber eine zusätzliche Steckstelle an der Ladungspumpe. Nicht verfolgt.
+- Weiter gerechnet und nicht verfolgt: Stiftleiste ohne Kunststoffträger (17,8 mm dick, fummelig) und eine Verlängerung der Flexleitung (zusätzliche Steckstelle an der Ladungspumpe).
 
 ### Zellen
 
@@ -64,17 +77,26 @@ Die Typnummer nennt nur die nackte Zelle. Mit Schutzplatine kommen bis zu 2,5 mm
 
 | Für | Zelle | Maß mit Schutzplatine | mAh | Preis, Stand 21.12.2026 |
 |---|---|---|---|---|
-| A, B | Akyga LP103035 (AKY0662) | höchstens 37,5 × 31 × 10,5 mm [D] | 1050 [D] | rund 25,72 PLN (Kamami, nicht bestätigt); Ropla 123 Stück, ab 2 |
-| A, B Ersatz | Ampul 102535 | 37,5 × 26 × 10,5 mm [A] | 1000 [H] | 7,61 € |
+| A | Akyga LP103035 (AKY0662) | höchstens 37,5 × 31 × 10,5 mm [D] | 1050 [D] | rund 25,72 PLN (Kamami, nicht bestätigt); Ropla 123 Stück, ab 2 |
+| A Ersatz | Ampul 102535 | 37,5 × 26 × 10,5 mm [A] | 1000 [H] | 7,61 € |
 | C | Ampul 803035 | 37,5 × 31 × 8,5 mm [A] | 900 [H] | 8,54 € |
 
 Der Stecker der Zellen passt nicht auf J6. Fertiges Kabel: Molex PicoBlade 2181120200 (DigiKey, 2,23 €). Vorher J6 ansehen: Waveshare nennt an einer Stelle MX1.25, an anderer GH1.25.
 
-**Akkusicherheit:** nur Zellen mit Schutzschaltung. Polarität vor dem ersten Anstecken messen (J6 Pin 1 = VBAT, Pin 2 = GND). Bei Lötarbeiten Akku abziehen. Der Lader hat keinen Temperaturfühler: nicht unter 0 °C und nicht über 45 °C laden. Der Ladestrom bleibt bei 0,2 A (rund 6 h für 1050 mAh [R]).
+**Akkusicherheit:** nur Zellen mit Schutzschaltung. Polarität vor dem ersten Anstecken messen (J6 Pin 1 = VBAT, Pin 2 = GND). Bei Lötarbeiten Akku abziehen. Der Lader hat keinen Temperaturfühler: nicht unter 0 °C und nicht über 45 °C laden. Der Ladestrom bleibt bei 0,2 A (rund 5 h für 900 mAh, 6 h für 1050 mAh [R]).
 
-## 3. Bedienung (Variante A)
+## 3. Bedienung
 
-Oberkante von links: HOCH, RUNTER, Antennenlücke, REC mit LED. Ein/Aus links oben. Unterkante frei bis auf microSD und zwei Nadellöcher für die Board-Taster PWR und BOOT.
+Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. Mit links bedienen Zeige- und Mittelfinger.
+
+| Lage | Teil | Mitte ab Oberkante |
+|---|---|---|
+| Oberkante | USB-C mittig, Mikrofon und Ein/Aus-Schieber rechts daneben | – |
+| rechts | HOCH | 17 mm |
+| rechts | RUNTER | 30 mm |
+| rechts | REC, darunter die LED | 55 mm |
+| links | Nadellöcher für PWR und BOOT, microSD-Schlitz | 11, 22 und 34 mm |
+| Unterkante | Ladekontakte und Magnete | – |
 
 | Bedienteil | Taster | Kraft, Hub [D] | Kappe | Erkennung |
 |---|---|---|---|---|
@@ -83,13 +105,15 @@ Oberkante von links: HOCH, RUNTER, Antennenlücke, REC mit LED. Ein/Aus links ob
 | RUNTER | EVQ-P7J01P | 1,6 N, 0,2 mm | 10 × 4 mm, Überstand 0,6 mm | glatt |
 | Ein/Aus | Schieber Alps SSSS811101 | 1,5 N, 1,5 mm | 0,5 bis 1 mm versenkt | nur mit Fingernagel |
 
-- Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 33 mm weiter rechts unter dem Zeigefinger der rechten Hand.
-- Die 1,35 mm flachen Taster passen als einzige geprüfte über J1. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
-- **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts oben neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
-- **Dock:** Druck von oben kippt das Gerät nicht, wenn die hinteren Füße 45 mm hinter der vorderen Unterkante stehen [R].
-- **Offen:** Ein kurzer REC-Druck aus dem Ruhezustand ist vorbei, bevor die Firmware läuft (rund 0,56 s). Vorschlag: Aufnahme startet, wenn REC dann noch gedrückt ist, mit kurzer Vibration davor.
+- Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (38 mm über der Unterkante).
+- Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
+- **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
+- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in rund 80 mm Höhe braucht ein 80 mm breites Dock zusammen mit dem Gerät rund 330 g, damit es nicht kippt [R].
+- **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
+
+Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern. Stecker und Adernquerschnitt legt der Schaltplan fest. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
 
 ```
 J1  1 GPIO1  ── HOCH gegen GND
@@ -120,10 +144,11 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 ## 5. Dock
 
 - **2-polig laden, kein USB über das Dock.** Vier Pole brächten Flashen im Dock, legen aber zwei USB-Buchsen parallel auf dieselben Datenleitungen und führen bei offenem Kontakt Spannung. Geflasht wird über USB-C.
-- **Kontakte:** Im Dock drei Federstifte Mill-Max 0907 (Plus, GND, Erkennung), im Gerät drei flache Gegenstücke Mill-Max 1944 in der Rückwand unten, Raster 4,5 mm. Erst wenn das Gerät liegt, schaltet das Dock die Spannung ein.
-- **Magnete:** zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Falsch herum liegen Kontakte und Magnete oben: kein Halt, kein Strom. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
+- **Kontakte:** Im Dock drei Federstifte Mill-Max 0907 (Plus, GND, Erkennung), im Gerät drei flache Gegenstücke Mill-Max 1944 in der Unterkante auf einer kleinen stehenden Platine, Raster 4,5 mm. Erst wenn das Gerät liegt, schaltet das Dock die Spannung ein.
+- **Lage:** Das Gerät steht hochkant und lehnt rund 15° nach hinten.
+- **Magnete:** in der Unterkante links und rechts der Kontakte, zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Mit dem Display nach hinten eingesetzt stoßen sie sich ab. Auf dem Kopf stehend liegen Kontakte und Magnete oben: kein Halt, kein Strom. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
 - **Dock-Platine:** USB-C nur für Strom (je 5,1 kΩ an CC1 und CC2), TPS25200 mit R_ILIM 169 kΩ (504 / 573 / 648 mA [R]), TVS.
-- **Dock und USB-Kabel gleichzeitig** darf nicht gehen, sonst speist das Dock rückwärts in den PC. Die linke Dockwange verdeckt die USB-C-Öffnung.
+- **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Lösung im Schaltplan offen (Abschnitt 7).
 - **Nie an J1 Pin 2 (VSYS) laden:** Der Strom ginge ungeregelt in den Akku.
 
 ## 6. Stückliste (Vorauswahl)
@@ -134,7 +159,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 |---|---|---|---|
 | Zusatz | Panasonic EVQ-P7A01P (REC), 2 × EVQ-P7J01P | DigiKey | 0,26 € (P7A01P) |
 | Zusatz | Alps SSSS811101 | DigiKey, LCSC C109335 | 1,22 € / 0,15 $ |
-| Zusatz | Stiftleiste Samtec TLW-106-05-G-D | DigiKey | 2,80 € |
+| Zusatz, nur A | Stiftleiste Samtec TLW-106-05-G-D | DigiKey | 2,80 € |
 | Zusatz | TI DRV2605LDGSR | DigiKey, LCSC C527464 | 2,22 € / 1,24 $ |
 | Zusatz | LRA Vybronics VLV041235L | DigiKey | 3,58 € |
 | Zusatz | LED Lite-On LTST-S270KRKT | LCSC C125114 | 0,04 $ |
@@ -149,9 +174,10 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 
 ## 7. Offene Punkte für das Layout
 
-- Mill-Max 1944 ist 3,05 mm hoch, zwischen Zusatzplatine und Außenfläche sind nur 1,9 mm. Lösung im Layout: Kontakte auf einer tiefer sitzenden kleinen Platine oder ein flacheres Teil.
-- Die Magnete sind 2 mm dick, die Rückwand 1,6 mm. Die Zusatzplatine bekommt dort Aussparungen, im Modell ist das noch nicht enthalten.
-- Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
+- **Dock plus USB-Kabel:** Rückspeisung in den PC verhindern oder das gleichzeitige Stecken ausschließen. Eine mechanische Sperre wie im Querformat gibt es hochkant nicht.
+- Magnete (2 mm dick) in der 2 mm starken Bodenwand: Tasche und Restwand im Gehäuse festlegen, im Modell noch nicht enthalten.
+- Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
+- Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
 - Typ und Maße des Lautsprechers sind nirgends dokumentiert. Im Modell steht ein Platzhalter von 15 × 11 × 3,5 mm.
 
 ## 8. Messliste vor dem Layout
@@ -176,7 +202,7 @@ Mit Strom:
 | Pfad | Inhalt |
 |---|---|
 | `cad/bauraum.py` | Bauraumstudie. Exit-Code 1 bei Kollision in einer nicht verworfenen Variante. `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder |
-| `bilder/` | Vorderansicht und Schnitt der Varianten A bis C |
+| `bilder/` | Vorderansicht und Schnitt der Varianten A und C |
 
 ```
 python -m venv .venv && .venv/Scripts/pip install cadquery matplotlib
