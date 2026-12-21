@@ -67,7 +67,7 @@ Kein Funk während der Aufnahme: Beginnt eine, geht das WLAN sofort aus. Die Sta
 | Sensoren | Echtzeituhr PCF85063, Temperatur und Feuchte SHTC3 |
 | Energie | LiPo 3,7 V, Laden über USB-C (ETA6098); in Rev J zusätzlich über Ladekontakte im Dock |
 
-Maße, Akku und Bedienelemente von Rev J stehen in der Roadmap und kommen mit der Hardware-Dokumentation unter `hardware/`.
+Maße, Akku und Bedienelemente von Rev J stehen im Konzept [`hardware/rev-j/README.md`](hardware/rev-j/README.md): 53,9 × 39,4 × 20,1 mm, Akku 600 mAh, alle Tasten an der Oberkante.
 
 ## Installieren
 
