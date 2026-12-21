@@ -68,7 +68,7 @@ Firmware, Web-Oberfläche, PC-Host und Apps. Die Firmware muss weiter auf dem Bo
 | Kennung | Aufgabe | Ergebnis | Abhängig von | Status |
 |---|---|---|---|---|
 | S1 | **S/W-Panel als Standard**, danach G-Panel-Treiber, `display_messung.rs`, Waveform-Sicherung und G-Doku archivieren | Firmware wählt S/W ohne NVS-Eintrag; `cerebro-epd` nur noch S/W | H2 | wartet (H2) |
-| S2 | **Querformat und neue Tastenlage**: Drehung 0, 90, 180, 270 Grad in `cerebro-core` (Oberfläche bleibt 200 × 200), Tastenzuordnung für Rev J, Einschalter `schieber` als Standard mit Zusatzplatine, Erkennung der Zusatzplatine über I²C | Tests in `cerebro-core`, Vorschau in `docs/software/ui/` gedreht | H1 | erledigt (21.12.), Richtung 270° am Board prüfen (H7) |
+| S2 | **Querformat und neue Tastenlage**: Drehung 0, 90, 180, 270 Grad in `cerebro-core` (Oberfläche bleibt 200 × 200), Tastenzuordnung für Rev J, Einschalter `schieber` als Standard mit Zusatzplatine, Erkennung der Zusatzplatine über I²C | Tests in `cerebro-core`, Vorschau in `docs/software/ui/` gedreht | H1 | wartet auf Log-Auszug vom Board, dann Merge; Richtung 270° prüft H7 |
 | S3 | **Haptik und LED der Zusatzplatine**: Treiber für den in H1 gewählten Motortreiber, LED-Pin nach H1 (behebt Issue #7, Flackern beim Reset) | Prüfprotokoll | H7 | offen |
 | S4 | **Fragen und Briefings** (bisher Nr. 5): Frage per RUNTER halten, Antwort als Text auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit | Prüfprotokoll gegen Nachbau der API | – | offen |
 | S5 | **Abhaken am Gerät** (aus Nr. 4 und 6): Geste festlegen, `erledigt.txt` schreiben | Tests, Prüfprotokoll | S2 | offen |
