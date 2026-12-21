@@ -22,13 +22,15 @@ Stand 21.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; erset
 |---|---|---|
 | Basis | Waveshare ESP32-S3-ePaper-1.54, Schwarz/Weiß, V2 | Entscheidung 18.12.2026; Teil-Refresh 0,3 s statt 12 bis 20 s |
 | Lage | Querformat, Display mittig, Gerät breiter als hoch | Auftrag; Standgerät im Dock wird zur Tischanzeige |
-| Elektrik | **Zusatzplatine** mit Stiftleiste 2 × 6 / 2,54 mm, **aufgesteckt** auf die vorhandene Buchse J1 (9 mm hoch) | kein Auslöten, kein Freiverdrahten an J1; Signale GPIO1, 2, 3, 43, 44, I²C, 3V3, GND, VSYS liegen dort |
-| Zusätzliche Leitungen | höchstens drei kurze Litzen zur Hauptplatine: PWR (Key2), BOOT (GPIO0), VBUS | diese Signale liegen nicht an J1; Pogo-Laden braucht VBUS |
-| Akku | größer als Rev H (dort höchstens 20,7 × 34 × 6 mm, rund 400 mAh); Ziel mindestens doppelte Kapazität | Auftrag; Größe legt H1 aus dem Bauraum fest |
-| Laden | Dock mit Federkontakten und Magneten, Laden weiter auch per USB-C | Auftrag, Rev-H-Erfahrung |
+| Elektrik | **Zusatzplatine** im Umriss der Hauptplatine mit SMD-Stiftleiste 2 × 6 / 2,54 mm, **aufgesteckt** auf die vorhandene Buchse J1 (9 mm hoch) | kein Auslöten, kein Freiverdrahten an J1; Signale GPIO1, 2, 3, 43, 44, I²C, 3V3, GND, VSYS liegen dort |
+| Zusätzliche Leitungen | zwei kurze Litzen zur Hauptplatine: PWR (Key2) und VBUS; BOOT über ein Nadelloch direkt auf den Board-Taster | diese Signale liegen nicht an J1; Laden über das Dock braucht VBUS |
+| Akku | Zelle 602535 (6 × 25 × 35 mm, 600 mAh) unter der Zusatzplatine, Gerät 53,9 × 39,4 × 20,1 mm; Rev H hatte rund 400 mAh bei 17,4 mm | H1: einzige lieferbare Zelle, die ohne Eingriff am Board passt; doppelte Kapazität (Variante D, 800 mAh) kostet 6,8 mm Dicke, Entscheidung vor H4 |
+| Bedienung | HOCH, RUNTER, REC und LED an der Oberkante, Ein/Aus-Schieber links oben, Ladekontakte unten rechts | H1, Ergonomie im Querformat |
+| Haptik und LED | DRV2605L mit LRA an I²C; LED auf GPIO44, VBUS-Erkennung auf GPIO43 | behebt Issue #7 |
+| Laden | Dock mit magnetischem 2-Pol-Verbinder oder Federkontakten und Magneten, Laden weiter auch per USB-C | Auftrag, Rev-H-Erfahrung |
 | Rev H | archiviert, nie gebaut | durch Rev J abgelöst |
 
-„Mehr Platz durch das neue Display“: Laut STEP-Modell ist das S/W-Panel rund 0,5 mm flacher als das G-Panel, die Platine ist gleich groß. Mehr Platz entsteht vor allem durch die neue Anordnung (Akku im 9-mm-Raum unter der Zusatzplatine bzw. daneben). H1 prüft das mit dem CAD-Modell, H2 am echten Board.
+„Mehr Platz durch das neue Display“: Laut STEP-Modell ist das S/W-Panel rund 0,5 mm flacher als das G-Panel, die Platine ist gleich groß. Mehr Platz entsteht durch die neue Anordnung: Die Zelle liegt im Raum zwischen Hauptplatine und Zusatzplatine, den die 9 mm hohe Buchse J1 ohnehin vorgibt. Einzelheiten und Varianten in `hardware/rev-j/README.md`; H2 prüft die Maße am echten Board.
 
 ---
 
@@ -48,12 +50,12 @@ Ziel: eine bestückte Zusatzplatine, die auf das S/W-Board gesteckt wird, und ei
 
 | Kennung | Aufgabe | Ergebnis | Abhängig von | Status |
 |---|---|---|---|---|
-| H1 | **Konzept Rev J**: Bauraum aus dem STEP des S/W-Boards, Lage im Querformat, Schichtaufbau, Akkugröße, Lage aller Bedienelemente nach Ergonomie, Blockschaltbild, Pinplan, Stückliste mit Bezugsquellen, Dock-Konzept (Pogo, Magnete, Tischanzeige) | `hardware/rev-j/README.md` und CadQuery-Bauraumstudie `hardware/rev-j/cad/bauraum.py` | – | in Arbeit |
+| H1 | **Konzept Rev J**: Bauraum aus dem STEP des S/W-Boards, Lage im Querformat, Schichtaufbau, Akkugröße, Lage aller Bedienelemente nach Ergonomie, Blockschaltbild, Pinplan, Stückliste mit Bezugsquellen, Dock-Konzept (Pogo, Magnete, Tischanzeige) | `hardware/rev-j/README.md` und CadQuery-Bauraumstudie `hardware/rev-j/cad/bauraum.py` | – | erledigt (21.12.) |
 | H2 | **S/W-Board in Betrieb nehmen und vermessen**: Panel-Aufdruck und Controller lesen (nur lesende Befehle), Treiber `cerebro_epd::bw` am Panel, Messreihe wie `display-messung.md`; J1 (Pin 1, Raster, Lage), Pads PWR, BOOT, VBUS, Akkustecker J6, Panelhöhe | Prüfprotokoll `docs/software/pruefprotokolle/bw-board.md`, Maße in `hardware/basis-board/README.md` | Lieferung | wartet (bestellt) |
-| H3 | **Schaltplan Zusatzplatine** (KiCad): Tasten REC, HOCH, RUNTER, BOOT, Ein/Aus-Schieber, Haptik, Status-LED, Ladekontakte mit Schottky, Akkuanschluss, Testpunkte; elektrische Regeln aus `CLAUDE.md` (Gate-Pulldown, LED aktiv LOW, keine Pins 7/9) | KiCad-Projekt `hardware/rev-j/zusatzplatine/`, ERC ohne Fehler | H1, KiCad | wartet auf KiCad-Installation |
-| H4 | **Layout Zusatzplatine**: Umriss aus H1, Tasten an den Platinenkanten, Bauteile nur dort, wo Bauraum ist, keine Kupferflächen vor der Antenne | DRC ohne Fehler, Gerber, Stückliste und Bestückungsliste für JLCPCB, 3D-Ansicht als STEP für das Gehäuse | H3 | offen |
-| H5 | **Dock-Platine**: USB-C (nur Strom, 5,1 kΩ an CC), PTC, TVS, zwei Federkontakte, Lage der Magnete | KiCad-Projekt `hardware/rev-j/dock/`, DRC, Gerber | H1 | offen |
-| H6 | **Bestellung** Platinen und Teile | Bestellnummern, Kosten | H4, H5 | braucht OK (Kosten) |
+| H3 | **Schaltplan Zusatzplatine** (KiCad) nach H1: Tasten REC, HOCH, RUNTER, Ein/Aus-Schieber, DRV2605L mit LRA, Status-LED an GPIO44, VBUS-Teiler an GPIO43, Ladekontakte mit Schottky und TVS, Testpunkte; keine Pins 7/9, keine I²C-Pull-ups | KiCad-Projekt `hardware/rev-j/zusatzplatine/`, ERC ohne Fehler | H1, KiCad | wartet auf KiCad-Installation |
+| H4 | **Layout Zusatzplatine**: vorher Variante P oder D festlegen; Umriss aus H1, Tasten an den Platinenkanten, Bauteile nur dort, wo Bauraum ist, keine Kupferflächen vor der Antenne | DRC ohne Fehler, Gerber, Stückliste und Bestückungsliste für JLCPCB, 3D-Ansicht als STEP für das Gehäuse | H3 | offen |
+| H5 | **Dock-Platine**: USB-C (nur Strom, 5,1 kΩ an CC), Schutzschalter TPS25200 (0,5 A, Überspannung), TVS, Gegenstück der Ladekontakte, Lage der Magnete | KiCad-Projekt `hardware/rev-j/dock/`, DRC, Gerber | H1 | offen |
+| H6 | **Bestellung** Platinen, Teile und Muster (Zelle 602535, Magnetverbinder, Taster TL6340 über DigiKey) | Bestellnummern, Kosten | H4, H5 | braucht OK (Kosten) |
 | H7 | **Inbetriebnahme Zusatzplatine**: Durchgang und Kurzschluss vor dem ersten Einschalten, alle Tasten, Schieber, LED, Haptik, Laden über Pogo und USB-C, Ruhestrom | Prüfprotokoll mit Log-Auszug | H6, S2 | offen |
 | H8 | **Akku und Laufzeit**: Ladestrom passend zum Akku (R35 auf dem Board: 820 kΩ = 0,2 A, 360 kΩ = 0,5 A), Laufzeitmessung mit Aufnahmen und Ruhezustand | Messprotokoll, Laufzeit in README | H7, S6 | offen |
 
@@ -111,7 +113,7 @@ Flutter (Entscheidung 19.12.2026), ein Code für beide Systeme. Synchronisation 
 | G3 | **Dock Rev J**: steht quer wie ein Bilderrahmen (Tischanzeige), Magnete richten aus, Federkontakte aus H5 | STEP, STL | G1, H5 | offen |
 | G4 | **Zeichnungssatz und Bilder**: Fertigungszeichnungen, Explosionsansicht, Renderings für README und Website | PDF, PNG | G1 bis G3 | offen |
 | G5 | **Passprobe** im 3D-Druck (SLS PA12 für das Gehäuse, FDM für das Dock) | Prüfprotokoll mit Fotos | G2 | braucht OK (Druckkosten) |
-| G6 | **Bauanleitung Rev J**: Zusatzplatine aufstecken, drei Litzen, Akku, Montage, Dock, Inbetriebnahme | interaktive Anleitung wie Rev H | G5, H7 | offen |
+| G6 | **Bauanleitung Rev J**: Zusatzplatine aufstecken, zwei Litzen, Akku (Stecker umkrimpen, Polarität messen), Montage, Dock, Inbetriebnahme | interaktive Anleitung wie Rev H | G5, H7 | offen |
 | G7 | Optional: Aluminium-Gehäuse mit Antennenfenster | Angebot | G5 | später |
 
 ## Phase W: Website
@@ -138,9 +140,9 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 
 ## Eigene Punkte, die im Auftrag nicht standen
 
-- **Issue #7** (LED flackert bei jedem Reset, weil das ROM-Bootlog auf GPIO43 läuft): Die Zusatzplatine kann die LED auf einen ruhigen Pin legen. Entscheidung in H1, Umsetzung S3.
+- **Issue #7** (LED flackert bei jedem Reset, weil das ROM-Bootlog auf GPIO43 läuft): entschieden in H1, LED auf GPIO44, Haptik über I²C; Umsetzung S3.
 - **Akkusicherheit**: Der Lader ETA6098 hat keinen Temperaturfühler. Nur Zellen mit Schutzschaltung; die Firmware kann beim Laden die Innentemperatur (SHTC3) überwachen und warnen.
-- **Ladestrom**: 0,2 A sind für einen größeren Akku langsam; Widerstand R35 auf dem Board tauschen ist optional (H8).
+- **Ladestrom**: 0,2 A laden die 600-mAh-Zelle in rund 3,5 h; R35 zu tauschen lohnt erst bei Variante D (H8).
 - **Schlüsselschutz** (S9) und **Update per WLAN** (S8) gehören vor ein öffentliches 1.0.
 - **CI für Rust**: Heute prüft keine GitHub Action die Host-Crates und den Core. Vorschlag: `cargo fmt`, `clippy`, `test` für `software/` bei jedem PR (eigener PR, CI-Änderung).
 - **Fristen von OpenAI**: 06.01.2027 Ende von `/v1/audio/speech` (Sprachausgabe bleibt zurückgestellt), 26.02.2027 Ende von whisper-1 und gpt-4o-(mini-)transcribe (die Firmware nutzt schon `gpt-transcribe`).

@@ -36,6 +36,6 @@ curl -L -o ESP32-S3-ePaper-1.54-Dimensions.zip https://github.com/waveshareteam/
 
 ## Offen (am gelieferten S/W-Board messen)
 
-- Pin 1 und Rastermaß von J1, Lage der Pads von PWR, BOOT und VBUS für die Zusatzplatine.
+- Pin 1 und Rastermaß von J1, Lage der Pads von PWR und VBUS für die Zusatzplatine (BOOT bleibt per Nadelloch erreichbar, siehe `hardware/rev-j/README.md`).
 - Panel: Vorderkante bis Platine, Lage der aktiven Fläche, Höhe über der Platine (STEP: rund 0,5 mm flacher als 1.54G, nicht bestätigt).
 - Akkustecker J6 (Typ, Lage), Lautsprecher-Maße.

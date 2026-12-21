@@ -6,7 +6,7 @@ Archiviert am 21.12.2026 (Überarbeitung aller Stände, Roadmap Phase 0).
 
 | Ordner | Inhalt | Warum archiviert | Ersetzt durch |
 |---|---|---|---|
-| `hardware-rev-h/rev-h/` | Gehäuse Rev H (CadQuery-Skripte Rev B bis H, STL, STEP, Zeichnungssatz, 3D-Viewer, Prüfskripte) | Rev H wurde nie gebaut. Das neue Konzept (Querformat, Zusatzplatine statt Freiverdrahtung, größerer Akku) löst es ab | Roadmap Phase H und G (`hardware/rev-j`, sobald angelegt) |
+| `hardware-rev-h/rev-h/` | Gehäuse Rev H (CadQuery-Skripte Rev B bis H, STL, STEP, Zeichnungssatz, 3D-Viewer, Prüfskripte) | Rev H wurde nie gebaut. Das neue Konzept (Querformat, Zusatzplatine statt Freiverdrahtung, größerer Akku) löst es ab | Roadmap Phase H und G (`hardware/rev-j/`) |
 | `hardware-rev-h/bauanleitung/` | Interaktive Bauanleitung Rev H (eine HTML-Datei) | gehört zu Rev H (J1 auslöten, Freiverdrahtung) | neue Bauanleitung in Phase G |
 | `hardware-rev-h/bilder/` | Renderings Rev H (hero, explosion, dock, innen) | zeigen Rev H | neue Renderings in Phase G |
 | `hardware-rev-h/release-v0.1.0-rev-h.md` | Notizen zum Release v0.1.0-rev-h | Release bleibt auf GitHub, die Notizen gehören zu Rev H | – |

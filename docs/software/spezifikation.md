@@ -90,16 +90,19 @@ Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff
 
 ### 3.1 Bedienelemente
 
-Die GPIOs gelten unverändert. Die Lage am Gehäuse von Rev H (Hochformat) ist überholt; Rev J (Querformat, Zusatzplatine) legt sie in Roadmap Phase H neu fest und trägt sie hier ein.
+Lage am Gehäuse nach dem Konzept Rev J (Querformat, Zusatzplatine; `hardware/rev-j/README.md`). Die Spalte „heute“ gilt für die Firmware bis S3 und für Rev H (archiviert).
 
-| Element | GPIO | Lage Rev H (archiviert) |
-|---|---|---|
-| HOCH | GPIO1 | links oben |
-| RUNTER | GPIO2 | links unten |
-| REC | GPIO3 | rechts, groß, gerillt |
-| Ein/Aus-Schieber | GPIO18 (PWR) | rechts unten, rastend |
-| Vibrationsmotor | GPIO44 (Gate AO3400A) | innen |
-| Status-LED | GPIO43, aktiv LOW | Lichtleiter oben rechts |
+| Element | GPIO Rev J | GPIO heute | Lage Rev J |
+|---|---|---|---|
+| HOCH | GPIO1 | GPIO1 | Oberkante links |
+| RUNTER | GPIO2 | GPIO2 | Oberkante links, neben HOCH |
+| REC | GPIO3 | GPIO3 | Oberkante rechts der Mitte, groß, gerillt |
+| Status-LED | GPIO44, aktiv LOW | GPIO43, aktiv LOW | Oberkante, direkt neben REC |
+| Ein/Aus-Schieber | GPIO18 (PWR, Litze) | GPIO18 | linke Seite oben, rastend |
+| Haptik | DRV2605L an I²C (0x5A) mit LRA | GPIO44 (Gate AO3400A, ERM) | innen |
+| VBUS-Erkennung | GPIO43 über Teiler | – | innen |
+| BOOT | GPIO0 | GPIO0 | Nadelloch in der Unterkante |
+| Ladekontakte | – | – | Unterkante rechts |
 
 ### 3.2 Gesten (Vorschlag)
 
