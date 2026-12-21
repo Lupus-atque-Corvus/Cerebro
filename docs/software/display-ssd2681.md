@@ -74,7 +74,7 @@ Dokumentiert sind davon nur E0 (CCSET) und E6 (TSSET). Der Modus täuscht eine f
 
 ## Teilfenster 0x83 PTLW
 
-Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befehlstabelle (S. 12) und Bitspalte der Beschreibung (S. 23) zeigen 9 Byte (je ein Nullbyte vor jeder Adresse); die Parameternamen A bis E lassen nur 5 erwarten. Am Board geklärt am 17.12.2026: Es sind 9 Byte, mit 5 Byte wird das Fenster ignoriert. DTM nimmt bei PMODE=1 sowohl das ganze Bild als auch nur die Fensterdaten an. Das Teil-Update ist nicht schneller als ein Voll-Refresh (20,55 s), siehe `display-messung.md`. Die Usage Guidelines von Good Display verlangen nach höchstens 5 Teil-Updates ein Voll-Update.
+Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befehlstabelle (S. 12) und Bitspalte der Beschreibung (S. 23) zeigen 9 Byte (je ein Nullbyte vor jeder Adresse); die Parameternamen A bis E lassen nur 5 erwarten. Am Board geklärt am 17.12.2026: Es sind 9 Byte, mit 5 Byte wird das Fenster ignoriert. DTM nimmt bei PMODE=1 sowohl das ganze Bild als auch nur die Fensterdaten an. Das Teil-Update ist nicht schneller als ein Voll-Refresh (20,55 s), siehe `pruefprotokolle/display-messung.md`. Die Usage Guidelines von Good Display verlangen nach höchstens 5 Teil-Updates ein Voll-Update.
 
 ## Lizenzen
 
@@ -94,11 +94,11 @@ Parameter HRST, HRED, VRST, VRED und PMODE, Reset-Werte 00, C7, 00, C7, 00. Befe
 
 Am Board:
 - Pegel von BUSY an GPIO8 und Pegel von GPIO6, mit dem die Versorgung einschaltet.
-- (erledigt 17.12.2026) Reset-Pulsbreite: 50, 20 und 2 ms funktionieren am Board, es schaltet bei keiner ab (`display-messung.md`).
+- (erledigt 17.12.2026) Reset-Pulsbreite: 50, 20 und 2 ms funktionieren am Board, es schaltet bei keiner ab (`pruefprotokolle/display-messung.md`).
 - Farbzuordnung mit Vollflächen.
 - Refresh-Zeiten bei Raumtemperatur.
 - (erledigt 17.12.2026) GPIO13 ist lesbar, REV liefert `48 01 01`. Das MTP ist gesichert (`waveform/werk-mtp.bin`).
-- (erledigt) 0x83 PTLW: Fenster funktioniert, aber ohne Zeitgewinn, siehe `display-messung.md`.
+- (erledigt) 0x83 PTLW: Fenster funktioniert, aber ohne Zeitgewinn, siehe `pruefprotokolle/display-messung.md`.
 
 Entschieden von Traum am 17.12.2026:
 - 0xE9 01 und für den schnellen Modus EF, F6 und das nackte A5 dürfen gesendet werden, genau in der Folge des Herstellers.

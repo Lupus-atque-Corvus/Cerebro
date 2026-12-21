@@ -378,7 +378,7 @@ fn elapsed_ms(from: u64, to: u64) -> u32 {
     u32::try_from(to.saturating_sub(from)).unwrap_or(u32::MAX)
 }
 
-/// Erwartete Dauer eines schnellen Refreshs in ms (gemessen 12,31 s, `display-messung.md`).
+/// Erwartete Dauer eines schnellen Refreshs in ms (gemessen 12,31 s, `docs/software/pruefprotokolle/display-messung.md`).
 pub const FAST_REFRESH_MS: u32 = 12_400;
 
 /// Nach so vielen schnellen Refreshs in Folge kommt ein Voll-Refresh
@@ -411,7 +411,7 @@ pub fn pack_framebuffer(frame: &Framebuffer, out: &mut [u8]) {
 /// Das verbaute G-Panel als [`Display`] der Oberfläche.
 ///
 /// Nur Schwarz und Weiß. Das Panel kann kein schnelles Teilfenster
-/// (0x83 braucht 20,5 s, `display-messung.md`), deshalb zeigt `show` immer
+/// (0x83 braucht 20,5 s, `docs/software/pruefprotokolle/display-messung.md`), deshalb zeigt `show` immer
 /// das ganze Bild: der erste Refresh voll, danach bis zu [`FAST_BEFORE_FULL`]
 /// schnelle, dann wieder ein Voll-Refresh. Der schnelle Modus läuft nur im
 /// Bereich [`FAST_TEMP_CENTI`]; ohne bekannte Temperatur wird voll aufgefrischt,
