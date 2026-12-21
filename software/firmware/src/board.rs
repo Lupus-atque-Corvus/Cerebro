@@ -1,5 +1,5 @@
 //! Pinbelegung des Waveshare ESP32-S3-ePaper-1.54G mit der Zusatzelektronik
-//! aus Hardware Rev H (CLAUDE.md, `hardware/rev-h/README.md`).
+//! aus Hardware Rev H (CLAUDE.md, `archiv/hardware-rev-h/rev-h/README.md`).
 //!
 //! Nur die Pins, die F0 benutzt; die übrigen kommen mit ihren Meilensteinen.
 //! `main.rs` prüft beim Start, dass jeder Treiber am hier genannten Pin hängt.

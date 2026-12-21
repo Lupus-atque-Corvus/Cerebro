@@ -26,7 +26,7 @@ Die Lizenz gilt für Hardware (Gehäuse als STL und STEP, Zeichnungen, Verdrahtu
 
 Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nicht unter CC BY-NC 4.0:
 
-- three.js (MIT), eingebettet in die Bauanleitung und den 3D-Viewer
+- three.js (MIT), eingebettet in die Bauanleitung und den 3D-Viewer (Rev H, `archiv/hardware-rev-h`)
 - GSAP (GreenSock Standard License), eingebettet in die Bauanleitung
 - Schriften Archivo und IBM Plex Mono (SIL Open Font License 1.1), eingebettet in die Bauanleitung
 - Board-Maße, STEP-Daten und Schaltplan-Angaben des Waveshare ESP32-S3-ePaper-1.54G (Apache-2.0, Waveshare)
@@ -46,4 +46,4 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.
 - ESP Web Tools 10.5.2 (Apache-2.0, ESPHome/Open Home Foundation), unverändert unter `web-flasher/vendor/esp-web-tools/`, Lizenztext liegt dabei; Flash-Oberfläche des Web-Flashers
-- Gradle Wrapper (`software/android-app/gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Apache-2.0), Kopie aus dem Flutter-SDK
+- Gradle Wrapper (`archiv/android-webview/gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Apache-2.0), Kopie aus dem Flutter-SDK, nur im Archiv

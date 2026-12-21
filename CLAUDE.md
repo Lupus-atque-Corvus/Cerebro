@@ -1,10 +1,12 @@
 # Cerebro: Anweisungen für Claude Code
 
-Cerebro ist ein selbstgebautes Erinnerungsgerät auf Basis des Waveshare ESP32-S3-ePaper-1.54G. Die Firmware entsteht in Rust auf `esp-idf-svc`, der Host läuft auf Traums Windows-PC.
+Cerebro ist ein selbstgebautes Erinnerungsgerät auf Basis eines Waveshare ESP32-S3-ePaper-1.54: heute das 1.54G, Ziel das Schwarz/Weiß-Board (SKU 32298, V2, bestellt). Die Firmware entsteht in Rust auf `esp-idf-svc` und spricht selbst mit OpenAI; der PC-Host auf Traums Windows-PC ist optional.
 
 Pflichtlektüre vor jeder Aufgabe:
 - `docs/software/spezifikation.md`: Funktionen, Bedienung, Architektur, Meilensteine F0 bis F9 und H1 bis H6
-- `hardware/rev-h/README.md`: Hardware, Verdrahtung, Pinbelegung
+- `docs/roadmap.md`: Reihenfolge und Stand aller Arbeiten (Phasen H, S, G, W), nach jeder erledigten Aufgabe nachführen
+- `hardware/basis-board/README.md`: Basis-Board, Schaltplan-Befunde, J1
+- Hardware Rev H (Gehäuse, Freiverdrahtung) ist seit 21.12.2026 archiviert (`archiv/`), nicht mehr gültig. Pinbelegung unten gilt weiter.
 
 ## Arbeitsregeln
 
@@ -96,4 +98,4 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 46 | Verstärker | HIGH = an (Waveshare `pa: 46`) |
 | 47, 48 | I²C SDA, SCL | ES8311 0x18, PCF85063 0x51, SHTC3 0x70 |
 
-Quelle: `hardware/rev-h/README.md` (Zusatzelektronik) und Projektübersicht vom 08.12.2026 (Board). Pin 1 von J1 ist am Board noch nicht bestätigt.
+Quelle: Schaltplan des S/W-Boards (`hardware/basis-board/README.md`), Zusatzelektronik aus Rev H (`archiv/hardware-rev-h/rev-h/README.md`). Pin 1 von J1 ist am Board noch nicht bestätigt.

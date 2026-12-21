@@ -1,12 +1,12 @@
 # Cerebro: Software-Spezifikation
 
-Stand 11.12.2026 · Version 0.1 · Grundlage für die Umsetzung mit Claude Code
+Stand 21.12.2026 · Version 0.2 · Grundlage für die Umsetzung mit Claude Code. Reihenfolge und Stand der Arbeiten: `docs/roadmap.md`.
 
 Markierungen: **Entschieden** gibt eine Festlegung von Traum wieder. **Vorschlag** ist eine Einschätzung und gilt als Arbeitsannahme, bis Traum sie bestätigt oder ändert. Offene Punkte stehen in Abschnitt 11.
 
 ## 1. Ziel
 
-Cerebro nimmt Gedanken per Tastendruck auf, speichert sie offline auf der microSD-Karte und übergibt sie im WLAN an den Host auf Traums PC. Der Host schreibt mit, ordnet ein, beantwortet Fragen zu alten Aufnahmen und erstellt Briefings. Das Gerät spielt Antworten und Briefings über den Lautsprecher ab und zeigt Ruhe-Inhalte auf dem E-Paper.
+Cerebro nimmt Gedanken per Tastendruck auf und speichert sie offline auf der microSD-Karte. Im WLAN schickt das Gerät jede Aufnahme selbst mit dem OpenAI-Schlüssel des Nutzers zur Transkription und Einordnung (Aufgabe, Termin, Notiz), beantwortet Fragen zu alten Aufnahmen und erstellt Briefings. Das E-Paper zeigt Ruhe-Inhalte (Aufgaben, nächster Termin, Briefing), die Web-Ansicht auf dem Gerät und die App zeigen alles. Ein PC-Host ist optional und dient als Sicherung und Archiv (Entscheidungen 18. und 20.12.2026, Abschnitt 11).
 
 Vorbild für den Funktionsumfang ist Pala Note 2.0 (Funktionsübersicht vom 08.12.2026). Dazu kommen Plugins und ein einfaches Gerätemenü.
 
@@ -14,20 +14,21 @@ Vorbild für den Funktionsumfang ist Pala Note 2.0 (Funktionsübersicht vom 08.1
 
 ### 2.1 Übernommen von Pala Note (Entschieden)
 
-| Funktion | Gerät | Host |
+| Funktion | Wo | Stand 21.12.2026 |
 |---|---|---|
-| Aufnahme per Taste, auch ohne WLAN | Audio 16 kHz mono auf microSD | |
-| Zeitstempel-Marker während der Aufnahme | Marker in den Metadaten | Marker im Transkript sichtbar |
-| Lange Aufnahmen | fortlaufend auf SD, kein Zeitlimit außer Speicher | |
-| WLAN-Sync, bis zu 5 Netze | Netze in NVS, Upload wartender Aufnahmen | Empfang |
-| Transkription | | lokal mit whisper.cpp |
-| Automatische Einordnung: Aufgabe, Termin, Erinnerung | | KI-Backend |
-| Manuelle Tags (Pala Classic) | über Plugins, siehe 2.2 | |
-| Frage an frühere Aufnahmen, Antwort gesprochen | Frage aufnehmen, Antwort abspielen | Suche, KI-Antwort, Sprachausgabe |
-| Tages- und Wochenbriefing, gesprochen | abspielen, Kurzfassung auf dem E-Paper | erzeugen |
-| Web-Ansicht: Suche, Audio anhören und herunterladen, Aufgaben, Kalender | | Web-Oberfläche auf dem PC |
+| Aufnahme per Taste, auch ohne WLAN | Gerät: Audio 16 kHz mono auf microSD | fertig (F3) |
+| Zeitstempel-Marker während der Aufnahme | Gerät: Marker in den Metadaten | fertig (F3) |
+| Lange Aufnahmen | Gerät: fortlaufend auf SD, kein Zeitlimit außer Speicher | fertig (F3) |
+| WLAN, bis zu 5 Netze | Gerät: Netze in NVS | fertig (F5, Einrichtungsseite) |
+| Transkription | Gerät über OpenAI (`gpt-transcribe`) | fertig, echter Aufruf ungeprüft |
+| Automatische Einordnung: Aufgabe, Termin, Erinnerung | Gerät über OpenAI (`gpt-6-luna`) | fertig, echter Aufruf ungeprüft |
+| Manuelle Tags (Pala Classic) | Gerät: Plugins, siehe 2.2 | fertig (F7) |
+| Frage an frühere Aufnahmen | Gerät: Frage aufnehmen, Antwort als Text auf dem Display (Sprachausgabe später) | offen |
+| Tages- und Wochenbriefing | Gerät: auf Knopfdruck, optional feste Uhrzeit, Kurzfassung auf dem E-Paper | offen |
+| Web-Ansicht: Suche, Audio anhören und herunterladen, Aufgaben, Kalender | Gerät, auf Abruf mit PIN | fertig (Nr. 6) |
+| Sicherung und Archiv | PC-Host (optional) | Empfang fertig (H1), Ausbau offen |
 
-Seit 18.12.2026 wie Pala Note 2.0: Transkription, Einordnung, Fragen, Briefings und Web-Ansicht laufen auf dem Gerät mit eigenem OpenAI-Schlüssel (Abschnitt 11). Der PC-Host ist optional.
+Die Spalte „Stand“ wird mit der Roadmap gepflegt.
 
 ### 2.2 Erweiterung: Plugins und Gerätemenü (Entschieden, Ausgestaltung Vorschlag)
 
@@ -57,7 +58,7 @@ Manifest (Vorschlag):
 
 ### 2.3 Grafische Oberfläche trotz langsamem Display (Entschieden 11.12.2026, Gestaltung Vorschlag)
 
-Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Traum (Auftrag Display, `docs/software/aufträge/auftrag-display.md`): Menüs und Bildschirme laufen trotzdem grafisch über das Display, lange Wartezeiten bis zum nächsten Bild sind akzeptiert.
+Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Traum (Auftrag Display, `archiv/software/auftrag-display.md`): Menüs und Bildschirme laufen trotzdem grafisch über das Display, lange Wartezeiten bis zum nächsten Bild sind akzeptiert.
 
 - **Nur Schwarz und Weiß.** Rot und Gelb bleiben vorerst ungenutzt. Kein Dithering, keine Grauflächen; Hervorhebung nur durch Invertieren und Linien.
 - **Refresh-Regeln.** Während aktiver Bedienung (Menü oder Unterseite offen, oder letzte Taste vor weniger als 30 s) dürfen Refreshs direkt aufeinander folgen, jeweils erst nach BUSY frei und Panel-Sleep. Schließt ein Bildschirm, der während der Bedienung geöffnet wurde, von selbst (Menü-Timeout, Meldung), gilt das als Teil der Bedienung: Der Start-Bildschirm folgt sofort, statt bis zu 180 s das alte Bild stehen zu lassen. Meldungen aus dem Hintergrund (etwa ein Sync-Fehler ohne Tastendruck) zählen nicht als Bedienung. Im Ruhezustand höchstens ein Refresh je 180 s und mindestens einer in 24 h. Jeder Refresh wird in NVS mitgezählt.
@@ -67,7 +68,7 @@ Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Tra
 - **Kopfzeile** auf jedem Bildschirm: Akku, WLAN (durchgestrichen ohne Verbindung), Zahl wartender Aufnahmen, „Stand HH:MM“ statt laufender Uhr. Stand ist die Uhrzeit des letzten Refreshs mit geändertem Inhalt; sie ändert sich nicht allein durch Zeitablauf (kein Refresh nur wegen der Uhr). Die Uhr (PCF85063) braucht Control_1 ohne EXT_TEST und STOP. Bis zum Host-Sync (F5) wird sie auf den Bauzeitpunkt gestellt.
 - **Ansagen** beim Blättern (WAV vom Host) bleiben als Einstellung, Standard aus.
 - **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer.
-- **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Ein Schwarz/Weiß-Panel mit 0,3 s Teil-Refresh läuft ohne Änderung der Oberfläche schneller; dann wird nur der geänderte Bereich neu gezeichnet, nach 5 Teil-Refreshs folgt ein Voll-Refresh. Verbaut ist laut Aufdruck das Panel GDEM0154F61H mit Controller SSD2681 (bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt. Ein zweiter Controller (JD79660 für ein F51H-Panel) wird bei Bedarf per Einstellung gewählt, nicht automatisch erkannt. Das G-Panel zeigt immer das ganze Bild: Der erste Refresh ist voll, danach folgen bis zu 5 schnelle (12,3 s, nur bei 15 bis 35 °C), dann wieder ein Voll-Refresh (Messung `display-messung.md`, Entscheidung Traum 17.12.2026). Das Teilfenster PTLW spart keine Zeit.
+- **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Ein Schwarz/Weiß-Panel mit 0,3 s Teil-Refresh läuft ohne Änderung der Oberfläche schneller; dann wird nur der geänderte Bereich neu gezeichnet, nach 5 Teil-Refreshs folgt ein Voll-Refresh. Verbaut ist laut Aufdruck das Panel GDEM0154F61H mit Controller SSD2681 (bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt. Ein zweiter Controller (JD79660 für ein F51H-Panel) wird bei Bedarf per Einstellung gewählt, nicht automatisch erkannt. Das G-Panel zeigt immer das ganze Bild: Der erste Refresh ist voll, danach folgen bis zu 5 schnelle (12,3 s, nur bei 15 bis 35 °C), dann wieder ein Voll-Refresh (Messung `docs/software/pruefprotokolle/display-messung.md`, Entscheidung Traum 17.12.2026). Das Teilfenster PTLW spart keine Zeit.
 
 Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
 
@@ -81,15 +82,17 @@ Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
 | Einstellungen | Drehung, Einschalter Taster/Schieber, Ansagen an/aus, Display-Controller, Zurück |
 | Info | Firmware-Version, freier Speicher, IP-Adresse, Host-Adresse |
 
-Gestaltung seit 20.12.2026: Entwurf 1 „Etikett auf Perforation“ (nur Schwarz-Weiß, Raster 4 px, Perforationslinien oben und unten, Etiketten für Gruppen, Tastensymbole statt „HOCH:“ in der Fußzeile). Die Maße stehen im Maßblatt des Designers (`C:\dev\cerebro-design\ergebnis\MASSBLATT.md`); `render.rs` setzt sie pixelgenau um, die Vorschau stimmt Bild für Bild mit den Soll-Bildern überein. Schriften: Bitmap-Atlanten aus `software/cerebro-core/fonts/`, erzeugt von `software/tools/schriften/bdf_zu_monofont.py`; feste Texte (derzeit nur Deutsch) in `ui/strings.rs`.
+Gestaltung seit 20.12.2026: Entwurf 1 „Etikett auf Perforation“ (nur Schwarz-Weiß, Raster 4 px, Perforationslinien oben und unten, Etiketten für Gruppen, Tastensymbole statt „HOCH:“ in der Fußzeile). Die Maße stehen im Maßblatt des Designers (`docs/design/oberflaeche/MASSBLATT.md`, Soll-Bilder in `soll/`); `render.rs` setzt sie pixelgenau um, die Vorschau stimmt Bild für Bild mit den Soll-Bildern überein. Schriften: Bitmap-Atlanten aus `software/cerebro-core/fonts/`, erzeugt von `software/tools/schriften/bdf_zu_monofont.py`; feste Texte (derzeit nur Deutsch) in `ui/strings.rs`.
 
 Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff. Das Werkzeug `software/tools/ui-vorschau` rendert alle Bildschirme mit Beispieldaten als PNG. Ob ein Refresh während einer Aufnahme im Mikrofon hörbar ist (Aufnahme-Bildschirm beim Start, Wechsel auf PAUSE), wird am Board geprüft, sobald die Aufnahme läuft (F3; Auftrag Display, Teil 2, Bildschirm Aufnahme).
 
 ## 3. Bedienung
 
-### 3.1 Bedienelemente laut Hardware Rev H
+### 3.1 Bedienelemente
 
-| Element | GPIO | Lage |
+Die GPIOs gelten unverändert. Die Lage am Gehäuse von Rev H (Hochformat) ist überholt; Rev J (Querformat, Zusatzplatine) legt sie in Roadmap Phase H neu fest und trägt sie hier ein.
+
+| Element | GPIO | Lage Rev H (archiviert) |
 |---|---|---|
 | HOCH | GPIO1 | links oben |
 | RUNTER | GPIO2 | links unten |
@@ -184,14 +187,17 @@ Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
 ## 5. Architektur
 
 ```
- Cerebro (ESP32-S3)                       Host (Traums PC)                      Companion
- ──────────────────                       ────────────────                      ─────────
- Tasten, Vibration, LED, Ton    ──WLAN──▶  Empfang und Ablage (SQLite)    ──▶  Web-Oberfläche
- Audio 16 kHz mono auf microSD             Transkription (whisper.cpp)          später Handy-App
- Menü, Plugins aus Manifest      ◀───────  KI-Backend (Claude-API oder Ollama)
- E-Paper-Seiten, Antworten (WAV)           Sprachausgabe (lokale TTS)
-                                           Plugins, Briefings, Suche
+ Cerebro (ESP32-S3)                         OpenAI-API (Schlüssel des Nutzers)
+ ──────────────────                         ──────────────────────────────────
+ Tasten, Vibration, LED, Ton
+ Audio 16 kHz mono auf microSD    ──WLAN──▶  /audio/transcriptions (gpt-transcribe)
+ Einordnung, Aufgaben, Termine   ◀────────   /chat/completions (gpt-6-luna)
+ E-Paper-Seiten, Menü, Plugins
+ Web-Ansicht cerebro.local       ──────────▶ Browser, App (Flutter, Android und iOS)
+ Kopie an den PC-Host (optional) ──────────▶ PC: Empfang, Archiv, Sicherung
 ```
+
+Stand 21.12.2026. Bis 18.12.2026 lag die Auswertung auf dem PC (whisper.cpp, Claude-API oder Ollama, lokale TTS); das ist überholt.
 
 ### 5.1 Crates
 
@@ -275,7 +281,9 @@ Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS 
 
 Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-graphics` aus den Daten vom Host (Manifest, Aufgaben, Briefing-Kurzfassung, nächster Termin). Fertige Bilder vom Host (200 × 200, 2 Bit je Pixel, 10 000 Byte) bleiben als Option für Inhalte, die das Gerät nicht selbst zeichnen kann; das Gerät überträgt sie dann nur ins Panel.
 
-## 8. Host auf dem PC (Vorschlag)
+## 8. Host auf dem PC (optional)
+
+Seit 18.12.2026 optional, seit 20.12.2026 als Sicherung, Archiv und Quelle für die App auszubauen (Abschnitt 11). Die KI-Teile (H2 bis H5) bleiben nur, bis das Gerät die Transkripte hochlädt; danach werden sie zurückgebaut (Roadmap Phase S). Die folgenden Punkte beschreiben den ursprünglichen Entwurf:
 
 - Server in Rust (axum), Datenbank SQLite mit Volltextsuche (FTS5), Ablage der Audiodateien im Dateisystem.
 - Transkription über die OpenAI-API (Entscheidung Traum 18.12.2026); Sprache Deutsch, Englisch automatisch erkannt.
@@ -296,6 +304,8 @@ Hinweis: Die README verspricht „Keine Cloud“. Mit der OpenAI-API verlassen A
 - Akkuspannung an GPIO4 über Teiler 200 kΩ / 200 kΩ, also Messwert mal 2.
 
 ## 10. Meilensteine (Reihenfolge laut Traum: Firmware zuerst)
+
+Erledigt sind F0 bis F5, F7, F8 teilweise und H1 bis H6. Was offen ist, steht mit Reihenfolge in `docs/roadmap.md`; die Tabelle bleibt als Definition der Meilensteine.
 
 Jeder Meilenstein ist ein eigener Branch und ein eigener Pull Request. Logik in `cerebro-core` bekommt Unit-Tests; Hardware-Teile bekommen ein Prüfprotokoll mit Log-Auszug vom Board.
 
@@ -341,7 +351,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Abhängigkeiten | **Freigabe 19.12.2026** für die Firmware: Crate `serde_json` und ESP-IDF-Komponente `mdns` (Nennung im PR und in `NOTICE.md`); alles weitere Neue wird einzeln gefragt |
 | Release | **Entschieden 19.12.2026: erstes öffentliches Release (v0.2.0) nach Einrichtungsseite und OpenAI-Anbindung**; Firmware wird lokal gebaut, nicht in der GitHub Action |
 | Arbeitsweise | **Freigabe 19.12.2026:** PRs mit grünen Prüfungen und Prüfprotokoll (CLAUDE.md) selbst mergen; ausgenommen CI, Infrastruktur, kostenpflichtige Dienste, echte OpenAI-Aufrufe |
-| Design | **Entschieden 20.12.2026:** Entwurf 1 „Etikett auf Perforation“ (`C:\dev\cerebro-design\ergebnis`, Schriften Misc Fixed und Spleen) wird übernommen, als eigener PR mit Schriften als Bitmap-Atlas aus einem Skript (keine neue Abhängigkeit) |
+| Design | **Entschieden 20.12.2026:** Entwurf 1 „Etikett auf Perforation“ (`docs/design/oberflaeche/`, Schriften Misc Fixed und Spleen) wird übernommen, als eigener PR mit Schriften als Bitmap-Atlas aus einem Skript (keine neue Abhängigkeit) |
 | Release | **Entschieden 20.12.2026: v0.2.0 jetzt veröffentlichen**, mit dem Hinweis, dass echte OpenAI-Aufrufe noch nicht getestet sind |
 | Web-Flasher | **Entschieden 20.12.2026:** PR #40 mergen, Browser-Test am Board folgt vor dem ersten Release-Lauf der Action |
 | Zeit | **Entschieden 20.12.2026:** SNTP über `pool.ntp.org` nach dem WLAN-Aufbau stellt Systemzeit und Uhr (ESP-IDF-Funktion, keine neue Abhängigkeit) |
@@ -388,6 +398,6 @@ Quellen: developers.openai.com/api/docs/pricing, developers.openai.com/api/docs/
 ## Quellen
 
 - Pala Note: Funktionen, Unterschiede und Bedienung (Zusammenfassung vom 08.12.2026)
-- Cerebro Projektübersicht vom 08.12.2026 (`docs/planung/`)
-- Hardware Rev H, Gesamtdokumentation (`hardware/rev-h/README.md`)
-- Konzeptsammlung Rev 0.4 und Gehäuse-Datenpaket Rev 1.1 (`docs/planung/`)
+- Cerebro Projektübersicht vom 08.12.2026 und Konzeptsammlung Rev 0.4 (`archiv/planung-2026-12/`)
+- Hardware Rev H, Gesamtdokumentation (`archiv/hardware-rev-h/rev-h/README.md`)
+- Gehäuse-Datenpaket 1.54G Rev 1.1 (`hardware/basis-board/`)

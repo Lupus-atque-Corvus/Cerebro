@@ -1,0 +1,17 @@
+# Begründung (Entwurf 1)
+
+**Idee.** Cerebro hängt am Hals und ist ein Zettel zum Mitnehmen. Jeder Bildschirm ist deshalb ein kleiner Papierstreifen: oben und unten Perforation mit Stanzkerben, dazwischen Blöcke mit einem Etikett auf der Linie, wie beim Beschriften eines Ordners. Die drei Gerätetasten erscheinen als Symbole in der Fußzeile (links zwei kleine, rechts die große REC-Taste), so wie sie am Gehäuse liegen. Wer die Tasten sieht, weiß, was sie jetzt tun, ohne Text zu lesen.
+
+**Gegenüber dem Ist-Stand.**
+- Hierarchie: Die Kopfzeile ist keine schwarze Leiste mehr. Schwarz bleibt für das Wichtige: Kalenderblatt, Auswahl, REC-Banner.
+- Der Start hat drei klar getrennte Blöcke (Datum, Termin, Briefing) statt einer gleichrangigen Textliste. Das Datum ist ein Kalenderblatt mit Ringlöchern.
+- Aufnahme ist auf den ersten Blick eindeutig: gefülltes schwarzes Banner mit Punkt und REC, bei Pause nur Umriss mit zwei Balken.
+- Menü und Aufgaben nutzen Tastenkappen und Kästchen statt reiner Nummern. Das Kästchen bereitet das spätere Abhaken vor.
+- Meldungen haben je einen Stempel (Haken, Ausrufezeichen, Pfeile, Funkfächer) als schnellen Anker, Leerzustände ein schlafendes Gesicht.
+- Einheitliches System: ein Raster, drei Elemente (Perforation, Etikett, Tastensymbol), keine Animation, nur Schwarz und Weiß.
+
+**Grenzen und offene Punkte.**
+- Plugin-Namen im Menü zeigen höchstens 20 Zeichen (mit Std-Markierung 16), längere werden mit „…“ gekürzt. Aufgabentexte zeigen 17 Zeichen mit Fälligkeit, 24 ohne. Die Datenfelder selbst bleiben unverändert.
+- Das Briefing nutzt 5 Zeilen in 7 × 13 und füllt den Bildschirm bis y 183. Mehr ist nicht möglich.
+- Englisch geprüft bei Start, Menü, WLAN-Zugang, Aufnahme, Aufgaben, Meldung. Längere Wörter passen, die Tastenbeschriftung musste auf kurze Wörter („wählen“, „select“) gekürzt werden.
+- Die Fußzeile verlangt je Bildschirm eigene Tastenhinweise. Bei sehr langen Übersetzungen (über 12 Zeichen je Hinweis) wird sie knapp.
