@@ -17,6 +17,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use cerebro_core::manifest::Manifest;
+use cerebro_core::recording::UNFINISHED;
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::http::Method;
@@ -383,7 +384,7 @@ pub(crate) fn connect(
     false
 }
 
-/// Alle Aufnahmen mit `"sync": "wartet"` als (JSON-Pfad, WAV-Pfad).
+/// Alle beendeten Aufnahmen mit `"sync": "wartet"` als (JSON-Pfad, WAV-Pfad).
 fn pending_recordings() -> Vec<(String, String)> {
     let mut out = Vec::new();
     let Ok(days) = fs::read_dir(format!("{MOUNT_POINT}{ROOT}/aufnahmen")) else {
@@ -398,7 +399,9 @@ fn pending_recordings() -> Vec<(String, String)> {
             let Some(stem) = path.strip_suffix(".json") else {
                 continue;
             };
-            if fs::read_to_string(&path).is_ok_and(|j| j.contains("\"sync\": \"wartet\"")) {
+            if fs::read_to_string(&path)
+                .is_ok_and(|j| j.contains("\"sync\": \"wartet\"") && !j.contains(UNFINISHED))
+            {
                 out.push((path.clone(), format!("{stem}.wav")));
             }
         }

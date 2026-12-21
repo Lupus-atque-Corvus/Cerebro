@@ -24,6 +24,7 @@ mod rueckmeldung;
 mod sd;
 mod uhr;
 mod web;
+mod wiederherstellung;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -191,6 +192,13 @@ fn run(
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
         .ok();
     if _sd.is_some() {
+        // Vor allem anderen, was die Aufnahmen liest.
+        let root = format!("{}{}", sd::MOUNT_POINT, aufnahme::ROOT);
+        let (repaired, errors) = wiederherstellung::run(std::path::Path::new(&root));
+        info!("Wiederherstellung: {repaired} abgebrochene Aufnahmen fertiggestellt");
+        for err in errors {
+            warn!("Wiederherstellung gescheitert: {err}");
+        }
         daten::refresh();
     }
     let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
@@ -277,7 +285,7 @@ fn run(
         ),
         &bus,
     )
-    .inspect_err(|err| warn!("Audio nicht verfügbar, Aufnahme mit Prüfquelle: {err}"))
+    .inspect_err(|err| warn!("Audio nicht verfügbar, keine Aufnahme möglich: {err}"))
     .ok();
     let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor, audio.clone())?;
     let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone(), audio.clone());

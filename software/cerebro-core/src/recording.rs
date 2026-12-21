@@ -11,8 +11,10 @@
 
 use core::fmt::{self, Write};
 
-use crate::rtc::{DateTime, berlin_offset_min};
+use crate::rtc::{DateTime, berlin_offset_min, is_calendar_day};
+use crate::ui::data::{Date, Time};
 use crate::ui::text::TextBuf;
+use crate::web::valid_id;
 
 /// Abtastrate in Hz.
 pub const SAMPLE_RATE: u32 = 16_000;
@@ -68,6 +70,28 @@ impl Kind {
     }
 }
 
+/// Woher der Ton kommt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Mikrofon über den Codec.
+    Microphone,
+    /// Zähler statt Ton, nur für Prüfungen (`test quelle zaehler`).
+    Counter,
+}
+
+/// Quelle der nächsten Aufnahme. Ohne Codec gibt es keine (`None`): Der Zähler darf nie als
+/// echte Aufnahme durchgehen, nur wer ihn ausdrücklich gewählt hat, bekommt ihn.
+#[must_use]
+pub const fn choose_source(codec: bool, counter: bool) -> Option<Source> {
+    if counter {
+        Some(Source::Counter)
+    } else if codec {
+        Some(Source::Microphone)
+    } else {
+        None
+    }
+}
+
 /// Stand der Übertragung zum Host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncState {
@@ -108,6 +132,19 @@ pub fn recording_id(start: &DateTime, suffix: u16) -> TextBuf<24> {
         start.second
     );
     id
+}
+
+/// Beginn aus der Kennung, Gegenstück zu [`recording_id`]; `None`, wenn sie keine ist.
+#[must_use]
+pub fn recording_start(id: &str) -> Option<DateTime> {
+    if !valid_id(id) {
+        return None;
+    }
+    let two = |from: usize| id[from..from + 2].parse::<u8>().ok();
+    let date = Date::new(id[..4].parse().ok()?, two(4)?, two(6)?);
+    let (time, second) = (Time::new(two(9)?, two(11)?), two(13)?);
+    let valid = is_calendar_day(date) && time.hour < 24 && time.minute < 60 && second < 60;
+    valid.then_some(DateTime { date, time, second })
 }
 
 /// Pfad zu einer Datei der Aufnahme: `<root>/aufnahmen/JJJJ-MM-TT/<id>.<ext>`.
@@ -244,9 +281,16 @@ pub struct Metadata<'a> {
     pub plugin: &'a str,
     /// Stand der Übertragung.
     pub sync: SyncState,
-    /// Verlauf mit Dauer, Markern und Pausen.
-    pub session: &'a Session,
+    /// Gesamtdauer in ms; 0, solange die Aufnahme läuft (siehe [`UNFINISHED`]).
+    pub duration_ms: u32,
+    /// Marker, siehe [`Session::markers`].
+    pub markers: &'a [u32],
+    /// Pausen, siehe [`Session::pauses`].
+    pub pauses: &'a [(u32, u32)],
 }
+
+/// Steht im JSON, solange die Aufnahme läuft oder nachdem sie ohne Ende abgebrochen ist.
+pub const UNFINISHED: &str = "\"dauer_ms\": 0,";
 
 fn write_json_string(out: &mut impl Write, s: &str) -> fmt::Result {
     out.write_char('"')?;
@@ -283,16 +327,16 @@ impl Metadata<'_> {
             s.second,
             offset / 60,
             offset % 60,
-            self.session.duration_ms(),
+            self.duration_ms,
             self.kind.as_str()
         )?;
         write_json_string(out, self.plugin)?;
         out.write_str(",\n  \"marker_ms\": [")?;
-        for (i, m) in self.session.markers().iter().enumerate() {
+        for (i, m) in self.markers.iter().enumerate() {
             write!(out, "{}{m}", if i == 0 { "" } else { ", " })?;
         }
         out.write_str("],\n  \"pausen_ms\": [")?;
-        for (i, (from, to)) in self.session.pauses().iter().enumerate() {
+        for (i, (from, to)) in self.pauses.iter().enumerate() {
             write!(out, "{}[{from}, {to}]", if i == 0 { "" } else { ", " })?;
         }
         write!(out, "],\n  \"sync\": \"{}\"\n}}\n", self.sync.as_str())
@@ -344,6 +388,50 @@ mod tests {
             "/sdcard/cerebro/aufnahmen/2026-12-11/20261211-193012-a1b2.wav"
         );
         assert_eq!(recording_id(&dt, 7).as_str(), "20261211-193012-0007");
+    }
+
+    #[test]
+    fn start_comes_back_from_the_id() {
+        assert_eq!(recording_start("20261211-193012-a1b2"), Some(start()));
+        for bad in [
+            "",
+            "20261211-193012",
+            "20260231-193012-a1b2",
+            "20261211-243012-a1b2",
+            "20261211-196012-a1b2",
+        ] {
+            assert_eq!(recording_start(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn unfinished_marks_only_running_recordings() {
+        let dt = start();
+        let json = |duration_ms| {
+            let meta = Metadata {
+                id: "20261211-193012-a1b2",
+                start: &dt,
+                kind: Kind::Note,
+                plugin: "auto",
+                sync: SyncState::Pending,
+                duration_ms,
+                markers: &[],
+                pauses: &[],
+            };
+            let mut json = String::new();
+            meta.write_json(&mut json).unwrap();
+            json
+        };
+        assert!(json(0).contains(UNFINISHED));
+        assert!(!json(10).contains(UNFINISHED));
+    }
+
+    #[test]
+    fn without_codec_there_is_no_recording() {
+        assert_eq!(choose_source(true, false), Some(Source::Microphone));
+        assert_eq!(choose_source(true, true), Some(Source::Counter));
+        assert_eq!(choose_source(false, true), Some(Source::Counter));
+        assert_eq!(choose_source(false, false), None);
     }
 
     #[test]
@@ -405,7 +493,9 @@ mod tests {
             kind: Kind::Note,
             plugin: "auto",
             sync: SyncState::Pending,
-            session: &session,
+            duration_ms: session.duration_ms(),
+            markers: session.markers(),
+            pauses: session.pauses(),
         };
         let mut json = String::new();
         meta.write_json(&mut json).unwrap();
@@ -426,7 +516,9 @@ mod tests {
             kind: Kind::Question,
             plugin: "a\"b\\c\n",
             sync: SyncState::Confirmed,
-            session: &session,
+            duration_ms: session.duration_ms(),
+            markers: session.markers(),
+            pauses: session.pauses(),
         };
         let mut json = String::new();
         meta.write_json(&mut json).unwrap();

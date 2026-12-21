@@ -61,6 +61,12 @@ const fn days_in_month(year: u16, month: u8) -> u8 {
     }
 }
 
+/// Ob es den Tag im Kalender gibt (31.02. nicht, 29.02. nur im Schaltjahr).
+#[must_use]
+pub fn is_calendar_day(date: Date) -> bool {
+    (1..=12).contains(&date.month) && (1..=days_in_month(date.year, date.month)).contains(&date.day)
+}
+
 /// Liest die sieben Zeitregister (ab [`REG_SECONDS`]).
 ///
 /// `None`, wenn das Oszillator-Stopp-Bit (OS, Bit 7 der Sekunden) gesetzt ist,
@@ -77,13 +83,10 @@ pub fn decode(raw: [u8; 7]) -> Option<DateTime> {
     let day = from_bcd(raw[3] & 0x3F)?;
     let month = from_bcd(raw[5] & 0x1F)?;
     let year = 2000 + u16::from(from_bcd(raw[6])?);
-    let valid = second < 60
-        && minute < 60
-        && hour < 24
-        && (1..=12).contains(&month)
-        && (1..=days_in_month(year, month)).contains(&day);
+    let date = Date::new(year, month, day);
+    let valid = second < 60 && minute < 60 && hour < 24 && is_calendar_day(date);
     valid.then_some(DateTime {
-        date: Date::new(year, month, day),
+        date,
         time: Time::new(hour, minute),
         second,
     })
