@@ -144,7 +144,7 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 - **Akkusicherheit**: Der Lader ETA6098 hat keinen Temperaturfühler. Nur Zellen mit Schutzschaltung; die Firmware kann beim Laden die Innentemperatur (SHTC3) überwachen und warnen.
 - **Ladestrom**: 0,2 A laden die 600-mAh-Zelle in rund 3,5 h; R35 zu tauschen lohnt erst bei Variante D (H8).
 - **Schlüsselschutz** (S9) und **Update per WLAN** (S8) gehören vor ein öffentliches 1.0.
-- **CI für Rust**: Heute prüft keine GitHub Action die Host-Crates und den Core. Vorschlag: `cargo fmt`, `clippy`, `test` für `software/` bei jedem PR (eigener PR, CI-Änderung).
+- **CI für Rust**: erledigt (21.12.). `.github/workflows/rust.yml` prüft bei jedem PR, der `software/` ändert, und auf main: `cargo fmt`, `clippy -D warnings` und `test` für den Workspace, dazu das Format der Firmware.
 - **Fristen von OpenAI**: 06.01.2027 Ende von `/v1/audio/speech` (Sprachausgabe bleibt zurückgestellt), 26.02.2027 Ende von whisper-1 und gpt-4o-(mini-)transcribe (die Firmware nutzt schon `gpt-transcribe`).
 - **Dock als Tischanzeige**: Steht das Gerät im Dock, darf die Anzeige häufiger auffrischen (Strom aus USB) und zeigt Tagesübersicht und Termine.
 

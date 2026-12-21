@@ -1,0 +1,38 @@
+# Prüft Core, Host-Crates und Vorschau (Workspace in software/) bei jedem Pull Request
+# und auf main. Die Firmware braucht die Toolchain „esp“ und ESP-IDF und wird lokal
+# gebaut und geprüft (Prüfprotokoll); hier läuft für sie nur die Formatprüfung.
+name: Rust
+
+on:
+  pull_request:
+    paths: ["software/**", ".github/workflows/rust.yml"]
+  push:
+    branches: [main]
+    paths: ["software/**", ".github/workflows/rust.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: software
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: software
+      - name: Format Workspace
+        run: cargo fmt --all --check
+      - name: Format Firmware
+        # Stabiles rustfmt statt cargo fmt: firmware/rust-toolchain.toml verlangt „esp“.
+        run: rustfmt --edition 2024 --check firmware/src/main.rs firmware/build.rs
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
