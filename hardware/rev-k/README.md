@@ -1,17 +1,17 @@
 # Cerebro Hardware Rev K: Konzept
 
-Stand 21.12.2026, **Entwurf bis zur Wahl der Anordnung**. Nichts davon ist gebaut, bestellt oder nachgemessen.
+Stand 22.12.2026. Gewählt ist Variante C (Abschnitt 2). Nichts davon ist gebaut, bestellt oder nachgemessen.
 
 Belegart: **[D]** Datenblatt oder Schaltplan, **[S]** STEP-Modell oder Zeichnung, **[H]** Händlerangabe, **[R]** gerechnet, **[A]** angenommen, **[M]** am Board gemessen.
 
 Basis bleibt das vorhandene Waveshare ESP32-S3-ePaper-1.54G. Neu ist das Display **Good Display GDEY029T94** (2,9 Zoll, 296 × 128, Schwarz/Weiß, SSD1680). Das Gerät wird **hochkant** genutzt. Dazu kommen eine Zusatzplatine, ein größerer Akku und ein Dock.
 
-### Entscheidungen von Traum (21.12.2026)
+### Entscheidungen von Traum (21. und 22.12.2026)
 
 | Punkt | Entscheidung |
 |---|---|
 | Lage | **hochkant**, nicht quer. Ersetzt das Querformat aus dem Auftrag und aus Rev J, auch im Dock |
-| Anordnung | Akku neben der Platine (A). Offen: Zusatzplatine mit Kabel statt gesteckt (C), siehe Abschnitt 2 |
+| Anordnung | **Variante C**: Akku neben der Platine, J1 entfernt, Zusatzplatine mit Kabel verbunden, 14,4 mm dick |
 | GPIO17 im Deep-Sleep | darf LOW, **nachdem** eine Messung am Board zeigt, dass der Schieber allein hält |
 | Dock | nur laden, kein USB |
 | REC im Ruhezustand | halten, bis das Gerät vibriert, dann läuft die Aufnahme |
@@ -51,8 +51,8 @@ Rechenmodell: `cad/bauraum.py` mit Kollisionsprüfung, Wänden (vorn 1,4, hinten
 
 | Variante | Breite × Höhe × Dicke (mm) | Volumen | Akku | Laufzeit im Alltag [R] | Montage | Risiko | Urteil |
 |---|---|---|---|---|---|---|---|
-| A: Zusatzplatine auf J1 gesteckt | 41,3 × 91,2 × 19,2 | 72 cm³ | 1050 mAh [D] | rund 10 Tage | stecken, zwei Litzen | gering | Rückfall, wenn J1 bleiben soll |
-| **C: J1 entfernt, Zusatzplatine mit Kabel** | **41,3 × 92,7 × 14,4** | **55 cm³** | **900 mAh** [H] | rund 8 bis 9 Tage | J1 entfernen, 11 Adern löten, Stecker an der Zusatzplatine | mittel | **empfohlen** |
+| A: Zusatzplatine auf J1 gesteckt | 41,3 × 91,2 × 19,2 | 72 cm³ | 1050 mAh [D] | rund 10 Tage | stecken, zwei Litzen | gering | nicht gewählt, Rückfall |
+| **C: J1 entfernt, Zusatzplatine mit Kabel** | **41,3 × 92,7 × 14,4** | **55 cm³** | **900 mAh** [H] | rund 8 bis 9 Tage | J1 entfernen, 11 Adern löten, Stecker an der Zusatzplatine | mittel | **gewählt** |
 | D: Akku hinter der Platine (wie Rev J) | 41,3 × 89,5 × 19,2 | 71 cm³ | 500 mAh | – | – | – | verworfen: halber Akku bei gleicher Größe, reale Zelle kollidiert |
 | E: flacher Akku hinter allem | 41,3 × 89,5 × 27,6 | 102 cm³ | 2100 mAh [D] | – | – | – | verworfen: Akku liegt über der Antenne |
 
