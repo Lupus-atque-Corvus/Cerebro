@@ -21,12 +21,12 @@
 
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use cerebro_core::ki as calc;
-use cerebro_core::recording::{WAV_HEADER_LEN, wav_header};
+use cerebro_core::recording::{RESULT_MIN_FREE, WAV_HEADER_LEN, wav_header};
 use cerebro_core::rtc;
 use esp_idf_svc::http::Method;
 use esp_idf_svc::http::client::{Configuration as HttpConfig, EspHttpConnection};
@@ -34,7 +34,7 @@ use esp_idf_svc::nvs::{EspNvs, NvsDefault};
 use log::{info, warn};
 
 use crate::aufnahme::ROOT;
-use crate::ki_antwort as antwort;
+use crate::ki_antwort::{self as antwort, Failure, RETRY_WAIT, Retries, check};
 use crate::netz::get_str;
 use crate::sd::MOUNT_POINT;
 
@@ -52,21 +52,6 @@ pub struct Config {
     base: String,
     stt_model: String,
     chat_model: String,
-}
-
-/// Wartezeit nach Netz- und Serverfehlern.
-const RETRY_WAIT: Duration = Duration::from_secs(30 * 60);
-/// Wartezeit nach Fehlern, die sich nicht von selbst beheben (Schlüssel, Guthaben, Modellname).
-const LONG_WAIT: Duration = Duration::from_secs(6 * 3600);
-
-/// Wie ein Aufruf scheiterte.
-enum Failure {
-    /// Durchlauf beenden und erst nach der Wartezeit wieder versuchen; jeder Versuch lädt
-    /// sonst bis zu 19 MB hoch und kostet Funk und Akku.
-    Stop(String, Duration),
-    /// Aufnahme dauerhaft unbrauchbar (zum Beispiel Ton kaputt): sie bekommt `<id>.ki-fehler`
-    /// und wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf).
-    Skip(String),
 }
 
 type Step<T> = Result<T, Failure>;
@@ -94,7 +79,7 @@ fn root() -> String {
 
 /// Alle Aufnahmen, für die noch etwas zu tun ist: Transkript fehlt oder die Einordnung
 /// (Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5).
-pub fn pending() -> Vec<PathBuf> {
+pub fn pending() -> Vec<String> {
     let mut out = Vec::new();
     let Ok(days) = fs::read_dir(format!("{}/aufnahmen", root())) else {
         return out;
@@ -104,8 +89,8 @@ pub fn pending() -> Vec<PathBuf> {
             continue;
         };
         for file in files.flatten() {
-            let path = file.path();
-            let Some(stem) = path.to_str().and_then(|p| p.strip_suffix(".json")) else {
+            let path = file.path().to_string_lossy().into_owned();
+            let Some(stem) = path.strip_suffix(".json") else {
                 continue;
             };
             if stem.ends_with(".einordnung") || Path::new(&format!("{stem}.ki-fehler")).exists() {
@@ -145,35 +130,51 @@ pub fn set_system_clock(now: &rtc::DateTime) {
     }
 }
 
-/// Verarbeitet alle wartenden Aufnahmen. Bricht beim ersten Fehler ab, der nicht an der
-/// einzelnen Aufnahme liegt, und liefert dann die Zeit, die der Aufrufer bis zum nächsten
-/// Versuch warten soll.
+/// Verarbeitet die Aufnahmen in `todo` ([`Retries::due`]). Bricht beim ersten Fehler ab, der
+/// nicht an der einzelnen Aufnahme liegt, ebenso nach zwei vorübergehenden Fehlern in Folge
+/// (dann ist eher der Dienst gestört), und liefert dann die Zeit, die der Aufrufer bis zum
+/// nächsten Versuch warten soll.
 pub fn run(
     cfg: &Config,
     settings: &EspNvs<NvsDefault>,
-    todo: &[PathBuf],
+    todo: &[String],
     recording: &AtomicBool,
+    retries: &mut Retries,
 ) -> Option<Duration> {
     if clock_month().is_none() {
         warn!("KI: Systemzeit nicht gestellt, TLS würde Zertifikate ablehnen");
         return Some(RETRY_WAIT);
     }
+    let mut failed_before = false;
     for json in todo {
         if recording.load(Ordering::SeqCst) {
             info!("KI: Aufnahme läuft, Verarbeitung unterbrochen");
             return Some(Duration::ZERO);
         }
         match process(cfg, settings, json, recording) {
-            Ok(()) => {}
+            Ok(()) => {
+                retries.done(json);
+                failed_before = false;
+            }
             Err(Failure::Stop(why, wait)) => {
                 warn!("KI: {why}, nächster Versuch in {} min", wait.as_secs() / 60);
                 return Some(wait);
             }
+            Err(Failure::Retry(why)) => {
+                let wait = retries.failed(json, Instant::now()).as_secs() / 60;
+                warn!("KI: {json:?} später: {why}, nächster Versuch in {wait} min");
+                if failed_before {
+                    warn!("KI: zwei Fehler in Folge, Durchlauf beendet");
+                    return Some(RETRY_WAIT);
+                }
+                failed_before = true;
+            }
             Err(Failure::Skip(why)) => {
                 warn!("KI: {json:?} übersprungen: {why}");
-                if let Some(stem) = json.to_str().and_then(|p| p.strip_suffix(".json")) {
+                if let Some(stem) = json.strip_suffix(".json") {
                     let _ = fs::write(format!("{stem}.ki-fehler"), why);
                 }
+                failed_before = false;
             }
         }
     }
@@ -183,16 +184,15 @@ pub fn run(
 fn process(
     cfg: &Config,
     settings: &EspNvs<NvsDefault>,
-    json_path: &Path,
+    json_path: &str,
     recording: &AtomicBool,
 ) -> Step<()> {
     let stem = json_path
-        .to_str()
-        .and_then(|p| p.strip_suffix(".json"))
+        .strip_suffix(".json")
         .ok_or_else(|| Failure::Skip("Dateiname".into()))?;
     let meta_text = fs::read_to_string(json_path)
         .map_err(|e| Failure::Skip(format!("Metadaten nicht lesbar: {e}")))?;
-    let (art, plugin, start) = antwort::meta(&meta_text);
+    let (art, plugin, start, clock_ok) = antwort::meta(&meta_text);
     let txt = format!("{stem}.txt");
     let id = stem.rsplit('/').next().unwrap_or(stem);
 
@@ -212,7 +212,9 @@ fn process(
     let list = if transcript.trim().is_empty() {
         Vec::new()
     } else {
-        classify(cfg, settings, &plugin, &start, &transcript, recording)?
+        // Mit falscher Uhr führt der Aufnahmezeitpunkt die KI nur in die Irre.
+        let start = clock_ok.then_some(start.as_str());
+        classify(cfg, settings, &plugin, start, &transcript, recording)?
     };
     let count = list.len();
     store(
@@ -322,10 +324,8 @@ fn transcribe_part(
                 if recording.load(Ordering::SeqCst) {
                     return Err("Aufnahme gestartet".into());
                 }
-                let n = wav.read(&mut buf[..left.min(CHUNK)])?;
-                if n == 0 {
-                    return Err("WAV zu kurz".into());
-                }
+                let n = left.min(CHUNK);
+                wav.read_exact(&mut buf[..n])?;
                 conn.write_all(&buf[..n])?;
                 left -= n;
             }
@@ -341,7 +341,7 @@ fn classify(
     cfg: &Config,
     settings: &EspNvs<NvsDefault>,
     plugin: &str,
-    start: &str,
+    start: Option<&str>,
     transcript: &str,
     recording: &AtomicBool,
 ) -> Step<Vec<serde_json::Value>> {
@@ -350,7 +350,7 @@ fn classify(
     let body = antwort::chat_body(
         &cfg.chat_model,
         &system,
-        &antwort::user_prompt(start, plugin, transcript),
+        &antwort::user_prompt(start.unwrap_or("unbekannt"), plugin, transcript),
     );
     let (status, reply) = request(
         cfg,
@@ -370,30 +370,14 @@ fn classify(
     add_usage(settings, 0, tokens_in, tokens_out);
     // Eine unbrauchbare Ausgabe des Modells sperrt die Aufnahme (Transkript bleibt erhalten);
     // `ki-fehler-loeschen` versucht es noch einmal. Die Token sind schon gezählt und bezahlt.
-    antwort::entries(&content).ok_or_else(|| Failure::Skip("Einordnung kein JSON".into()))
+    antwort::entries(&content, start.is_some())
+        .ok_or_else(|| Failure::Skip("Einordnung kein JSON".into()))
 }
 
-fn check(status: u16, body: &[u8]) -> Step<()> {
-    let code = antwort::error_code(body);
-    let stop = |what: &str, wait| Failure::Stop(format!("OpenAI {status} ({code}): {what}"), wait);
-    match status {
-        200 => Ok(()),
-        401 | 403 => Err(stop(
-            "Schlüssel abgelehnt, Einrichtungsseite prüfen",
-            LONG_WAIT,
-        )),
-        429 if code.contains("insufficient_quota") => {
-            Err(stop("Guthaben oder Kostenlimit erreicht", LONG_WAIT))
-        }
-        429 | 500..=599 => Err(stop("später noch einmal", RETRY_WAIT)),
-        // Falscher Modellname oder falsche Basisadresse trifft jede Aufnahme gleich.
-        404 => Err(stop("Modell oder Adresse prüfen", LONG_WAIT)),
-        400 if code.contains("model") => Err(stop("Modellname prüfen", LONG_WAIT)),
-        _ => Err(Failure::Skip(format!("OpenAI antwortet {status} ({code})"))),
-    }
-}
-
-/// Ein POST an die API. Netzfehler und Abbrüche beenden den Durchlauf (`Failure::Stop`).
+/// Ein POST an die API. Kommt keine Verbindung zustande, endet der Durchlauf (`Failure::Stop`);
+/// bricht sie danach ab, wartet nur diese Aufnahme (`Failure::Retry`), sonst hielte eine große
+/// Aufnahme bei schlechtem Netz alle anderen auf.
+/// Jeder kostet Geld: ohne Platz für das Ergebnis auf der Karte wird nichts gesendet.
 fn request(
     cfg: &Config,
     path: &str,
@@ -403,15 +387,21 @@ fn request(
     timeout: Duration,
     body: Body<'_>,
 ) -> Step<(u16, Vec<u8>)> {
+    if !crate::sd::has_room(RESULT_MIN_FREE) {
+        return Err(Failure::Stop("Karte voll".into(), RETRY_WAIT));
+    }
     // Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN ab und alle Aufrufe scheitern:
     // Das ist gewollt und soll sofort wieder versucht werden, sobald die Aufnahme vorbei ist.
-    let net = |e: &dyn std::fmt::Display| {
+    let or_recording = |failure| {
         if recording.load(Ordering::SeqCst) {
             Failure::Stop("Aufnahme läuft".into(), Duration::ZERO)
         } else {
-            Failure::Stop(format!("Netz: {e}"), RETRY_WAIT)
+            failure
         }
     };
+    let net =
+        |e: &dyn std::fmt::Display| or_recording(Failure::Stop(format!("Netz: {e}"), RETRY_WAIT));
+    let lost = |e: &dyn std::fmt::Display| or_recording(Failure::Retry(format!("Verbindung: {e}")));
     let mut conn = EspHttpConnection::new(&HttpConfig {
         timeout: Some(timeout),
         crt_bundle_attach: Some(esp_idf_svc::sys::esp_crt_bundle_attach),
@@ -430,13 +420,20 @@ fn request(
         ],
     )
     .map_err(|e| net(&e))?;
-    body(&mut conn).map_err(|e| net(&e))?;
-    conn.initiate_response().map_err(|e| net(&e))?;
+    body(&mut conn).map_err(|e| {
+        // Dateifehler kommen als `io::Error`, Netzfehler als `EspError`.
+        if e.is::<std::io::Error>() {
+            Failure::Skip(format!("WAV nicht lesbar: {e}"))
+        } else {
+            lost(&e)
+        }
+    })?;
+    conn.initiate_response().map_err(|e| lost(&e))?;
     let status = conn.status();
     let mut reply = Vec::new();
     let mut buf = [0u8; 1024];
     loop {
-        let n = conn.read(&mut buf).map_err(|e| net(&e))?;
+        let n = conn.read(&mut buf).map_err(|e| lost(&e))?;
         if n == 0 {
             break;
         }

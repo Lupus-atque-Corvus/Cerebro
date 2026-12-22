@@ -19,7 +19,7 @@ Vorbild für den Funktionsumfang ist Pala Note 2.0 (Funktionsübersicht vom 08.1
 | Aufnahme per Taste, auch ohne WLAN | Gerät: Audio 16 kHz mono auf microSD | fertig (F3) |
 | Zeitstempel-Marker während der Aufnahme | Gerät: Marker in den Metadaten | fertig (F3) |
 | Lange Aufnahmen | Gerät: fortlaufend auf SD, kein Zeitlimit außer Speicher | fertig (F3) |
-| WLAN, bis zu 5 Netze | Gerät: Netze in NVS | fertig (F5, Einrichtungsseite) |
+| WLAN, bis zu 5 Netze | Gerät: Netze in NVS; zuletzt genutztes zuerst, dann nach Signalstärke, nicht gefundene zuletzt (22.12.2026) | fertig (F5, Einrichtungsseite) |
 | Transkription | Gerät über OpenAI (`gpt-transcribe`) | fertig, echter Aufruf ungeprüft |
 | Automatische Einordnung: Aufgabe, Termin, Erinnerung | Gerät über OpenAI (`gpt-6-luna`) | fertig, echter Aufruf ungeprüft |
 | Manuelle Tags (Pala Classic) | Gerät: Plugins, siehe 2.2 | fertig (F7) |
@@ -253,6 +253,7 @@ Metadaten je Aufnahme:
 {
   "id": "20261211-193012-a1b2",
   "start": "2026-12-11T19:30:12+01:00",
+  "uhr_sicher": true,
   "dauer_ms": 48210,
   "art": "notiz",
   "plugin": "auto",
@@ -263,6 +264,12 @@ Metadaten je Aufnahme:
 ```
 
 Zeiten (F3, `cerebro_core::recording`): Alle Zeiten zählen in Millisekunden ab Aufnahmebeginn auf der Wanduhr, Pausen eingerechnet; `dauer_ms` ist die Gesamtdauer. Das WAV enthält nur Ton ohne die Pausen, seine Länge ist `dauer_ms` minus die Summe der Pausen. `start` ist die Ortszeit mit dem Abstand zu UTC. Höchstens 256 Marker und 64 Pausen je Aufnahme. Die Kennung ist die Startzeit plus vier Hexziffern.
+
+`uhr_sicher` (22.12.2026) ist `true`, wenn ein Zeitserver die Uhr gestellt hatte. `false` heißt, dass sie ab dem Bauzeitpunkt der Firmware lief oder nicht lesbar war; `start` und die Kennung sind dann nur geschätzt. Das Gerät merkt sich das im freien Byte der Uhr (PCF85063, Register 0x03), das seinen Inhalt zusammen mit der Zeit verliert. Nach dem Update auf diese Firmware gilt die Uhr bis zum ersten Zeitabgleich als unsicher. Fehlt das Feld (ältere Aufnahmen), gilt die Uhr als richtig.
+
+Sichern und Wiederherstellen (22.12.2026): Kopf und Metadaten stehen schon beim Aufnahmebeginn auf der Karte, das JSON mit `dauer_ms` 0. Alle 5 s setzt das Gerät die Länge im WAV-Kopf und sichert die Datei (`sync_all`); nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer (bis rund 8 s bei einem Kartenstau). Bricht eine Aufnahme durch einen Fehler ab, wird sie mit dem Ton bis dahin abgeschlossen. Beim Start stellt das Gerät Aufnahmen ohne gültiges JSON oder mit `dauer_ms` 0 aus der Dateigröße fertig (Plugin aus dem JSON, sonst `auto`; Marker und Pausen sind dann verloren), danach laufen Upload und KI wie gewohnt. Ein JSON mit `dauer_ms` 0 ohne Ton wird gelöscht. Ohne Codec (ES8311) lehnt das Gerät die Aufnahme mit einer Fehlermeldung ab; der Zähler statt Ton ist nur mit `test quelle zaehler` wählbar.
+
+Platz auf der Karte (22.12.2026, Schwellen als Vorschlag ohne Messung): Eine Aufnahme beginnt nur ab 8 MB freiem Platz. Während der Aufnahme prüft das Gerät alle 5 s und beendet sie unter 4 MB ordentlich; sie ist dann gespeichert, das Display zeigt „Die microSD-Karte ist voll.“. Unter 1 MB sendet das Gerät nichts an OpenAI, weil das bezahlte Ergebnis nicht auf die Karte passen könnte. Ist der freie Platz nicht lesbar, wird aufgenommen und gewarnt.
 
 `art` ist `notiz` oder `frage`. `sync` ist `wartet`, `gesendet` oder `bestaetigt`. Gelöscht wird nur nach `bestaetigt` und erst, wenn der Platz knapp wird.
 
@@ -279,6 +286,8 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 | `GET /v1/device/state?manifest=<version>` | Manifest, Liste neuer Seiten und Audiodateien, aktuelle Zeit |
 | `GET /v1/files/<pfad>` | einzelne Datei aus dem Eingang laden |
 | `POST /v1/device/status` | Akku, freier Speicher, Firmware-Version |
+
+Fehler beim Hochladen (22.12.2026): Ohne Verbindung, bei `401` und bei `5xx` endet der Durchlauf, der nächste folgt nach jeder Aufnahme, sonst nach 15 min. Lehnt der Host eine Aufnahme anders ab, fehlt ihr WAV oder bricht die Verbindung mitten im Senden ab, wartet nur diese Aufnahme (30 min, jedes Mal doppelt so lang, höchstens 24 h), die anderen gehen weiter hinaus. Sie bleibt auf `wartet`. Zwei solche Fehler in Folge beenden den Upload bis zum nächsten Durchlauf.
 
 Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS `_cerebro._tcp`.
 
@@ -367,7 +376,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 
 ### Web-Ansicht am Gerät, Umsetzung Nr. 6 (20.12.2026)
 
-- **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit dem ersten erreichbaren gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
+- **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit einem gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
 - **Ende:** 10 min ohne Zugriff, Taste am Gerät (Bildschirm verlassen), 5 falsche PIN-Eingaben insgesamt oder Beginn einer Aufnahme (kein Funk neben dem Mikrofon). Danach schaltet das Gerät den Funk ab. Kann kein Netz erreicht werden, erscheint die Meldung „Kein WLAN verbunden.“
 - **Anmeldung:** `POST /api/login` mit der PIN als Körper liefert eine Sitzungskennung (16 Zufallsbyte, hex); alle weiteren Aufrufe tragen `Authorization: Bearer <Kennung>`. Bis zu vier Sitzungen gleichzeitig (Browser, App). PIN und Kennungen stehen nie im Log.
 - **Schnittstelle** (dieselbe liest später die Android-App): `GET /` Seite, `GET /api/aufgaben`, `GET /api/termine`, `POST /api/erledigt` (Körper: Kennung des Eintrags, schreibt `erledigt.txt`), `GET /api/suche?q=`, `GET /api/aufnahmen`, `GET /api/aufnahme/<id>` (Text und Einträge), `GET /api/aufnahme/<id>/ton` (WAV). Aufnahme-Kennungen müssen dem Muster `JJJJMMTT-HHMMSS-xxxx` entsprechen, nur dann wird daraus ein Dateipfad.
@@ -379,11 +388,22 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 - **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.
 - **Lange Aufnahmen:** Teile von höchstens 10 min (19,2 MB, Grenze der API 25 MB), Texte werden verbunden.
 - **Gelesen, nicht geraten (OpenAI-Seiten vom 20.12.2026):** `gpt-transcribe` nimmt `response_format` `json` (`text` ist nur für whisper-1 belegt) und `languages` statt `language`; `json_schema` für `gpt-6-luna` ist nicht belegt. Deshalb: JSON aus der Antwort ziehen (erste `{` bis letzte `}`), Einträge prüfen und kürzen. `languages` sendet das Gerät vorerst nicht (Kodierung des Arrays im Multipart ist nicht belegt), die Erkennung läuft automatisch; die Spracheinstellung kommt mit Nr. 7.
-- **Fehler:** 401 und 403: Schlüssel abgelehnt, Durchlauf endet. 429, 5xx, Netzfehler: nächster Durchlauf. Andere 4xx oder unbrauchbare Antworten: `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+- **Termine (22.12.2026):** Die Anweisung nennt den Wochentag der Aufnahme und die 14 Tage danach mit Datum. Die KI liefert je Eintrag zusätzlich `zeitangabe` (wie gesprochen) und `sicher`. Ein Datum übernimmt das Gerät nur, wenn es den Tag im Kalender gibt, `sicher` `true` ist und `uhr_sicher` nicht `false` ist. Sonst ist `faellig` `null` und die Zeitangabe steht in Klammern hinter dem Text. Ob `gpt-6-luna` die neuen Felder füllt, ist noch nicht mit einem echten Aufruf geprüft. Der Host (auslaufend) behält die alte Anweisung.
+- **Fehler (22.12.2026):** Eine gescheiterte Aufnahme hält die anderen nicht mehr auf. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+
+  | Fehler | Folge |
+  |---|---|
+  | 401, 403, 404, Guthaben (429 `insufficient_quota`), falscher Modellname | trifft alle: Durchlauf endet, 6 h Pause |
+  | 429, keine Verbindung, Karte voll | trifft alle: Durchlauf endet, 30 min Pause |
+  | Aufnahme beginnt | Durchlauf endet, danach sofort weiter |
+  | 408, 409, 5xx, Verbindung bricht nach dem Aufbau ab | nur diese Aufnahme wartet: 30 min, bei jedem weiteren Fehler doppelt so lang, höchstens 24 h; Aufnahmen ohne Fehler kommen zuerst. Zwei solche Fehler in Folge beenden den Durchlauf für 30 min |
+  | andere 4xx, unbrauchbare Antwort, WAV nicht lesbar | `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf) |
+
+  Die Wartezeiten je Aufnahme stehen nur im RAM, ein Neustart versucht alles sofort wieder.
 - **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
 - **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
 - **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
-- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
+- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Der Netz-Thread schaltet es bis zum Ende der Aufnahme nicht wieder ein: Er prüft vor jedem Versuch und noch einmal direkt nach dem Einschalten (22.12.2026).
 - **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; Nach dem WLAN-Aufbau stellt SNTP (`pool.ntp.org`) Systemzeit und Uhr (ab 20.12.2026).
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)

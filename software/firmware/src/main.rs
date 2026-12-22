@@ -24,6 +24,7 @@ mod rueckmeldung;
 mod sd;
 mod uhr;
 mod web;
+mod wiederherstellung;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -191,6 +192,21 @@ fn run(
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
         .ok();
     if _sd.is_some() {
+        // Der erste Aufruf zählt den freien Platz unter Umständen über die ganze Karte aus;
+        // hier stört das nicht, beim Druck auf REC schon.
+        let t = Instant::now();
+        let free = sd::space().map(|(_, free)| free / 1_048_576);
+        info!(
+            "Karte: {free:?} MB frei, ermittelt in {} ms",
+            t.elapsed().as_millis()
+        );
+        // Vor allem anderen, was die Aufnahmen liest.
+        let root = format!("{}{}", sd::MOUNT_POINT, aufnahme::ROOT);
+        let (repaired, errors) = wiederherstellung::run(std::path::Path::new(&root));
+        info!("Wiederherstellung: {repaired} abgebrochene Aufnahmen fertiggestellt");
+        for err in errors {
+            warn!("Wiederherstellung gescheitert: {err}");
+        }
         daten::refresh();
     }
     let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
@@ -277,7 +293,7 @@ fn run(
         ),
         &bus,
     )
-    .inspect_err(|err| warn!("Audio nicht verfügbar, Aufnahme mit Prüfquelle: {err}"))
+    .inspect_err(|err| warn!("Audio nicht verfügbar, keine Aufnahme möglich: {err}"))
     .ok();
     let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor, audio.clone())?;
     let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone(), audio.clone());
@@ -398,6 +414,10 @@ fn run(
                 None if line.trim().starts_with("test ") => {
                     match line.trim()["test ".len()..].trim() {
                         "aufnahme an" => feedback.set_recording(true),
+                        // Die LED zeigt jede echte Aufnahme an und hält den Motor aus (CLAUDE.md).
+                        "aufnahme aus" if recording.is_busy() => {
+                            warn!("Konsole: Aufnahme läuft, die LED bleibt an")
+                        }
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),

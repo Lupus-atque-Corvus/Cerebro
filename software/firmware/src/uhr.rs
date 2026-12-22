@@ -1,6 +1,6 @@
 //! Uhr PCF85063 am I²C-Bus (Umrechnung der Register in `cerebro_core::rtc`).
 
-use cerebro_core::rtc::{self, ADDRESS, DateTime, REG_SECONDS};
+use cerebro_core::rtc::{self, ADDRESS, CLOCK_SYNCED, DateTime, REG_RAM};
 use esp_idf_svc::hal::i2c::I2cDriver;
 use log::{info, warn};
 
@@ -13,16 +13,24 @@ fn build_time() -> Option<DateTime> {
 
 /// Liest die Uhr; `None` bei Bus-Fehler oder ungültiger Zeit (Oszillator war gestoppt).
 pub fn read(i2c: &mut I2cDriver<'_>) -> Option<DateTime> {
-    let mut raw = [0u8; 7];
-    i2c.write_read(ADDRESS, &[REG_SECONDS], &mut raw, TIMEOUT)
-        .ok()?;
-    rtc::decode(raw)
+    read_checked(i2c).map(|(now, _)| now)
 }
 
-pub(crate) fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime) -> bool {
-    let mut buf = [0u8; 8];
-    buf[0] = REG_SECONDS;
-    buf[1..].copy_from_slice(&rtc::encode(dt));
+/// Wie [`read`], dazu ob ein Zeitserver die Uhr gestellt hat ([`CLOCK_SYNCED`]).
+pub fn read_checked(i2c: &mut I2cDriver<'_>) -> Option<(DateTime, bool)> {
+    let mut raw = [0u8; 8];
+    i2c.write_read(ADDRESS, &[REG_RAM], &mut raw, TIMEOUT)
+        .ok()?;
+    let [origin, time @ ..] = raw;
+    Some((rtc::decode(time)?, origin == CLOCK_SYNCED))
+}
+
+/// Stellt die Uhr; `synced`, wenn die Zeit von einem Zeitserver kommt.
+fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime, synced: bool) -> bool {
+    let mut buf = [0u8; 9];
+    buf[0] = REG_RAM;
+    buf[1] = if synced { CLOCK_SYNCED } else { 0 };
+    buf[2..].copy_from_slice(&rtc::encode(dt));
     i2c.write(ADDRESS, &buf, TIMEOUT).is_ok()
 }
 
@@ -72,7 +80,7 @@ pub fn sync_network_time(bus: &crate::bus::Bus) -> bool {
                 warn!("Zeit: Antwort außerhalb 2000 bis 2099");
                 return false;
             };
-            let ok = crate::bus::with(bus, |i2c| set(i2c, &now));
+            let ok = crate::bus::with(bus, |i2c| set(i2c, &now, true));
             info!(
                 "Zeit: per SNTP gestellt auf {:02}:{:02}:{:02} {:02}.{:02}.{}, Uhr gestellt: {ok}",
                 now.time.hour,
@@ -98,13 +106,13 @@ pub fn init(i2c: &mut I2cDriver<'_>) {
         warn!("Uhr: Bauzeitpunkt nicht lesbar");
         return;
     };
-    match read(i2c) {
-        Some(now) if now.key() >= build.key() => info!(
-            "Uhr: {:02}:{:02}:{:02} {:02}.{:02}.{}",
+    match read_checked(i2c) {
+        Some((now, synced)) if now.key() >= build.key() => info!(
+            "Uhr: {:02}:{:02}:{:02} {:02}.{:02}.{}, per Zeitserver gestellt: {synced}",
             now.time.hour, now.time.minute, now.second, now.date.day, now.date.month, now.date.year
         ),
         other => {
-            let ok = set(i2c, &build);
+            let ok = set(i2c, &build, false);
             info!("Uhr: war {other:?}, auf Bauzeitpunkt gestellt: {ok}");
         }
     }

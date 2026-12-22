@@ -130,7 +130,7 @@ pub fn run(
     status: &Status,
     recording: &AtomicBool,
 ) -> Res<()> {
-    if !crate::netz::connect(wifi, settings) {
+    if !crate::netz::connect(wifi, settings, recording) {
         status.web_failed.store(true, Ordering::SeqCst);
         return Err("kein WLAN erreichbar".into());
     }

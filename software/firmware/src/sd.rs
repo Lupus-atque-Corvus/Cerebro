@@ -36,6 +36,16 @@ pub fn space() -> Option<(u64, u64)> {
     ok.then_some((total, free))
 }
 
+/// Ob mindestens `min` Byte frei sind, siehe [`cerebro_core::recording::has_room`].
+#[must_use]
+pub fn has_room(min: u64) -> bool {
+    let free = space().map(|(_, free)| free);
+    if free.is_none() {
+        log::warn!("Karte: freier Platz nicht lesbar");
+    }
+    cerebro_core::recording::has_room(free, min)
+}
+
 /// Hängt die Karte ein.
 ///
 /// # Errors

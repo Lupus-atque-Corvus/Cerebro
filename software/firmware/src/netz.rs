@@ -1,8 +1,8 @@
 //! F5: WLAN und Upload zum Host (Spezifikation 7).
 //!
 //! Ein eigener Thread wacht nach jeder gespeicherten Aufnahme und sonst alle
-//! [`PERIOD`] auf, verbindet sich mit dem ersten erreichbaren der bis zu fünf
-//! gespeicherten Netze, schickt wartende Aufnahmen an den Host (erst Metadaten,
+//! [`PERIOD`] auf, verbindet sich mit einem der bis zu fünf gespeicherten Netze
+//! (das zuletzt genutzte zuerst, dann nach Signalstärke), schickt wartende Aufnahmen an den Host (erst Metadaten,
 //! dann WAV), lädt das Manifest und trennt das WLAN wieder (Strom, und kein Funk
 //! während der nächsten Aufnahme). Während einer Aufnahme wird nicht gesendet.
 //!
@@ -17,12 +17,17 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use cerebro_core::manifest::Manifest;
+use cerebro_core::recording::UNFINISHED;
+use cerebro_core::wlan::{Network, rank, start_unless_recording};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::http::Method;
 use esp_idf_svc::http::client::{Configuration as HttpConfig, EspHttpConnection};
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
-use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi};
+use esp_idf_svc::wifi::config::ScanConfig;
+use esp_idf_svc::wifi::{
+    AccessPointInfo, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
+};
 use log::{info, warn};
 
 /// Fehler im Netz-Thread; landen nur im Log.
@@ -39,6 +44,7 @@ macro_rules! ensure {
 
 use crate::aufnahme::ROOT;
 use crate::bus::Bus;
+use crate::ki_antwort::{Failure, RETRY_WAIT, Retries, check_upload};
 use crate::sd::MOUNT_POINT;
 
 /// So selten stellt das Gerät die Uhr per Zeitserver.
@@ -47,8 +53,12 @@ const TIME_SYNC_PERIOD: Duration = Duration::from_secs(6 * 3600);
 const TIME_RETRY: Duration = Duration::from_secs(3600);
 /// So oft schaut der Thread ohne Anlass nach wartenden Aufnahmen und dem Manifest.
 const PERIOD: Duration = Duration::from_secs(15 * 60);
+/// So lange darf der Funk zum Einschalten und für einen Suchlauf jeweils brauchen.
+const RADIO_TIMEOUT: Duration = Duration::from_secs(10);
 /// Höchstzahl gespeicherter Netze (Spezifikation 11).
 pub const MAX_NETWORKS: u8 = 5;
+/// NVS-Schlüssel: Platz des zuletzt genutzten Netzes.
+const LAST_NETWORK: &str = "wlan_zuletzt";
 /// Blockgröße beim Senden der WAV-Datei.
 const CHUNK: usize = 4096;
 /// Größtes Manifest, das geladen wird.
@@ -179,6 +189,8 @@ fn run(
     let mut time_next = Instant::now();
     // Bis wann die KI nach einem Fehler pausiert (Schlüssel, Guthaben, Server).
     let mut ki_pause: Option<Instant> = None;
+    // Einzelne Aufnahmen, die beim Hochladen oder bei der KI gescheitert sind.
+    let (mut upload_retries, mut ki_retries) = (Retries::default(), Retries::default());
     loop {
         let (mut setup, mut web, mut wake) = match rx.recv_timeout(PERIOD) {
             Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Web, cmd == Cmd::Wake),
@@ -234,7 +246,7 @@ fn run(
         // Wartende KI-Aufträge nur zählen, wenn ein Schlüssel da ist (Kartenzugriff sparen).
         let ki_ready = ki_pause.is_none_or(|t| Instant::now() >= t);
         let ki_todo = if ki_config.is_some() && ki_ready {
-            crate::ki::pending()
+            ki_retries.due(crate::ki::pending(), Instant::now())
         } else {
             Vec::new()
         };
@@ -245,8 +257,9 @@ fn run(
             }
             continue;
         }
-        if !connect(&mut wifi, settings) {
-            if time_due {
+        if !connect(&mut wifi, settings, recording) {
+            // Bricht eine Aufnahme ab, ist der Zeitabgleich beim nächsten Durchlauf noch fällig.
+            if time_due && !recording.load(Ordering::SeqCst) {
                 time_next = Instant::now() + TIME_RETRY;
             }
             continue;
@@ -258,36 +271,57 @@ fn run(
         }
         if let Some(host) = &host {
             let mut left = pending.len();
-            for (json, wav) in &pending {
+            let mut failed_before = false;
+            for json in upload_retries.due(pending, Instant::now()) {
                 if recording.load(Ordering::SeqCst) {
                     info!("Netz: Aufnahme läuft, Upload unterbrochen");
                     break;
                 }
-                match upload(host, json, wav) {
+                match upload(host, &json) {
                     Ok(id) => {
                         left -= 1;
+                        upload_retries.done(&json);
+                        failed_before = false;
                         info!("Netz: {id} hochgeladen");
                     }
-                    Err(err) => {
-                        warn!("Netz: Upload {json} gescheitert: {err}");
+                    Err(Failure::Stop(why, _)) => {
+                        warn!("Netz: Upload {json} gescheitert, Durchlauf beendet: {why}");
                         break;
+                    }
+                    Err(Failure::Retry(why) | Failure::Skip(why)) => {
+                        if recording.load(Ordering::SeqCst) {
+                            continue; // der Funk ist aus, die Aufnahme kann nichts dafür
+                        }
+                        let wait = upload_retries.failed(&json, Instant::now()).as_secs() / 60;
+                        warn!(
+                            "Netz: Upload {json} gescheitert, nächster Versuch in {wait} min: {why}"
+                        );
+                        // Wie bei der KI: Hängt der Host, ginge sonst der Ton aller Aufnahmen
+                        // vergeblich hinaus.
+                        if failed_before {
+                            warn!("Netz: zwei Fehler in Folge, Upload beendet");
+                            break;
+                        }
+                        failed_before = true;
                     }
                 }
             }
             status
                 .pending
                 .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
-            match load_manifest(host) {
-                Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
-                Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
+            if !recording.load(Ordering::SeqCst) {
+                match load_manifest(host) {
+                    Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
+                    Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
+                }
             }
         }
         if let Some(cfg) = &ki_config
             && !ki_todo.is_empty()
             && !recording.load(Ordering::SeqCst)
         {
-            ki_pause =
-                crate::ki::run(cfg, settings, &ki_todo, recording).map(|w| Instant::now() + w);
+            ki_pause = crate::ki::run(cfg, settings, &ki_todo, recording, &mut ki_retries)
+                .map(|w| Instant::now() + w);
             // shortcut: Neue Einträge erscheinen erst beim nächsten Refresh; aufrüsten, wenn
             // das Gerät nach der Auswertung selbst neu zeichnen soll.
             if !recording.load(Ordering::SeqCst) {
@@ -326,65 +360,166 @@ fn host(settings: &EspNvs<NvsDefault>) -> Option<Host> {
     })
 }
 
-/// Versucht die gespeicherten Netze der Reihe nach.
+/// Schaltet den Funk ein, falls er aus ist.
+///
+/// # Errors
+///
+/// Während einer Aufnahme bleibt der Funk aus und es gibt einen Fehler, ebenso wenn er nicht
+/// startet.
+pub(crate) fn start_radio(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    recording: &AtomicBool,
+) -> Res<()> {
+    let on = start_unless_recording(
+        wifi,
+        recording,
+        |wifi| {
+            if wifi.is_started()? {
+                return Ok(());
+            }
+            // Nicht `BlockingWifi::start`: Schaltet `radio_off` den Funk währenddessen ab, wartet
+            // es ohne Zeitgrenze und der Netz-Thread hängt.
+            wifi.wifi_mut().start()?;
+            wifi.wifi_wait_while(
+                || Ok(!wifi.is_started()? && !recording.load(Ordering::SeqCst)),
+                Some(RADIO_TIMEOUT),
+            )
+        },
+        |wifi| {
+            let _ = wifi.stop();
+        },
+    )?;
+    ensure!(on, "Aufnahme läuft, kein Funk");
+    Ok(())
+}
+
+/// Verbindet sich mit einem gespeicherten Netz: zuerst dem zuletzt genutzten, dann nach einem
+/// Suchlauf den gefundenen nach Signalstärke, zuletzt den übrigen. Endet, sobald eine Aufnahme
+/// beginnt.
 pub(crate) fn connect(
     wifi: &mut BlockingWifi<EspWifi<'static>>,
     settings: &EspNvs<NvsDefault>,
+    recording: &AtomicBool,
 ) -> bool {
-    let mut any = false;
-    for slot in 1..=MAX_NETWORKS {
-        let Some(ssid) = get_str(settings, &format!("wlan{slot}_ssid")) else {
-            continue;
-        };
-        any = true;
-        let pass = get_str(settings, &format!("wlan{slot}_pass")).unwrap_or_default();
-        let (Ok(ssid_h), Ok(pass_h)) = (ssid.as_str().try_into(), pass.as_str().try_into()) else {
-            warn!("Netz: Eintrag {slot} zu lang");
-            continue;
-        };
-        let config = Configuration::Client(ClientConfiguration {
-            ssid: ssid_h,
-            password: pass_h,
-            auth_method: if pass.is_empty() {
-                AuthMethod::None
-            } else {
-                AuthMethod::WPA2Personal
-            },
-            ..Default::default()
-        });
-        // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
-        // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
-        for try_no in 1..=2 {
-            let mut attempt = || -> Res<()> {
-                wifi.set_configuration(&config)?;
-                if !wifi.is_started()? {
-                    wifi.start()?;
-                }
-                wifi.connect()?;
-                wifi.wait_netif_up()?;
-                Ok(())
-            };
-            match attempt() {
-                Ok(()) => {
-                    info!("Netz: verbunden mit Netz {slot}");
-                    return true;
-                }
-                Err(err) => {
-                    warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
-                    let _ = wifi.disconnect();
-                }
-            }
+    let saved: Vec<(u8, String)> = (1..=MAX_NETWORKS)
+        .filter_map(|slot| Some((slot, get_str(settings, &format!("wlan{slot}_ssid"))?)))
+        .collect();
+    if saved.is_empty() {
+        info!("Netz: kein WLAN eingerichtet (Konsole: wlan 1 <ssid>|<passwort>)");
+        return false;
+    }
+    let last = settings.get_u8(LAST_NETWORK).ok().flatten();
+    if let Some((slot, ssid)) = saved.iter().find(|(slot, _)| Some(*slot) == last)
+        && try_network(wifi, settings, *slot, ssid, 2, recording)
+    {
+        return true;
+    }
+    let found = scan(wifi, recording).unwrap_or_else(|err| {
+        warn!("Netz: Suchlauf gescheitert: {err}");
+        Vec::new()
+    });
+    let found: Vec<(&str, i8)> = found
+        .iter()
+        .map(|ap| (ap.ssid.as_str(), ap.signal_strength))
+        .collect();
+    let mut networks: Vec<Network<'_>> = saved
+        .iter()
+        .map(|(slot, ssid)| Network {
+            slot: *slot,
+            ssid,
+            signal: None,
+        })
+        .collect();
+    rank(&mut networks, &found);
+    for n in &networks {
+        if try_network(wifi, settings, n.slot, n.ssid, n.tries(last), recording) {
+            return true;
         }
     }
-    if !any {
-        info!("Netz: kein WLAN eingerichtet (Konsole: wlan 1 <ssid>|<passwort>)");
+    if recording.load(Ordering::SeqCst) {
+        info!("Netz: Aufnahme läuft, WLAN-Suche abgebrochen");
     }
     let _ = wifi.stop();
     false
 }
 
-/// Alle Aufnahmen mit `"sync": "wartet"` als (JSON-Pfad, WAV-Pfad).
-fn pending_recordings() -> Vec<(String, String)> {
+/// Sucht erreichbare Netze.
+fn scan(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    recording: &AtomicBool,
+) -> Res<Vec<AccessPointInfo>> {
+    // Ohne Ziel, aber als Station: Nach dem Einrichtungs-WLAN stünde der Funk sonst auf Access Point.
+    wifi.set_configuration(&Configuration::Client(ClientConfiguration {
+        auth_method: AuthMethod::None,
+        ..Default::default()
+    }))?;
+    start_radio(wifi, recording)?;
+    wifi.wifi_mut().start_scan(&ScanConfig::default(), false)?;
+    wifi.wifi_wait_while(
+        || Ok(!wifi.wifi().is_scan_done()? && !recording.load(Ordering::SeqCst)),
+        Some(RADIO_TIMEOUT),
+    )?;
+    Ok(wifi.wifi_mut().get_scan_result()?)
+}
+
+/// Verbindet sich in höchstens `tries` Versuchen mit dem Netz auf Platz `slot` und merkt ihn sich.
+fn try_network(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    settings: &EspNvs<NvsDefault>,
+    slot: u8,
+    ssid: &str,
+    tries: u8,
+    recording: &AtomicBool,
+) -> bool {
+    let pass = get_str(settings, &format!("wlan{slot}_pass")).unwrap_or_default();
+    let (Ok(ssid_h), Ok(pass_h)) = (ssid.try_into(), pass.as_str().try_into()) else {
+        warn!("Netz: Eintrag {slot} zu lang");
+        return false;
+    };
+    let config = Configuration::Client(ClientConfiguration {
+        ssid: ssid_h,
+        password: pass_h,
+        auth_method: if pass.is_empty() {
+            AuthMethod::None
+        } else {
+            AuthMethod::WPA2Personal
+        },
+        ..Default::default()
+    });
+    // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
+    // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
+    for try_no in 1..=tries {
+        if recording.load(Ordering::SeqCst) {
+            return false;
+        }
+        let mut attempt = || -> Res<()> {
+            wifi.set_configuration(&config)?;
+            start_radio(wifi, recording)?;
+            wifi.connect()?;
+            wifi.wait_netif_up()?;
+            Ok(())
+        };
+        match attempt() {
+            Ok(()) => {
+                info!("Netz: verbunden mit Netz {slot}");
+                if settings.get_u8(LAST_NETWORK).ok().flatten() != Some(slot)
+                    && let Err(err) = settings.set_u8(LAST_NETWORK, slot)
+                {
+                    warn!("Netz: zuletzt genutztes Netz nicht gemerkt: {err}");
+                }
+                return true;
+            }
+            Err(err) => {
+                warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
+                let _ = wifi.disconnect();
+            }
+        }
+    }
+    false
+}
+
+/// Alle beendeten Aufnahmen mit `"sync": "wartet"` (Pfade der JSON), älteste zuerst.
+fn pending_recordings() -> Vec<String> {
     let mut out = Vec::new();
     let Ok(days) = fs::read_dir(format!("{MOUNT_POINT}{ROOT}/aufnahmen")) else {
         return out;
@@ -395,11 +530,11 @@ fn pending_recordings() -> Vec<(String, String)> {
         };
         for file in files.flatten() {
             let path = file.path().to_string_lossy().into_owned();
-            let Some(stem) = path.strip_suffix(".json") else {
-                continue;
-            };
-            if fs::read_to_string(&path).is_ok_and(|j| j.contains("\"sync\": \"wartet\"")) {
-                out.push((path.clone(), format!("{stem}.wav")));
+            if path.ends_with(".json")
+                && fs::read_to_string(&path)
+                    .is_ok_and(|j| j.contains("\"sync\": \"wartet\"") && !j.contains(UNFINISHED))
+            {
+                out.push(path);
             }
         }
     }
@@ -407,17 +542,22 @@ fn pending_recordings() -> Vec<(String, String)> {
     out
 }
 
+/// Ein PUT an den Host. Kommt keine Verbindung zustande, trifft das alle Aufnahmen
+/// (`Failure::Stop`), alles danach (Datei, Abbruch, Ablehnung) nur diese (`Failure::Retry`).
 fn put(
     host: &Host,
     path: &str,
     content_type: &str,
     len: u64,
     body: &mut dyn FnMut(&mut EspHttpConnection) -> Res<()>,
-) -> Res<u16> {
+) -> Result<(), Failure> {
+    let net = |e| Failure::Stop(format!("Netz: {e}"), RETRY_WAIT);
+    let lost = |e| Failure::Retry(format!("Verbindung: {e}"));
     let mut conn = EspHttpConnection::new(&HttpConfig {
         timeout: Some(Duration::from_secs(30)),
         ..Default::default()
-    })?;
+    })
+    .map_err(net)?;
     let auth = format!("Bearer {}", host.token);
     let len = len.to_string();
     conn.initiate_request(
@@ -428,21 +568,20 @@ fn put(
             ("Content-Type", content_type),
             ("Content-Length", len.as_str()),
         ],
-    )?;
-    body(&mut conn)?;
-    conn.initiate_response()?;
-    Ok(conn.status())
+    )
+    .map_err(net)?;
+    body(&mut conn).map_err(|e| Failure::Retry(format!("Senden: {e}")))?;
+    conn.initiate_response().map_err(lost)?;
+    check_upload(conn.status())
 }
 
 /// Lädt eine Aufnahme hoch und markiert sie danach als bestätigt.
-fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
-    let json = fs::read_to_string(json_path)?;
-    let id = std::path::Path::new(json_path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Dateiname")?
-        .to_owned();
-    let status = put(
+fn upload(host: &Host, json_path: &str) -> Result<String, Failure> {
+    let card = |e: std::io::Error| Failure::Retry(format!("Datei: {e}"));
+    let json = fs::read_to_string(json_path).map_err(card)?;
+    let stem = json_path.trim_end_matches(".json");
+    let id = stem.rsplit('/').next().unwrap_or(stem).to_owned();
+    put(
         host,
         &format!("/v1/recordings/{id}/meta"),
         "application/json",
@@ -452,11 +591,10 @@ fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
             Ok(())
         },
     )?;
-    ensure!(status == 201, "Metadaten: Host antwortet {status}");
-    let mut file = File::open(wav_path)?;
-    let len = file.metadata()?.len();
+    let mut file = File::open(format!("{stem}.wav")).map_err(card)?;
+    let len = file.metadata().map_err(card)?.len();
     let mut buf = vec![0u8; CHUNK];
-    let status = put(
+    put(
         host,
         &format!("/v1/recordings/{id}/audio"),
         "audio/wav",
@@ -471,12 +609,12 @@ fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
             }
         },
     )?;
-    ensure!(status == 201, "Ton: Host antwortet {status}");
     // Der Host legt das WAV erst nach vollständigem Empfang ab: 201 ist die Bestätigung.
     fs::write(
         json_path,
         json.replace("\"sync\": \"wartet\"", "\"sync\": \"bestaetigt\""),
-    )?;
+    )
+    .map_err(card)?;
     Ok(id)
 }
 

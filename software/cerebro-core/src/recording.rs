@@ -11,8 +11,10 @@
 
 use core::fmt::{self, Write};
 
-use crate::rtc::{DateTime, berlin_offset_min};
+use crate::rtc::{DateTime, berlin_offset_min, is_calendar_day};
+use crate::ui::data::{Date, Time};
 use crate::ui::text::TextBuf;
+use crate::web::valid_id;
 
 /// Abtastrate in Hz.
 pub const SAMPLE_RATE: u32 = 16_000;
@@ -24,6 +26,26 @@ pub const WAV_HEADER_LEN: usize = 44;
 pub const MAX_MARKERS: usize = 256;
 /// Mehr Pausen je Aufnahme werden nicht gespeichert.
 pub const MAX_PAUSES: usize = 64;
+
+/// Freier Platz in Byte, ab dem eine Aufnahme beginnen darf (rund 4 min Ton).
+///
+/// Diese und die beiden folgenden Schwellen sind Vorschläge ohne Messung am Board.
+pub const START_MIN_FREE: u64 = 8 * 1024 * 1024;
+/// Unter diesem freien Platz endet eine laufende Aufnahme ordentlich, solange Kopf,
+/// Metadaten und der Ton im Puffer (256 KB) noch sicher auf die Karte passen.
+pub const STOP_MIN_FREE: u64 = 4 * 1024 * 1024;
+/// So viel Platz braucht es für Transkript und Einordnung, bevor ein bezahlter Aufruf beginnt.
+pub const RESULT_MIN_FREE: u64 = 1024 * 1024;
+
+/// Ob der freie Platz reicht. Ist er nicht lesbar (`None`), gilt er als ausreichend: Eine
+/// Aufnahme zu verweigern wäre der größere Schaden, der Schreibfehler fällt später auf.
+#[must_use]
+pub const fn has_room(free: Option<u64>, min: u64) -> bool {
+    match free {
+        Some(free) => free >= min,
+        None => true,
+    }
+}
 
 /// Kopf einer WAV-Datei (PCM, 16 kHz, 16 Bit, mono) für `data_len` Byte Ton.
 ///
@@ -68,6 +90,28 @@ impl Kind {
     }
 }
 
+/// Woher der Ton kommt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Mikrofon über den Codec.
+    Microphone,
+    /// Zähler statt Ton, nur für Prüfungen (`test quelle zaehler`).
+    Counter,
+}
+
+/// Quelle der nächsten Aufnahme. Ohne Codec gibt es keine (`None`): Der Zähler darf nie als
+/// echte Aufnahme durchgehen, nur wer ihn ausdrücklich gewählt hat, bekommt ihn.
+#[must_use]
+pub const fn choose_source(codec: bool, counter: bool) -> Option<Source> {
+    if counter {
+        Some(Source::Counter)
+    } else if codec {
+        Some(Source::Microphone)
+    } else {
+        None
+    }
+}
+
 /// Stand der Übertragung zum Host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SyncState {
@@ -108,6 +152,19 @@ pub fn recording_id(start: &DateTime, suffix: u16) -> TextBuf<24> {
         start.second
     );
     id
+}
+
+/// Beginn aus der Kennung, Gegenstück zu [`recording_id`]; `None`, wenn sie keine ist.
+#[must_use]
+pub fn recording_start(id: &str) -> Option<DateTime> {
+    if !valid_id(id) {
+        return None;
+    }
+    let two = |from: usize| id[from..from + 2].parse::<u8>().ok();
+    let date = Date::new(id[..4].parse().ok()?, two(4)?, two(6)?);
+    let (time, second) = (Time::new(two(9)?, two(11)?), two(13)?);
+    let valid = is_calendar_day(date) && time.hour < 24 && time.minute < 60 && second < 60;
+    valid.then_some(DateTime { date, time, second })
 }
 
 /// Pfad zu einer Datei der Aufnahme: `<root>/aufnahmen/JJJJ-MM-TT/<id>.<ext>`.
@@ -238,15 +295,24 @@ pub struct Metadata<'a> {
     pub id: &'a str,
     /// Beginn in Ortszeit.
     pub start: &'a DateTime,
+    /// Ob die Uhr dabei von einem Zeitserver gestellt war; sonst ist `start` nur geschätzt.
+    pub clock_ok: bool,
     /// Art.
     pub kind: Kind,
     /// Plugin-ID aus dem Manifest, `auto` ohne Auswahl.
     pub plugin: &'a str,
     /// Stand der Übertragung.
     pub sync: SyncState,
-    /// Verlauf mit Dauer, Markern und Pausen.
-    pub session: &'a Session,
+    /// Gesamtdauer in ms; 0, solange die Aufnahme läuft (siehe [`UNFINISHED`]).
+    pub duration_ms: u32,
+    /// Marker, siehe [`Session::markers`].
+    pub markers: &'a [u32],
+    /// Pausen, siehe [`Session::pauses`].
+    pub pauses: &'a [(u32, u32)],
 }
+
+/// Steht im JSON, solange die Aufnahme läuft oder nachdem sie ohne Ende abgebrochen ist.
+pub const UNFINISHED: &str = "\"dauer_ms\": 0,";
 
 fn write_json_string(out: &mut impl Write, s: &str) -> fmt::Result {
     out.write_char('"')?;
@@ -274,7 +340,7 @@ impl Metadata<'_> {
         write_json_string(out, self.id)?;
         write!(
             out,
-            ",\n  \"start\": \"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}+{:02}:{:02}\",\n  \"dauer_ms\": {},\n  \"art\": \"{}\",\n  \"plugin\": ",
+            ",\n  \"start\": \"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}+{:02}:{:02}\",\n  \"uhr_sicher\": {},\n  \"dauer_ms\": {},\n  \"art\": \"{}\",\n  \"plugin\": ",
             s.date.year,
             s.date.month,
             s.date.day,
@@ -283,16 +349,17 @@ impl Metadata<'_> {
             s.second,
             offset / 60,
             offset % 60,
-            self.session.duration_ms(),
+            self.clock_ok,
+            self.duration_ms,
             self.kind.as_str()
         )?;
         write_json_string(out, self.plugin)?;
         out.write_str(",\n  \"marker_ms\": [")?;
-        for (i, m) in self.session.markers().iter().enumerate() {
+        for (i, m) in self.markers.iter().enumerate() {
             write!(out, "{}{m}", if i == 0 { "" } else { ", " })?;
         }
         out.write_str("],\n  \"pausen_ms\": [")?;
-        for (i, (from, to)) in self.session.pauses().iter().enumerate() {
+        for (i, (from, to)) in self.pauses.iter().enumerate() {
             write!(out, "{}[{from}, {to}]", if i == 0 { "" } else { ", " })?;
         }
         write!(out, "],\n  \"sync\": \"{}\"\n}}\n", self.sync.as_str())
@@ -344,6 +411,64 @@ mod tests {
             "/sdcard/cerebro/aufnahmen/2026-12-11/20261211-193012-a1b2.wav"
         );
         assert_eq!(recording_id(&dt, 7).as_str(), "20261211-193012-0007");
+    }
+
+    #[test]
+    fn start_comes_back_from_the_id() {
+        assert_eq!(recording_start("20261211-193012-a1b2"), Some(start()));
+        for bad in [
+            "",
+            "20261211-193012",
+            "20260231-193012-a1b2",
+            "20261211-243012-a1b2",
+            "20261211-196012-a1b2",
+        ] {
+            assert_eq!(recording_start(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn unfinished_marks_only_running_recordings() {
+        let dt = start();
+        let json = |duration_ms| {
+            let meta = Metadata {
+                id: "20261211-193012-a1b2",
+                start: &dt,
+                clock_ok: true,
+                kind: Kind::Note,
+                plugin: "auto",
+                sync: SyncState::Pending,
+                duration_ms,
+                markers: &[],
+                pauses: &[],
+            };
+            let mut json = String::new();
+            meta.write_json(&mut json).unwrap();
+            json
+        };
+        assert!(json(0).contains(UNFINISHED));
+        assert!(!json(10).contains(UNFINISHED));
+    }
+
+    #[test]
+    fn without_codec_there_is_no_recording() {
+        assert_eq!(choose_source(true, false), Some(Source::Microphone));
+        assert_eq!(choose_source(true, true), Some(Source::Counter));
+        assert_eq!(choose_source(false, true), Some(Source::Counter));
+        assert_eq!(choose_source(false, false), None);
+    }
+
+    #[test]
+    fn room_is_checked_at_every_threshold() {
+        for min in [START_MIN_FREE, STOP_MIN_FREE, RESULT_MIN_FREE] {
+            assert!(has_room(Some(min), min));
+            assert!(has_room(Some(min + 1), min));
+            assert!(!has_room(Some(min - 1), min), "{min}");
+            assert!(!has_room(Some(0), min));
+            assert!(has_room(None, min), "unbekannter Platz verhindert nichts");
+        }
+        // Was beginnen darf, endet nicht sofort wieder; danach bleibt Platz für das Transkript.
+        const { assert!(START_MIN_FREE > STOP_MIN_FREE && STOP_MIN_FREE > RESULT_MIN_FREE) };
     }
 
     #[test]
@@ -402,16 +527,19 @@ mod tests {
         let meta = Metadata {
             id: "20261211-193012-a1b2",
             start: &dt,
+            clock_ok: true,
             kind: Kind::Note,
             plugin: "auto",
             sync: SyncState::Pending,
-            session: &session,
+            duration_ms: session.duration_ms(),
+            markers: session.markers(),
+            pauses: session.pauses(),
         };
         let mut json = String::new();
         meta.write_json(&mut json).unwrap();
         assert_eq!(
             json,
-            "{\n  \"id\": \"20261211-193012-a1b2\",\n  \"start\": \"2026-12-11T19:30:12+01:00\",\n  \"dauer_ms\": 48210,\n  \"art\": \"notiz\",\n  \"plugin\": \"auto\",\n  \"marker_ms\": [12040, 30115],\n  \"pausen_ms\": [[20000, 24500]],\n  \"sync\": \"wartet\"\n}\n"
+            "{\n  \"id\": \"20261211-193012-a1b2\",\n  \"start\": \"2026-12-11T19:30:12+01:00\",\n  \"uhr_sicher\": true,\n  \"dauer_ms\": 48210,\n  \"art\": \"notiz\",\n  \"plugin\": \"auto\",\n  \"marker_ms\": [12040, 30115],\n  \"pausen_ms\": [[20000, 24500]],\n  \"sync\": \"wartet\"\n}\n"
         );
     }
 
@@ -423,10 +551,13 @@ mod tests {
         let meta = Metadata {
             id: "x",
             start: &dt,
+            clock_ok: true,
             kind: Kind::Question,
             plugin: "a\"b\\c\n",
             sync: SyncState::Confirmed,
-            session: &session,
+            duration_ms: session.duration_ms(),
+            markers: session.markers(),
+            pauses: session.pauses(),
         };
         let mut json = String::new();
         meta.write_json(&mut json).unwrap();

@@ -15,6 +15,14 @@ pub const ADDRESS: u8 = 0x51;
 /// Erstes Zeitregister (Sekunden); danach Minuten, Stunden, Tag, Wochentag, Monat, Jahr.
 pub const REG_SECONDS: u8 = 0x04;
 
+/// Freies Byte des PCF85063, direkt vor den Zeitregistern. Es verliert seinen Inhalt zusammen
+/// mit der Zeit und merkt deshalb zuverlässig, woher sie kommt, siehe [`CLOCK_SYNCED`].
+pub const REG_RAM: u8 = 0x03;
+
+/// Wert in [`REG_RAM`], wenn ein Zeitserver die Uhr gestellt hat. Alles andere heißt: Die Uhr
+/// läuft ab dem Bauzeitpunkt der Firmware oder ihre Herkunft ist unbekannt.
+pub const CLOCK_SYNCED: u8 = 0xA5;
+
 /// Datum und Uhrzeit mit Sekunden.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DateTime {
@@ -61,6 +69,24 @@ const fn days_in_month(year: u16, month: u8) -> u8 {
     }
 }
 
+/// Ob es den Tag im Kalender gibt (31.02. nicht, 29.02. nur im Schaltjahr).
+#[must_use]
+pub fn is_calendar_day(date: Date) -> bool {
+    (1..=12).contains(&date.month) && (1..=days_in_month(date.year, date.month)).contains(&date.day)
+}
+
+/// Der Tag nach `date`.
+#[must_use]
+pub fn next_day(date: Date) -> Date {
+    if date.day < days_in_month(date.year, date.month) {
+        Date::new(date.year, date.month, date.day + 1)
+    } else if date.month < 12 {
+        Date::new(date.year, date.month + 1, 1)
+    } else {
+        Date::new(date.year + 1, 1, 1)
+    }
+}
+
 /// Liest die sieben Zeitregister (ab [`REG_SECONDS`]).
 ///
 /// `None`, wenn das Oszillator-Stopp-Bit (OS, Bit 7 der Sekunden) gesetzt ist,
@@ -77,13 +103,10 @@ pub fn decode(raw: [u8; 7]) -> Option<DateTime> {
     let day = from_bcd(raw[3] & 0x3F)?;
     let month = from_bcd(raw[5] & 0x1F)?;
     let year = 2000 + u16::from(from_bcd(raw[6])?);
-    let valid = second < 60
-        && minute < 60
-        && hour < 24
-        && (1..=12).contains(&month)
-        && (1..=days_in_month(year, month)).contains(&day);
+    let date = Date::new(year, month, day);
+    let valid = second < 60 && minute < 60 && hour < 24 && is_calendar_day(date);
     valid.then_some(DateTime {
-        date: Date::new(year, month, day),
+        date,
         time: Time::new(hour, minute),
         second,
     })
@@ -231,6 +254,19 @@ mod tests {
         assert_eq!(decode([0x00, 0x00, 0x00, 0x31, 0x00, 0x04, 0x26]), None); // 31. April
         assert_eq!(decode([0x00, 0x00, 0x00, 0x29, 0x00, 0x02, 0x26]), None); // 29.2.2026
         assert!(decode([0x00, 0x00, 0x00, 0x29, 0x00, 0x02, 0x28]).is_some()); // 29.2.2028
+    }
+
+    #[test]
+    fn next_day_crosses_months_and_years() {
+        for (from, to) in [
+            ((2026, 12, 21), (2026, 12, 22)),
+            ((2026, 12, 31), (2027, 1, 1)),
+            ((2027, 2, 28), (2027, 3, 1)),
+            ((2028, 2, 28), (2028, 2, 29)),
+        ] {
+            let date = |(y, m, d)| Date::new(y, m, d);
+            assert_eq!(next_day(date(from)), date(to));
+        }
     }
 
     #[test]
