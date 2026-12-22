@@ -177,14 +177,13 @@ pub enum PowerSwitch {
 /// Display-Controller, per Einstellung gewählt, nicht automatisch erkannt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Controller {
-    /// SSD2681, Panel GDEM0154F61H. Verbaut: Aufdruck „F61H“ auf dem Panel,
-    /// bestätigt von Traum am 12.12.2026.
+    /// SSD1680, Panel GDEY029T94 (Rev K), Standard.
+    Ssd1680,
+    /// SSD2681, altes Farbpanel GDEM0154F61H. Fällt mit Rev K weg, sobald das
+    /// neue Panel am Board läuft.
     Ssd2681,
     /// JD79660, Panel GDEM0154F51H, laut Waveshare-Datenblatt des Boards.
     Jd79660,
-    /// SSD1681-Familie, Schwarz/Weiß-Panel des Waveshare ESP32-S3-ePaper-1.54
-    /// (Befehlssatz laut Datenblatt, Controllername nicht von Waveshare bestätigt).
-    Ssd1681,
 }
 
 /// Einstellungen, die die Oberfläche anzeigt.

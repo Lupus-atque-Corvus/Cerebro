@@ -6,7 +6,7 @@
 //! - [`data`]: Daten, die die Firmware für die Anzeige bereitstellt.
 //! - [`state`]: Zustandsautomat. Zustand plus Ereignis ergibt neuen Zustand,
 //!   eine Rückmeldung (Klick) und höchstens eine Aktion für die Firmware.
-//! - [`framebuffer`]: 1 Bit je Pixel, 200 × 200, Drehung um 180° als Einstellung.
+//! - [`framebuffer`]: 1 Bit je Pixel, 128 × 296 hochkant, Drehung um 180° als Einstellung.
 //! - [`render`]: zeichnet einen Bildschirm auf ein beliebiges `DrawTarget`
 //!   mit `BinaryColor`.
 //! - [`fonts`], [`strings`]: Bitmap-Schriften und feste Texte der Oberfläche.

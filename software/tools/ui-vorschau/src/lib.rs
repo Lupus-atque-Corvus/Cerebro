@@ -15,7 +15,7 @@ use cerebro_core::ui::framebuffer::{Framebuffer, HEIGHT, WIDTH};
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::{ErrorKind, MessageKind, Screen};
 
-/// Plugins wie aus einem Manifest; sieben Plugins plus fünf feste Einträge
+/// Plugins wie aus einem Manifest; sieben Plugins plus sechs feste Einträge
 /// ergeben zwei Menüseiten.
 pub const PLUGINS: [Plugin<'static>; 7] = [
     Plugin { name: "Auto" },
@@ -101,7 +101,7 @@ pub fn sample_data() -> UiData<'static> {
             rotate_180: false,
             power_switch: PowerSwitch::Button,
             announcements: false,
-            controller: Controller::Ssd2681,
+            controller: Controller::Ssd1680,
         },
         info: Info {
             firmware: "0.1.0 (F0)",
@@ -156,7 +156,7 @@ pub fn scenes() -> Vec<Scene> {
         rotate_180: true,
         power_switch: PowerSwitch::Slider,
         announcements: true,
-        controller: Controller::Ssd1681,
+        controller: Controller::Ssd2681,
     };
     let scene = |name, title, screen, data| Scene {
         name,
@@ -286,6 +286,39 @@ pub fn scenes() -> Vec<Scene> {
                 });
                 access
             },
+        ),
+        scene(
+            "19-start-lang",
+            "Start mit langen Wörtern, vollem Akku und vielen Aufnahmen",
+            Screen::Start,
+            {
+                let mut long = d;
+                long.header.battery_percent = Some(100);
+                long.header.wifi = false;
+                long.header.pending = 120;
+                long.header.stand = Some(Time::new(23, 59));
+                long.today = Some(Date::new(2026, 9, 30));
+                long.next = Some(NextItem {
+                    kind: NextKind::Task,
+                    time: Some(Time::new(23, 45)),
+                    text: "Haftpflichtversicherungsunterlagen für Frau Größenwahn-Schönfeld \
+                           kopieren und zurückschicken",
+                });
+                long.briefing = "Rindfleischetikettierungsüberwachungsaufgabe prüfen, \
+                                 Übergabeprotokoll für Müßiggang GmbH, danach Äpfel, Öl und \
+                                 Überraschungseier für die Geburtstagsfeier einkaufen.";
+                long
+            },
+        ),
+        scene(
+            "20-aufnahme-lang",
+            "Aufnahme mit langem Plugin-Namen",
+            Screen::Recording {
+                plugin: 4,
+                started: Time::new(23, 59),
+                paused: false,
+            },
+            d,
         ),
     ]
 }

@@ -8,6 +8,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use cerebro_core::ui::framebuffer::{HEIGHT, WIDTH};
 use cerebro_ui_preview::{render, scenes, write_png};
 
 /// Vergrößerung der PNGs, damit Details auf dem Bildschirm erkennbar sind.
@@ -23,10 +24,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let mut index = String::from(
+    let mut index = format!(
         "# Oberfläche: Vorschau\n\n\
          Erzeugt mit `cargo run -p cerebro-ui-preview` (in `software/`). Nicht von Hand bearbeiten.\n\n\
-         Jedes Bild zeigt das Panel (200 × 200 Pixel) zweifach vergrößert, nur Schwarz und Weiß. \
+         Jedes Bild zeigt das Panel ({WIDTH} × {HEIGHT} Pixel, hochkant) zweifach vergrößert, nur Schwarz und Weiß. \
          Gestaltung: Entwurf 1 „Etikett auf Perforation“. \
          Die Beispieldaten stehen in `software/tools/ui-vorschau/src/lib.rs`.\n\n",
     );
