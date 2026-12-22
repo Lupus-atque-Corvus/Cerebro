@@ -110,7 +110,7 @@ Cerebro/
 │   └── basis-board/               Waveshare-Board: Schaltplan-Befunde, Datenpaket
 ├── software/
 │   ├── cerebro-core/              Gesten, Zustände, Oberfläche, Manifest; auf dem PC testbar
-│   ├── cerebro-epd/               E-Paper-Treiber (G-Panel SSD2681, S/W-Panel)
+│   ├── cerebro-epd/               E-Paper-Treiber (GDEY029T94 mit SSD1680, altes Farbpanel SSD2681)
 │   ├── cerebro-proto/             gemeinsame Typen Gerät und Host
 │   ├── cerebro-host/              optionaler PC-Host
 │   ├── firmware/                  Firmware auf esp-idf-svc
