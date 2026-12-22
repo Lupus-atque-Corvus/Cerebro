@@ -49,9 +49,10 @@ Die Messbefehle `display-messung` und `display-ident` senden den Befehlssatz des
 ## Erster Einsatz am Panel
 
 1. Firmware flashen, **bevor** das neue Panel angesteckt wird. Panel nur stromlos wechseln (USB und Akku ab).
-2. Aufdruck lesen: GDEY029T94. Sonst nicht einschalten.
-3. Einschalten und das Log lesen: „Anzeige: GDEY029T94 (SSD1680 …)“, dann „fertig nach … ms“. Erwartet sind rund 3 s, nicht 60 s (`BusyTimeout`) und nicht `NoPanel`.
-4. Lage, Spiegelung, Versatz und Rand am Startbildschirm prüfen: Der Rahmen muss links und rechts gleich weit vom Rand stehen, die Reiter der Tasten rechts auf Höhe der Tasten.
-5. Fünf Teil-Refreshs im Menü, dann den vollen: Zeiten messen, Geisterbilder ansehen.
-6. VGH und VGL beim ersten Refresh messen (Ladungspumpe des Boards ist schwächer ausgelegt als im Datenblatt, P S. 29).
-7. Pegel von RST, D/C, CS, SCLK und SDI nach dem Refresh messen: alle LOW.
+2. Aufdruck lesen: GDEY029T94. Sonst nicht anstecken.
+3. Stromlos prüfen: Flexleitung neben die alte legen (Kontaktseite, Pin 1, Breite 12,5 mm, Dicke 0,3 mm). R55 messen (Soll 3 Ω), Aufdruck von L9 lesen (Soll 47 µH). Durchgang an J10: Pin 8 und 17 zu GND, Pin 15 zu Pin 16. Weicht etwas ab, nicht anstecken.
+4. Einschalten und das Log lesen: „Anzeige: GDEY029T94 (SSD1680 …)“, dann „fertig nach … ms“. Erwartet sind rund 3 s, nicht 60 s (`BusyTimeout`) und nicht `NoPanel`.
+5. Lage, Spiegelung und Versatz am Startbildschirm prüfen: Die Stanzkerben berühren beide Ränder, die Tastenreiter enden am rechten Rand.
+6. Fünf Teil-Refreshs im Menü, dann den vollen: Zeiten messen, Geisterbilder ansehen.
+7. VGH (J10 Pin 21) und VGL (Pin 23) beim ersten Voll-Refresh messen, Richtwert VGH rund 20 V (C S. 41, ohne Last). Die Ladungspumpe des Boards weicht von der Schaltung im Datenblatt ab (P S. 29).
+8. Pegel von RST, D/C, CS, SCLK und SDI nach dem Refresh messen: alle LOW.
