@@ -56,7 +56,7 @@ Die sichtbare Fläche beginnt 15,5 mm unter der Geräteoberkante, ein Pixel ist 
 - 16: Puffer um 180° gedreht.
 
 **03, 04 Menü**
-- Titel x 4, y 27, F12. Trennzeile RUNTER: Etikett „Seite n/m“, Hinweis „wählen“. Trennzeile REC: Hinweis „öffnen“.
+- Titel x 4, y 27, F12. Trennzeile RUNTER: Etikett „Seite n/m“, Hinweis „wählen“. Trennzeile REC: Hinweis „Aufnahme“ auf einem Plugin, sonst „öffnen“.
 - Acht Zeilen je Seite, vier je Feld: y = 72 + 24 · r und y = 183 + 24 · r (r = 0 bis 3), Balken 22 hoch. Text x 4, y + 3, F8, höchstens 15 Zeichen, danach „…“.
 - Standard-Plugin: Stern 9 × 9 bei x 115, y + 6; der Text hat dann 13 Zeichen.
 
@@ -64,7 +64,7 @@ Die sichtbare Fläche beginnt 15,5 mm unter der Geräteoberkante, ein Pixel ist 
 - Hinweise in F8: HOCH „Marker“, RUNTER „Pause“ oder „fortsetzen“, REC „speichern“.
 - Banner x 4, y 25, 120 × 31. REC: schwarz; weißer Punkt Radius 8 mit weißem Ring Radius 13 (2 px), Mittelpunkt (27, 40); „REC“ F16 weiß, x 54, y 24, doppelt gedruckt (fett).
 - PAUSE: Banner nur Umriss (2 px), zwei Balken 6 × 19 bei x 12 und x 22, y 31; „PAUSE“ F16, x 36, y 24, fett.
-- Plugin-Name ab y 78: F12, bei Wörtern über 10 Zeichen F8, höchstens 3 Zeilen. Darunter „seit HH:MM Uhr“, F8.
+- Plugin-Name ab y 78: F12 auf höchstens 2 Zeilen; bei Wörtern über 10 Zeichen oder mehr Text F8 auf höchstens 3 Zeilen. 4 px darunter „seit“ in F8 und die Uhrzeit in F12.
 - Tonwelle als Bild: 15 Balken 4 px breit, Abstand 8, ab x 6, mittig auf y 230, höchstens 70 hoch; bei Pause 2 hoch.
 - Einmal gezeichnet, kein Zähler.
 
@@ -84,7 +84,7 @@ Die sichtbare Fläche beginnt 15,5 mm unter der Geräteoberkante, ein Pixel ist 
 - Leer: schlafendes Gesicht (Kreis Radius 22 bei (64, 74), geschlossene Augen, Mund, „z/Z“ rechts darüber), „Keine Aufgaben“ F12 mittig y 108, nur REC „zurück“.
 
 **13, 14 Einstellungen**
-- Titel F8 x 4, y 31. HOCH und RUNTER „wählen“, REC „umschalten“.
+- Titel F8 x 4, y 31. HOCH und RUNTER „wählen“, REC „umschalten“, auf „Zurück“ „zurück“.
 - Feld 2: Drehung y 72, Einschalter y 96 (zweizeilig), Ansagen y 144. Feld 3: Display y 183 (zweizeilig), Zurück y 237 mit Perforationslinie 5 px darüber. Balken 22 hoch, zweizeilig 46. Beschriftung F8 x 6, y + 3.
 - Wertkasten rechtsbündig bis x 122, 17 hoch, Breite = Zeichen · 8 + 10, F8 (ausgewählt invertiert); zweizeilig in der unteren Zeile. Ansagen: Schalter 28 × 14 bei x 94 mit Griff 10 × 8, das Wort „an“ oder „aus“ davor.
 - Zurück: Pfeil nach links 18 × 2 bei x 104.

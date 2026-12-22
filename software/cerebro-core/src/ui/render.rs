@@ -366,8 +366,8 @@ impl<D: DrawTarget<Color = BinaryColor>> Pen<'_, D> {
         self.dash(start, cy - 1, end - start, 2, 2, 2)
     }
 
-    /// Überschrift in F12, bei Wörtern über [`N12`] Zeichen in F8, damit kein Wort
-    /// zerrissen wird. Gibt die Höhe zurück.
+    /// Überschrift in F12; passt ein Wort nicht in [`N12`] Zeichen oder der Text nicht auf
+    /// zwei Zeilen, in F8, damit kein Wort zerrissen wird. Gibt die Höhe zurück.
     fn heading(
         &mut self,
         s: &str,
@@ -377,7 +377,8 @@ impl<D: DrawTarget<Color = BinaryColor>> Pen<'_, D> {
     ) -> Result<i32, D::Error> {
         let fits = s
             .split_inclusive([' ', '-', '.'])
-            .all(|word| word.trim_end().chars().count() <= N12);
+            .all(|word| word.trim_end().chars().count() <= N12)
+            && wrap(s, N12).nth(2).is_none();
         // F8 sitzt 4 px tiefer, damit einzeilige Titel beider Größen auf einer Höhe stehen.
         let (font, n, line_h, drop) = if fits {
             (&F12, N12, 24, 0)
@@ -662,7 +663,12 @@ where
     let len = menu_len(data);
     let selected = selected.min(len.saturating_sub(1));
     let page = page_text(x, selected, len, ROWS_PER_PAGE);
-    draw_list_frame(p, x, x.key_menu, Some(page.as_str()), x.key_open)?;
+    // Auf einem Plugin startet REC sofort die Aufnahme.
+    let rec = match menu_item(data, selected) {
+        MenuItem::Plugin(_) => x.key_record,
+        _ => x.key_open,
+    };
+    draw_list_frame(p, x, x.key_menu, Some(page.as_str()), rec)?;
     let first = selected / ROWS_PER_PAGE * ROWS_PER_PAGE;
     for (slot, index) in (first..len.min(first + ROWS_PER_PAGE)).enumerate() {
         let y = row_y(slot, ROWS_PER_FIELD, ROW_H);
@@ -713,15 +719,10 @@ where
 
     let name = data.plugins.get(plugin).map_or("?", |pl| pl.name);
     let height = p.heading(name, FIELD_DOWN + 6, 3, false)?;
-    let mut since = TextBuf::<40>::new();
-    let _ = write!(
-        since,
-        "{} {} {}",
-        x.since,
-        fmt_time(started).as_str(),
-        x.since_suffix
-    );
-    p.ink(LEFT, FIELD_DOWN + 6 + height + 2, since.as_str(), &F8)?;
+    // Uhrzeit groß, das Wort davor auf derselben Grundlinie.
+    let y = FIELD_DOWN + 6 + height + 4;
+    let w = p.ink(LEFT, y + 6, x.since, &F8)?;
+    p.ink(LEFT + w + 6, y, fmt_time(started).as_str(), &F12)?;
 
     // Tonwelle als Bild für „läuft“, bei Pause eine flache Linie.
     for i in 0..15 {
@@ -945,7 +946,11 @@ where
 {
     let s = data.settings;
     let selected = selected.min(SETTINGS_ITEMS - 1);
-    draw_list_frame(p, x, x.menu_settings, None, x.key_toggle)?;
+    let rec = match settings_item(selected) {
+        SettingsItem::Back => x.key_back,
+        _ => x.key_toggle,
+    };
+    draw_list_frame(p, x, x.menu_settings, None, rec)?;
     for r in 0..SETTINGS_ITEMS {
         let item = settings_item(r);
         // Zwei Zeilen hoch, wo Beschriftung und Wert nicht nebeneinander passen.
@@ -1326,6 +1331,25 @@ mod tests {
                 assert!(!(key - 4..key + 5).any(edge), "{screen:?} {key}");
             }
         }
+    }
+
+    #[test]
+    fn rec_hint_names_what_rec_does_with_the_selection() {
+        let plugins = [Plugin { name: "Auto" }];
+        let data = sample(&plugins, &[]);
+        let hint = |screen| {
+            let bytes = render_to_bytes(screen, &data);
+            let row = WIDTH as usize / 8;
+            bytes[(KEY_REC_Y - 5) as usize * row..(KEY_REC_Y + 5) as usize * row].to_vec()
+        };
+        // Plugin: „Aufnahme“, fester Eintrag: „öffnen“.
+        let menu = |selected| hint(Screen::Menu { selected });
+        assert_ne!(menu(0), menu(1));
+        assert_eq!(menu(1), menu(2));
+        // Letzter Eintrag „Zurück“, sonst „umschalten“.
+        let settings = |selected| hint(Screen::Settings { selected });
+        assert_ne!(settings(0), settings(SETTINGS_ITEMS - 1));
+        assert_eq!(settings(0), settings(1));
     }
 
     #[test]

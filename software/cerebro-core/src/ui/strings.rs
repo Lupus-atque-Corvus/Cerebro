@@ -55,8 +55,6 @@ pub struct Texts {
     pub menu_info: &'static str,
     /// Aufnahme: Wort vor der Uhrzeit.
     pub since: &'static str,
-    /// Aufnahme: Wort hinter der Uhrzeit.
-    pub since_suffix: &'static str,
     /// Aufnahme: REC.
     pub rec: &'static str,
     /// Aufnahme: PAUSE.
@@ -164,7 +162,6 @@ pub const DE: Texts = Texts {
     menu_settings: "Einstellungen",
     menu_info: "Info",
     since: "seit",
-    since_suffix: "Uhr",
     rec: "REC",
     pause: "PAUSE",
     rec_stop: "speichern",
