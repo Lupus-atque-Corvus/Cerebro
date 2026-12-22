@@ -192,7 +192,7 @@ fn process(
         .ok_or_else(|| Failure::Skip("Dateiname".into()))?;
     let meta_text = fs::read_to_string(json_path)
         .map_err(|e| Failure::Skip(format!("Metadaten nicht lesbar: {e}")))?;
-    let (art, plugin, start) = antwort::meta(&meta_text);
+    let (art, plugin, start, clock_ok) = antwort::meta(&meta_text);
     let txt = format!("{stem}.txt");
     let id = stem.rsplit('/').next().unwrap_or(stem);
 
@@ -212,7 +212,9 @@ fn process(
     let list = if transcript.trim().is_empty() {
         Vec::new()
     } else {
-        classify(cfg, settings, &plugin, &start, &transcript, recording)?
+        // Mit falscher Uhr führt der Aufnahmezeitpunkt die KI nur in die Irre.
+        let start = clock_ok.then_some(start.as_str());
+        classify(cfg, settings, &plugin, start, &transcript, recording)?
     };
     let count = list.len();
     store(
@@ -339,7 +341,7 @@ fn classify(
     cfg: &Config,
     settings: &EspNvs<NvsDefault>,
     plugin: &str,
-    start: &str,
+    start: Option<&str>,
     transcript: &str,
     recording: &AtomicBool,
 ) -> Step<Vec<serde_json::Value>> {
@@ -348,7 +350,7 @@ fn classify(
     let body = antwort::chat_body(
         &cfg.chat_model,
         &system,
-        &antwort::user_prompt(start, plugin, transcript),
+        &antwort::user_prompt(start.unwrap_or("unbekannt"), plugin, transcript),
     );
     let (status, reply) = request(
         cfg,
@@ -368,7 +370,8 @@ fn classify(
     add_usage(settings, 0, tokens_in, tokens_out);
     // Eine unbrauchbare Ausgabe des Modells sperrt die Aufnahme (Transkript bleibt erhalten);
     // `ki-fehler-loeschen` versucht es noch einmal. Die Token sind schon gezählt und bezahlt.
-    antwort::entries(&content).ok_or_else(|| Failure::Skip("Einordnung kein JSON".into()))
+    antwort::entries(&content, start.is_some())
+        .ok_or_else(|| Failure::Skip("Einordnung kein JSON".into()))
 }
 
 /// Ein POST an die API. Kommt keine Verbindung zustande, endet der Durchlauf (`Failure::Stop`);

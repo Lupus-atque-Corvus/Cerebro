@@ -253,6 +253,7 @@ Metadaten je Aufnahme:
 {
   "id": "20261211-193012-a1b2",
   "start": "2026-12-11T19:30:12+01:00",
+  "uhr_sicher": true,
   "dauer_ms": 48210,
   "art": "notiz",
   "plugin": "auto",
@@ -263,6 +264,8 @@ Metadaten je Aufnahme:
 ```
 
 Zeiten (F3, `cerebro_core::recording`): Alle Zeiten zählen in Millisekunden ab Aufnahmebeginn auf der Wanduhr, Pausen eingerechnet; `dauer_ms` ist die Gesamtdauer. Das WAV enthält nur Ton ohne die Pausen, seine Länge ist `dauer_ms` minus die Summe der Pausen. `start` ist die Ortszeit mit dem Abstand zu UTC. Höchstens 256 Marker und 64 Pausen je Aufnahme. Die Kennung ist die Startzeit plus vier Hexziffern.
+
+`uhr_sicher` (22.12.2026) ist `true`, wenn ein Zeitserver die Uhr gestellt hatte. `false` heißt, dass sie ab dem Bauzeitpunkt der Firmware lief oder nicht lesbar war; `start` und die Kennung sind dann nur geschätzt. Das Gerät merkt sich das im freien Byte der Uhr (PCF85063, Register 0x03), das seinen Inhalt zusammen mit der Zeit verliert. Nach dem Update auf diese Firmware gilt die Uhr bis zum ersten Zeitabgleich als unsicher. Fehlt das Feld (ältere Aufnahmen), gilt die Uhr als richtig.
 
 Sichern und Wiederherstellen (22.12.2026): Kopf und Metadaten stehen schon beim Aufnahmebeginn auf der Karte, das JSON mit `dauer_ms` 0. Alle 5 s setzt das Gerät die Länge im WAV-Kopf und sichert die Datei (`sync_all`); nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer (bis rund 8 s bei einem Kartenstau). Bricht eine Aufnahme durch einen Fehler ab, wird sie mit dem Ton bis dahin abgeschlossen. Beim Start stellt das Gerät Aufnahmen ohne gültiges JSON oder mit `dauer_ms` 0 aus der Dateigröße fertig (Plugin aus dem JSON, sonst `auto`; Marker und Pausen sind dann verloren), danach laufen Upload und KI wie gewohnt. Ein JSON mit `dauer_ms` 0 ohne Ton wird gelöscht. Ohne Codec (ES8311) lehnt das Gerät die Aufnahme mit einer Fehlermeldung ab; der Zähler statt Ton ist nur mit `test quelle zaehler` wählbar.
 
@@ -385,6 +388,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 - **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.
 - **Lange Aufnahmen:** Teile von höchstens 10 min (19,2 MB, Grenze der API 25 MB), Texte werden verbunden.
 - **Gelesen, nicht geraten (OpenAI-Seiten vom 20.12.2026):** `gpt-transcribe` nimmt `response_format` `json` (`text` ist nur für whisper-1 belegt) und `languages` statt `language`; `json_schema` für `gpt-6-luna` ist nicht belegt. Deshalb: JSON aus der Antwort ziehen (erste `{` bis letzte `}`), Einträge prüfen und kürzen. `languages` sendet das Gerät vorerst nicht (Kodierung des Arrays im Multipart ist nicht belegt), die Erkennung läuft automatisch; die Spracheinstellung kommt mit Nr. 7.
+- **Termine (22.12.2026):** Die Anweisung nennt den Wochentag der Aufnahme und die 14 Tage danach mit Datum. Die KI liefert je Eintrag zusätzlich `zeitangabe` (wie gesprochen) und `sicher`. Ein Datum übernimmt das Gerät nur, wenn es den Tag im Kalender gibt, `sicher` `true` ist und `uhr_sicher` nicht `false` ist. Sonst ist `faellig` `null` und die Zeitangabe steht in Klammern hinter dem Text. Ob `gpt-6-luna` die neuen Felder füllt, ist noch nicht mit einem echten Aufruf geprüft. Der Host (auslaufend) behält die alte Anweisung.
 - **Fehler (22.12.2026):** Eine gescheiterte Aufnahme hält die anderen nicht mehr auf. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
 
   | Fehler | Folge |

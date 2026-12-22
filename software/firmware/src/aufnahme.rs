@@ -201,6 +201,7 @@ impl Recorder {
     fn start(
         source: Box<dyn AudioSource>,
         start: DateTime,
+        clock_ok: bool,
         suffix: u16,
         plugin: &'static str,
     ) -> io::Result<Self> {
@@ -216,7 +217,7 @@ impl Recorder {
         // Schon jetzt, damit Plugin und Beginn einen Stromausfall überstehen.
         write_metadata(
             Path::new(json_path.as_str()),
-            &metadata(id.as_str(), &start, plugin, None),
+            &metadata(id.as_str(), &start, clock_ok, plugin, None),
         )?;
         let (tx, rx) = channel();
         let id = id.as_str().to_owned();
@@ -307,7 +308,7 @@ impl Recorder {
                     }
                     write_metadata(
                         Path::new(&json_path),
-                        &metadata(&id, &start, plugin, Some(&session)),
+                        &metadata(&id, &start, clock_ok, plugin, Some(&session)),
                     )?;
                     Ok(audio_bytes)
                 });
@@ -342,12 +343,14 @@ impl Recorder {
 fn metadata<'a>(
     id: &'a str,
     start: &'a DateTime,
+    clock_ok: bool,
     plugin: &'a str,
     session: Option<&'a Session>,
 ) -> Metadata<'a> {
     Metadata {
         id,
         start,
+        clock_ok,
         kind: Kind::Note,
         plugin,
         sync: SyncState::Pending,
@@ -484,18 +487,20 @@ impl Aufnahme {
     }
 
     fn begin(&mut self, plugin: usize, now_ms: u64, fb: &mut Rueckmeldung) -> Vec<Event> {
-        let start = bus::with(&self.bus, crate::uhr::read).unwrap_or_else(|| {
-            warn!("Aufnahme: Uhr nicht lesbar, Ersatzdatum");
-            DateTime {
-                date: Date {
-                    year: 2026,
-                    month: 1,
-                    day: 1,
-                },
-                time: Time::new(0, 0),
-                second: 0,
-            }
-        });
+        let (start, clock_ok) =
+            bus::with(&self.bus, crate::uhr::read_checked).unwrap_or_else(|| {
+                warn!("Aufnahme: Uhr nicht lesbar, Ersatzdatum");
+                let start = DateTime {
+                    date: Date {
+                        year: 2026,
+                        month: 1,
+                        day: 1,
+                    },
+                    time: Time::new(0, 0),
+                    second: 0,
+                };
+                (start, false)
+            });
         // SAFETY: Liefert nur eine Zufallszahl.
         let suffix = u16::try_from(unsafe { sys::esp_random() } & 0xFFFF).unwrap_or(0);
         let chosen = self.plugins.get(plugin);
@@ -504,7 +509,7 @@ impl Aufnahme {
         let Some((source, source_name)) = self.source() else {
             return vec![Event::Failed(ErrorKind::Other)];
         };
-        match Recorder::start(source, start, suffix, plugin_id) {
+        match Recorder::start(source, start, clock_ok, suffix, plugin_id) {
             Ok(recorder) => {
                 info!("Aufnahme gestartet (Plugin {plugin_id}, {source_name})");
                 self.deadline_ms = chosen

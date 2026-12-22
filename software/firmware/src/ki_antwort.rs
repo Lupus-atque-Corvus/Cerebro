@@ -2,23 +2,33 @@
 //!
 //! Liegt als eigene Datei, weil die Firmware auf dem PC keine Tests laufen lässt: Der Host
 //! (`cerebro-host`, `tests.rs`) bindet diese Datei per `#[path]` ein und prüft sie dort.
-//! Darf deshalb nur `std` und `serde_json` benutzen.
+//! Darf deshalb nur `std`, `serde_json` und `cerebro-core` benutzen.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use cerebro_core::rtc::{is_calendar_day, next_day};
+use cerebro_core::ui::data::Date;
 use serde_json::{Value, json};
 
 /// Höchstzahl Einträge je Aufnahme; mehr gilt als Fehlausgabe der KI.
 const MAX_ENTRIES: usize = 20;
 /// Längster Text eines Eintrags in Zeichen.
 const MAX_TEXT: usize = 300;
+/// Längste Zeitangabe, die an den Text angehängt wird, in Zeichen.
+const MAX_TIME: usize = 60;
+/// So viele Tage nach der Aufnahme nennt die Anweisung mit Wochentag.
+const CALENDAR_DAYS: usize = 14;
 
-/// Anweisung für die Einordnung; gleicher Wortlaut wie im Host (`classify.rs`), damit beide
-/// dieselben Dateien erzeugen.
+/// Anweisung für die Einordnung. Sprachmodelle verrechnen sich bei Wochentagen, deshalb steht
+/// der Kalender in [`user_prompt`] und Unsicheres soll als solches gemeldet werden.
 const SYSTEM: &str = "Du ordnest gesprochene Notizen ein. Antworte nur mit JSON der Form \
-{\"eintraege\":[{\"art\":\"aufgabe|termin|erinnerung|notiz\",\"text\":\"...\",\"faellig\":\"JJJJ-MM-TTTHH:MM oder null\"}]}. \
-Eine Aufnahme kann mehrere Einträge enthalten. Relative Angaben wie „morgen“ beziehen sich auf den Aufnahmezeitpunkt. \
+{\"eintraege\":[{\"art\":\"aufgabe|termin|erinnerung|notiz\",\"text\":\"...\",\"faellig\":\"JJJJ-MM-TT oder JJJJ-MM-TTTHH:MM oder null\",\"zeitangabe\":\"... oder null\",\"sicher\":true}]}. \
+Eine Aufnahme kann mehrere Einträge enthalten. Relative Angaben wie „morgen“ beziehen sich auf den Aufnahmezeitpunkt; \
+nimm das Datum aus dem Kalender. „faellig“ enthält nur dann eine Uhrzeit, wenn eine genannt wurde. \
+„zeitangabe“ ist die Zeitangabe so, wie sie gesprochen wurde. „sicher“ ist nur true, wenn sie genau einen Tag meint, \
+bei „bald“, „irgendwann nächste Woche“ oder mehreren möglichen Tagen false. \
 Schreibe die Texte kurz, in der Sprache der Aufnahme.";
 
 /// Systemanweisung, optional mit der Anweisung des Plugins.
@@ -29,9 +39,26 @@ pub fn system_prompt(plugin_instruction: Option<&str>) -> String {
     }
 }
 
-/// Nutzereingabe der Einordnung.
+/// Nutzereingabe der Einordnung, mit Kalender ab dem Tag der Aufnahme.
 pub fn user_prompt(start: &str, plugin: &str, transcript: &str) -> String {
-    format!("Aufnahmezeitpunkt: {start}\nPlugin: {plugin}\nTranskript:\n{transcript}")
+    let mut calendar = String::new();
+    if let Some(mut date) = start.get(..10).and_then(parse_date) {
+        calendar.push_str("Kalender ab dem Tag der Aufnahme:");
+        for i in 0..=CALENDAR_DAYS {
+            let _ = write!(
+                calendar,
+                "{} {} {:04}-{:02}-{:02}",
+                if i == 0 { "" } else { "," },
+                date.weekday().name_de(),
+                date.year,
+                date.month,
+                date.day
+            );
+            date = next_day(date);
+        }
+        calendar.push('\n');
+    }
+    format!("Aufnahmezeitpunkt: {start}\n{calendar}Plugin: {plugin}\nTranskript:\n{transcript}")
 }
 
 /// Anfragetext für `/chat/completions`.
@@ -178,9 +205,13 @@ impl Retries {
 /// Codeblock oder schreiben Text davor, deshalb gilt der Bereich von der ersten `{` bis zur
 /// letzten `}`. Ungültige Einträge fallen weg, Texte werden gekürzt.
 ///
+/// Ein Datum gilt nur, wenn die KI es für sicher hält und die Uhr bei der Aufnahme stimmte
+/// (`clock_ok`). Sonst steht die gesprochene Zeitangabe hinter dem Text: lieber keine
+/// Erinnerung als eine am falschen Tag.
+///
 /// shortcut: kein JSON-Schema im Aufruf (Unterstützung bei `gpt-6-luna` nicht belegt); wenn
 /// OpenAI `json_schema` für das Modell bestätigt, in `chat_body` als `response_format` setzen.
-pub fn entries(content: &str) -> Option<Vec<Value>> {
+pub fn entries(content: &str, clock_ok: bool) -> Option<Vec<Value>> {
     let (from, to) = (content.find('{')?, content.rfind('}')?);
     let v: Value = serde_json::from_str(content.get(from..=to)?).ok()?;
     let list = v.get("eintraege")?.as_array()?;
@@ -198,45 +229,54 @@ pub fn entries(content: &str) -> Option<Vec<Value>> {
         if text.is_empty() {
             continue;
         }
+        let sure = clock_ok && e.get("sicher").and_then(Value::as_bool) == Some(true);
         let faellig = e
             .get("faellig")
             .and_then(Value::as_str)
-            .filter(|s| is_due(s));
-        out.push(json!({
-            "art": art,
-            "text": text.chars().take(MAX_TEXT).collect::<String>(),
-            "faellig": faellig,
-        }));
+            .filter(|s| sure && is_due(s));
+        let mut text: String = text.chars().take(MAX_TEXT).collect();
+        let spoken = e.get("zeitangabe").and_then(Value::as_str).unwrap_or("");
+        let spoken: String = spoken.trim().chars().take(MAX_TIME).collect();
+        // Nach dem Kürzen, sonst fiele die Zeitangabe bei langen Texten weg.
+        if faellig.is_none()
+            && !spoken.is_empty()
+            && !text.to_lowercase().contains(&spoken.to_lowercase())
+        {
+            let _ = write!(text, " ({spoken})");
+        }
+        out.push(json!({ "art": art, "text": text, "faellig": faellig }));
     }
     Some(out)
 }
 
+/// Zahl aus genau `len` Ziffern.
+fn number(s: &str, len: usize) -> Option<u16> {
+    (s.len() == len && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// `JJJJ-MM-TT`, nur wenn es den Tag gibt.
+fn parse_date(s: &str) -> Option<Date> {
+    let mut parts = s.split('-');
+    let mut next = |len| number(parts.next()?, len);
+    let (year, month, day) = (next(4)?, next(2)?, next(2)?);
+    let date = Date::new(year, u8::try_from(month).ok()?, u8::try_from(day).ok()?);
+    (parts.next().is_none() && is_calendar_day(date)).then_some(date)
+}
+
 /// `JJJJ-MM-TT` oder `JJJJ-MM-TTTHH:MM`; die Oberfläche liest nur diese Formen.
 fn is_due(s: &str) -> bool {
-    let b = s.as_bytes();
-    let digits =
-        |r: std::ops::Range<usize>| b.get(r).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
-    let date = b.len() >= 10
-        && digits(0..4)
-        && b[4] == b'-'
-        && digits(5..7)
-        && b[7] == b'-'
-        && digits(8..10);
-    let num = |r: std::ops::Range<usize>| s.get(r).and_then(|d| d.parse::<u8>().ok()).unwrap_or(99);
-    let in_range = date && (1..=12).contains(&num(5..7)) && (1..=31).contains(&num(8..10));
-    match b.len() {
-        10 => in_range,
-        16 => {
-            in_range
-                && b[10] == b'T'
-                && digits(11..13)
-                && b[13] == b':'
-                && digits(14..16)
-                && num(11..13) < 24
-                && num(14..16) < 60
-        }
-        _ => false,
-    }
+    let (date, time) = match s.split_once('T') {
+        Some((date, time)) => (date, Some(time)),
+        None => (s, None),
+    };
+    let time_ok = |time: &str| {
+        time.split_once(':').is_some_and(|(hour, minute)| {
+            number(hour, 2).is_some_and(|h| h < 24) && number(minute, 2).is_some_and(|m| m < 60)
+        })
+    };
+    parse_date(date).is_some() && time.is_none_or(time_ok)
 }
 
 /// Datei `<id>.einordnung.json` im Format des Hosts.
@@ -257,8 +297,9 @@ pub fn plugin_instruction(manifest: &str, plugin: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Felder `art`, `plugin` und `start` aus den Metadaten einer Aufnahme.
-pub fn meta(json: &str) -> (String, String, String) {
+/// Felder `art`, `plugin`, `start` und `uhr_sicher` aus den Metadaten einer Aufnahme. Ältere
+/// Aufnahmen kennen `uhr_sicher` nicht, dort gilt die Uhr als richtig.
+pub fn meta(json: &str) -> (String, String, String, bool) {
     let v: Value = serde_json::from_str(json).unwrap_or(Value::Null);
     let get = |k: &str, default: &str| {
         v.get(k)
@@ -270,6 +311,7 @@ pub fn meta(json: &str) -> (String, String, String) {
         get("art", "notiz"),
         get("plugin", "auto"),
         get("start", "unbekannt"),
+        v.get("uhr_sicher").and_then(Value::as_bool).unwrap_or(true),
     )
 }
 

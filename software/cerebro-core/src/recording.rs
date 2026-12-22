@@ -295,6 +295,8 @@ pub struct Metadata<'a> {
     pub id: &'a str,
     /// Beginn in Ortszeit.
     pub start: &'a DateTime,
+    /// Ob die Uhr dabei von einem Zeitserver gestellt war; sonst ist `start` nur geschätzt.
+    pub clock_ok: bool,
     /// Art.
     pub kind: Kind,
     /// Plugin-ID aus dem Manifest, `auto` ohne Auswahl.
@@ -338,7 +340,7 @@ impl Metadata<'_> {
         write_json_string(out, self.id)?;
         write!(
             out,
-            ",\n  \"start\": \"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}+{:02}:{:02}\",\n  \"dauer_ms\": {},\n  \"art\": \"{}\",\n  \"plugin\": ",
+            ",\n  \"start\": \"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}+{:02}:{:02}\",\n  \"uhr_sicher\": {},\n  \"dauer_ms\": {},\n  \"art\": \"{}\",\n  \"plugin\": ",
             s.date.year,
             s.date.month,
             s.date.day,
@@ -347,6 +349,7 @@ impl Metadata<'_> {
             s.second,
             offset / 60,
             offset % 60,
+            self.clock_ok,
             self.duration_ms,
             self.kind.as_str()
         )?;
@@ -431,6 +434,7 @@ mod tests {
             let meta = Metadata {
                 id: "20261211-193012-a1b2",
                 start: &dt,
+                clock_ok: true,
                 kind: Kind::Note,
                 plugin: "auto",
                 sync: SyncState::Pending,
@@ -523,6 +527,7 @@ mod tests {
         let meta = Metadata {
             id: "20261211-193012-a1b2",
             start: &dt,
+            clock_ok: true,
             kind: Kind::Note,
             plugin: "auto",
             sync: SyncState::Pending,
@@ -534,7 +539,7 @@ mod tests {
         meta.write_json(&mut json).unwrap();
         assert_eq!(
             json,
-            "{\n  \"id\": \"20261211-193012-a1b2\",\n  \"start\": \"2026-12-11T19:30:12+01:00\",\n  \"dauer_ms\": 48210,\n  \"art\": \"notiz\",\n  \"plugin\": \"auto\",\n  \"marker_ms\": [12040, 30115],\n  \"pausen_ms\": [[20000, 24500]],\n  \"sync\": \"wartet\"\n}\n"
+            "{\n  \"id\": \"20261211-193012-a1b2\",\n  \"start\": \"2026-12-11T19:30:12+01:00\",\n  \"uhr_sicher\": true,\n  \"dauer_ms\": 48210,\n  \"art\": \"notiz\",\n  \"plugin\": \"auto\",\n  \"marker_ms\": [12040, 30115],\n  \"pausen_ms\": [[20000, 24500]],\n  \"sync\": \"wartet\"\n}\n"
         );
     }
 
@@ -546,6 +551,7 @@ mod tests {
         let meta = Metadata {
             id: "x",
             start: &dt,
+            clock_ok: true,
             kind: Kind::Question,
             plugin: "a\"b\\c\n",
             sync: SyncState::Confirmed,

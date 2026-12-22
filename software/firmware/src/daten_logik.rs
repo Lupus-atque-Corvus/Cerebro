@@ -1,11 +1,13 @@
 //! Reine Logik für Aufgaben und Termine aus den Einordnungen (ohne Karte, ohne Hardware).
 //!
 //! Liegt als eigene Datei, damit der Host (`cerebro-host`, `daten_tests.rs`) sie per `#[path]`
-//! einbindet und prüft: Die Firmware lässt auf dem PC keine Tests laufen. Darf nur `std` und
-//! `serde_json` benutzen.
+//! einbindet und prüft: Die Firmware lässt auf dem PC keine Tests laufen. Darf nur `std`,
+//! `serde_json` und `cerebro-core` benutzen.
 
 use std::collections::HashSet;
 
+use cerebro_core::rtc::is_calendar_day;
+use cerebro_core::ui::data::Date;
 use serde_json::Value;
 
 /// Art eines Eintrags, wie sie die Einordnung liefert.
@@ -178,8 +180,7 @@ pub fn due_parts(due: &str) -> Option<DueParts> {
     let day = u8::try_from(num(date.get(8..10))?).ok()?;
     if date.as_bytes()[4] != b'-'
         || date.as_bytes()[7] != b'-'
-        || !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
+        || !is_calendar_day(Date::new(year, month, day))
     {
         return None;
     }

@@ -114,6 +114,8 @@ fn repair(dir: &Path, id: &str) -> io::Result<bool> {
         let meta = Metadata {
             id,
             start: &start,
+            // Wie bei alten Aufnahmen ohne das Feld: Hinweise auf eine falsche Uhr fehlen.
+            clock_ok: true,
             kind: Kind::Note,
             plugin: "auto",
             sync: SyncState::Pending,

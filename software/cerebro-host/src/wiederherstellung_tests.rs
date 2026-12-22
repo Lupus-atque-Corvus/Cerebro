@@ -51,6 +51,7 @@ impl Card {
         let meta = Metadata {
             id: ID,
             start: &start,
+            clock_ok: true,
             kind: Kind::Note,
             plugin,
             sync,
