@@ -4,6 +4,8 @@ Stand 22.12.2026. KiCad 10. Gezeichnet und gerechnet, **nicht gebaut, nicht best
 
 Die Platine nimmt 5 V aus USB-C, begrenzt den Strom und gibt sie erst an die Federstifte, wenn das Gerät liegt. Daten laufen nicht über das Dock.
 
+**Netzteil:** 5 V mit mindestens 1 A. Ein USB-2.0-Anschluss am PC garantiert nur 0,5 A, das Dock begrenzt erst bei 0,50 bis 0,65 A.
+
 | Oben | Unten |
 |---|---|
 | ![Oberseite](bilder/oben.png) | ![Unterseite](bilder/unten.png) |
@@ -21,15 +23,23 @@ Die Platine nimmt 5 V aus USB-C, begrenzt den Strom und gibt sie erst an die Fed
 | Ausgang | SMF5.0A und 10 µF | den ESD-Puls fängt vor allem der Kondensator. Die TVS klemmt erst bei 9,2 V, der TPS25200 verträgt am Ausgang 7 V [D] |
 | Entladewiderstand | **keiner nötig** | der TPS25200 entlädt den Ausgang selbst über 480 Ω, höchstens 625 Ω [D S. 4, 12] |
 
-### Erkennung: R5 ist 15 kΩ, nicht 100 kΩ
+### Erkennung: R5 = 10 kΩ und R7 = 470 Ω, nicht 100 kΩ und 1 kΩ
 
 | Zustand | Gate Q1 [R] | EN | Stift Plus |
 |---|---|---|---|
-| Dock leer | 4,3 V | LOW | stromlos |
-| Gerät liegt, DET an Masse | 0,31 V | HIGH | 5 V |
-| Gerät verkehrt herum, DET am Pluskontakt (10 kΩ nach GND) | **2,0 V** | LOW | stromlos |
+| Dock leer | 4,5 V | LOW | stromlos |
+| Gerät liegt, DET an Masse | 0,22 V | HIGH | 5 V |
+| Gerät verkehrt herum, DET am Pluskontakt | **1,5 bis 2,4 V** | LOW | stromlos |
 
-Mit den im Konzept genannten 100 kΩ läge das Gate verkehrt herum bei 0,45 V. Q1 (Schwelle 0,65 bis 1,45 V [D]) würde sperren und das Dock dauerhaft 0,65 A in die Masse des Geräts treiben. Mit 15 kΩ bleibt nur ein kurzer Stoß von rund 30 ms, bis der Kondensator im Gerät geladen ist [R]. Preis dafür: 0,3 mA mehr Strom aus dem Netzteil, solange das Gerät liegt.
+Q1 schaltet zwischen 0,65 und 1,45 V [D]. Verkehrt herum hängt DET am Pluskontakt der Zusatzplatine: 10 kΩ nach GND und, sobald deren ideale Diode leitet, noch einmal 10 kΩ an VBUS, zusammen rund 5 kΩ.
+
+| R5 / R7 | liegt | verkehrt herum, 5,0 V / 4,5 V am Eingang | Urteil |
+|---|---|---|---|
+| 100 kΩ / 1 kΩ (Konzept) | 0,05 V | 0,26 V / 0,24 V | Dock bleibt an, dauerhaft bis 0,65 A in die Masse des Geräts |
+| 15 kΩ / 1 kΩ | 0,31 V | 1,36 V / 1,22 V | schaltet nicht mit jedem AO3400A ab |
+| **10 kΩ / 470 Ω** | 0,22 V | 1,69 V / 1,52 V | schaltet immer ab |
+
+Es bleibt ein Stoß von rund 3 bis 60 ms, bis die Kondensatoren im Gerät geladen sind [R]. Preis dafür: 0,5 mA mehr Strom aus dem Netzteil, solange das Gerät liegt. Ändern sich die Widerstände am Ladepfad der Zusatzplatine, neu rechnen.
 
 C4 (1 µF) fängt ESD am offen liegenden DET-Stift ab: 8 kV aus 150 pF heben das Gate um 1,2 V [R]. Mit 100 nF wären es 12 V, die Grenze des AO3400A.
 
