@@ -63,7 +63,7 @@ Am Gerät dazu ein Testschlüssel über die Einrichtungsseite (`sk-` und 40-mal 
 | A6 | `test quelle zaehler`, `rec kurz`, 20 min warten, `rec kurz`, `pruefe` | Sprünge 0, keine Warnung `Puffer voll`. `längster Schreibvorgang` enthält jetzt das Sichern: Wert notieren, er muss deutlich unter 8 s liegen | |
 | A7 | Reset direkt neu starten (A1 ohne neue Aufnahme) | `0 abgebrochene Aufnahmen`, vorhandene Dateien unverändert | |
 | A8 | Start mit mehr als 20 Aufnahmen auf der Karte, eine davon wie A1 abgebrochen; danach eine Aufnahme. Zeit zwischen `Karte: ... MB frei` und `Wiederherstellung: ...` sowie `Stapelreserve Haupttask` notieren | Zeit je 100 Aufnahmen notieren (so lange reagiert das Gerät beim Start nicht). Stapelreserve deutlich über 0, kein Neustart | |
-| A9 | Zeit zwischen `Motor aus` nach dem Startmuster und `Aufnahme gestartet` notieren, fünf Aufnahmen | Kopf und JSON werden davor gesichert; erst danach läuft der Ton und die LED leuchtet | |
+| A9 | Zeit zwischen `Motor aus` nach dem Startmuster und `Aufnahme gestartet` notieren, fünf Aufnahmen | Kopf und JSON werden davor gesichert; erst danach läuft der Ton. Die LED leuchtet ab dem Startmuster ohne Lücke | |
 
 ## B. Codec-Ausfall
 
