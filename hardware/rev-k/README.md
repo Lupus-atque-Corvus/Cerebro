@@ -94,7 +94,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 | Oberkante | USB-C mittig, Mikrofon und Ein/Aus-Schieber rechts daneben | – |
 | rechts | HOCH | 17 mm |
 | rechts | RUNTER | 30 mm |
-| rechts | REC, darunter die LED | 55 mm |
+| rechts | REC, die LED leuchtet durch die Kappe | 55 mm |
 | links | Nadellöcher für PWR und BOOT, microSD-Schlitz | 11, 22 und 34 mm |
 | Unterkante | Ladekontakte und Magnete | – |
 
@@ -108,7 +108,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 - Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (38 mm über der Unterkante).
 - Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
 - **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
-- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in rund 80 mm Höhe braucht ein 80 mm breites Dock zusammen mit dem Gerät rund 330 g, damit es nicht kippt [R].
+- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 95 mm Höhe über dem Tisch braucht das 90 mm breite Dock zusammen mit dem Gerät 374 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 400 g [R].
 - **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
@@ -189,6 +189,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 - **Reihenfolge der Kontakte:** mit Blick auf das Display links Plus, Mitte GND, rechts Erkennung. Von unten auf das Gerät gesehen gespiegelt.
 - **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Empfehlung: bewusst akzeptieren, USB-Kabel nur ohne Dock (Abschnitt 7).
 - **Nie an J1 Pin 2 (VSYS) laden:** Der Strom ginge ungeregelt in den Akku.
+- **Gehäuse:** 90 × 66 × 31 mm. Eine Rippe in der Tasche greift in die Nut hinten rechts am Gerät. In den drei falschen Lagen bleibt das Gerät 10 mm über der Auflage stehen [R]. Beschwert mit zwei Stücken Flachstahl 25 × 15 × 47 mm, darunter vier Gummifüße 10 × 2 mm.
 
 ## 6. Stückliste (Vorauswahl)
 
@@ -214,12 +215,14 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 ## 7. Offene Punkte für das Layout
 
 - **Dock plus USB-Kabel:** bewertet in [`dock/README.md`](dock/README.md). Im Dock und in der Firmware nicht lösbar, eine mechanische Sperre passt hochkant nicht. Vollständig hilft nur eine zweite ideale Diode hinter der USB-Buchse (rund 1 €, Leiterbahn am Waveshare-Board trennen). Empfehlung: für Rev K akzeptieren, Hinweis am Dock. **Braucht Traums OK.**
-- Magnete (2 mm dick) in der 2 mm starken Bodenwand: Tasche und Restwand im Gehäuse festlegen, im Modell noch nicht enthalten. Der rechte Magnet kommt dem Motor im heutigen Modell auf rund 10 mm nahe statt der angesetzten 15 mm [R, Magnetmitte 9,5 mm neben der Mitte]: Motor höher setzen oder am Muster prüfen.
+- Magnete und Motor sind im Gehäuse gelöst: 0,85 mm Wand vor dem Magneten, 15,3 mm bis zum Motor [R].
 - Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
 - Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
 - Typ und Maße des Lautsprechers sind nirgends dokumentiert. Im Modell steht ein Platzhalter von 15 × 11 × 3,5 mm.
 
-## 8. Messliste vor dem Layout
+## 8. Messlisten
+
+### Vor dem Layout
 
 Stromlos, Akku ab:
 1. J1: Pin 6 gegen GND, Pin 4 gegen 3V3, Pin 2 gegen VSYS. Daraus folgt die Lage von Pin 1.
@@ -236,17 +239,84 @@ Mit Strom:
 9. Beim ersten vollen Refresh VGH und VGL messen.
 10. WLAN-Empfang mit und ohne Panel und Akku.
 
+### Vor dem ersten Druck
+
+**Kein Maß im Gehäusemodell ist nachgemessen.** Weicht ein Wert ab, den Parameter in `cad/gehaeuse.py` oder `cad/bauraum.py` ändern und `pruefen.py` neu laufen lassen.
+
+| Nr. | Messen | Modell | Parameter |
+|---|---|---|---|
+| 1 | Lautsprecher: Länge, Breite, Dicke, Kabel | 15 × 11 × 3,5 mm, **nur Platzhalter** | `LAUTSPRECHER` |
+| 2 | Zelle mit Schutzplatine, Lage der Kabel | 37,5 × 31 × 8,5 mm | `ZELLE`, dazu `cell` in `bauraum.py` |
+| 3 | Panel: Breite, Höhe, Dicke, Faltung der Flexleitung | Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius | `DISPLAY` in `bauraum.py`, `FLEX_R` |
+| 4 | Hauptplatine: Höhe aller Teile auf der Displayseite und an der Unterkante | Träger liegt dort an | `traeger()` |
+| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell | `deckel()` |
+| 6 | Schallöffnung des Mikrofons | x 26,3, Oberseite des Teils „MIC“. Quelle: STEP von Waveshare, nicht im Repository | `MIKRO` |
+| 7 | Löcher der Hauptplatine: Lage und Durchmesser | 4 × 2,1 mm | `LOECHER` |
+| 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | x 36,5; y −5,1; y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |
+| 9 | Stecker des eigenen USB-C-Kabels: Breite und Dicke der Umspritzung | Öffnungen im Gerät und im Dock | `frontschale()`, `kabelkanal()` |
+| 10 | Motor mit Klebeband | 12 × 4 × 4,35 mm | `LRA` |
+| 11 | Dicke von Schaum, Klebefilm und Silikon | Display 0,2; Kleber 0,05; Membran 0,3 mm | `KLEBER`, `MEMBRAN_T` |
+
+Zuerst nur Schieberkappe, Tasten und Frontschale drucken und das Spiel prüfen (0,1 mm je Seite, Tasten 0,15 mm). Zum Ausgleich des Tastenspiels Silikon in 0,2 und 0,5 mm bereitlegen.
+
 ## 9. Dateien
 
 | Pfad | Inhalt |
 |---|---|
 | `cad/bauraum.py` | Bauraumstudie. Exit-Code 1 bei Kollision in einer nicht verworfenen Variante. `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder |
+| `cad/gehaeuse.py` | Gehäuse und Dock, alle Maße als Parameter. Schreibt STEP und STL nach `cad/export/` |
+| `cad/pruefen.py` | Kollision mit den echten Platinen, Montageweg, Tasten, Abstände, Dock, Gewinde, Wandstärken. Rund eine Minute, Exit-Code 1 bei Verletzung. `NAME=WERT` ändert ein Maß für einen Lauf |
+| `cad/bilder.py` | zeichnet die Bilder von Gehäuse und Dock |
+| `cad/export/` | Druckteile, dazu Scheibe und Lichtleiter |
 | `zusatzplatine/` | KiCad-Projekt, Schaltplan als PDF, Bilder, Stückliste, STEP. `fertigung/`: Gerber und Bestückungsliste |
 | `fussplatine/` | dasselbe für die Fußplatine, ohne Bestückungsliste (alles von Hand) |
 | `dock/` | Dock-Platine: KiCad-Projekt, Fertigungsdaten, Begründungen |
-| `bilder/` | Vorderansicht und Schnitt der Varianten A und C |
+| `bilder/` | Varianten A und C, Gehäuse und Dock |
 
 ```
 python -m venv .venv && .venv/Scripts/pip install cadquery matplotlib
 .venv/Scripts/python hardware/rev-k/cad/bauraum.py
+.venv/Scripts/python hardware/rev-k/cad/pruefen.py
+.venv/Scripts/python hardware/rev-k/cad/gehaeuse.py
+.venv/Scripts/python hardware/rev-k/cad/bilder.py
 ```
+
+## 10. Gehäuse
+
+![Gerät von vorn, hinten und rechts](bilder/gehaeuse.png)
+
+![Explosionsansicht](bilder/gehaeuse_explosion.png)
+
+![Schnitte: längs, durch HOCH, durch den Akku](bilder/gehaeuse_schnitt.png)
+
+![Gerät im Dock](bilder/dock_geraet.png)
+
+Bild: [Schnitt durch das Dock](bilder/dock_schnitt.png).
+
+Zwei Schalen aus SLS PA12, 41,3 × 92,95 × 14,35 mm. Innen hält ein gedruckter Träger Display und Platinen.
+
+| Punkt | Lösung | Grund |
+|---|---|---|
+| Höhe | 0,25 mm mehr als im Konzept | sonst liegt der Schieberhebel nur 0,4 statt 0,6 mm versenkt |
+| Öffnen | eine Schraube M2 × 8 in der Nut hinten rechts, oben Zungen, seitlich Rasten | Akku tauschbar |
+| Akku | klebt mit ablösbaren Streifen am Deckel, nach vorn 1,3 mm Luft | quillt frei, ohne auf das Display zu drücken |
+| LED | Lichtleiter Ø 1,6 mm in der REC-Kappe | die LED der Zusatzplatine liegt hinter der 15 mm langen Kappe, nicht darunter |
+| Tasten | Bund innen hält die Kappe, Silikon 0,3 mm dahinter dichtet | der Bund ist zu groß für die Öffnung. Gegen Spritzwasser gedacht, nicht geprüft |
+| Zusatzplatine | liegt auf dem Träger, Rippen am Deckel halten sie | sie hat keine Befestigungslöcher |
+| Ladekontakte | in Schlitzen der Bodenwand, vom Deckel verschlossen | die Wand nimmt die Kraft der Federstifte auf, nicht die Lötstelle |
+| Öse | zwei Löcher mit 2,6 mm Steg oben links am Deckel | **nur mit Schnur mit Sollbruch-Verbinder tragen**, sonst Gefahr am Hals |
+
+### Montage
+
+**LiPo:** nur Zelle mit Schutzschaltung. Nie löten, solange sie angesteckt ist. Nicht drücken, knicken oder anstechen. Eine geblähte oder beschädigte Zelle nicht einbauen und nicht laden. Laden nur zwischen 0 und 45 °C.
+
+1. Platinen fertig löten und ohne Gehäuse testen, danach USB und Akku ab.
+2. Scheibe von vorn einkleben. Magnete einkleben, die beiden gegensinnig. **Vor dem Kleben am Dock prüfen, dass sie sich anziehen.**
+3. Schieberkappe einlegen, Tastenkappen von innen einsetzen, Lichtleiter in REC, Silikon darüber kleben.
+4. Schaumrahmen und Display an den Träger, Flexleitung ohne Knick falten und anstecken. Hauptplatine unter die Haken schieben, oben zwei Schrauben M2 × 3.
+5. Zusatzplatine auf den Träger legen, Kabel stecken. Alles gerade von hinten in die Frontschale setzen, der Schieberhebel greift in die Kappe. Erst danach den Motor rechts an die Wand kleben, sonst passt das Display nicht hinein.
+6. Fußplatine mit den Kontakten von hinten in die Schlitze schieben, Lautsprecher einsetzen.
+7. Polarität an J6 messen (Pin 1 = VBAT, Pin 2 = GND). Zelle auf den Deckel kleben, zuletzt anstecken. Keine Litze zwischen Zelle und Display.
+8. Deckel oben einhängen, zuschwenken, einrasten, Schraube handfest anziehen. Lässt er sich nicht leicht schließen, wieder öffnen.
+
+Dock: Magnete einkleben, Platine mit vier Schrauben M2 × 6 von unten festschrauben, Stahl in den Rahmen der Bodenplatte legen, Boden mit vier Schrauben M3 × 10 schließen, Füße aufkleben.
