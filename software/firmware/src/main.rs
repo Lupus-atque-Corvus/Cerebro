@@ -420,7 +420,9 @@ fn run(
         // Gesten aus den Tasten (BOOT zählt als REC) und aus der Konsole.
         let now = now_ms();
         let mut gestures: Vec<Gesture> = Vec::new();
-        // VBUS vor RUNTER lesen und in jedem Durchlauf: Der Weckimpuls ist kein Tastendruck.
+        // In jedem Durchlauf und RUNTER vor VBUS lesen: Fällt die Flanke dazwischen, ist VBUS
+        // schon da, wenn der Weckimpuls auf RUNTER erscheint.
+        let down_low = inputs[2].1.is_low();
         let has_vbus = vbus_present();
         if vbus.update(Level::from_is_high(has_vbus), now).is_some() {
             info!(
@@ -432,7 +434,7 @@ fn run(
                 }
             );
         }
-        let down = wake_pulse.update(has_vbus, inputs[2].1.is_low(), now);
+        let down = wake_pulse.update(has_vbus, down_low, now);
         // Wer PWR zum Einschalten hält, löst damit keine Taste aus: PWR zählt erst nach dem ersten Loslassen.
         let pwr_low = inputs[4].1.is_low();
         pwr_armed |= !pwr_low;
