@@ -10,7 +10,7 @@
 //! Startmuster, damit zwischen Startpuls und Aufnahme mindestens 150 ms liegen.
 
 use std::fmt::Write as _;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -300,18 +300,25 @@ impl Recorder {
                 if reader.join().is_err() {
                     warn!("Lese-Thread mit Panik beendet");
                 }
-                // Auch nach einem Fehler abschließen: Der Ton bis dahin bleibt eine Aufnahme.
-                let saved = write_header(&mut wav).and_then(|audio_bytes| {
-                    if audio_bytes == 0 && result.is_err() {
-                        fs::remove_file(&json_path)?;
-                        return Err(io::Error::other("kein Ton"));
-                    }
-                    write_metadata(
-                        Path::new(&json_path),
-                        &metadata(&id, &start, clock_ok, plugin, Some(&session)),
-                    )?;
-                    Ok(audio_bytes)
-                });
+                // Auch nach einem Fehler abschließen: Der Ton bis dahin bleibt eine Aufnahme. Neu
+                // geöffnet, weil FatFs eine Datei nach einem Schreibfehler sperrt (`fp->err`).
+                drop(wav);
+                let saved = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&wav_path)
+                    .and_then(|mut wav| write_header(&mut wav))
+                    .and_then(|audio_bytes| {
+                        if audio_bytes == 0 && result.is_err() {
+                            fs::remove_file(&json_path)?;
+                            return Err(io::Error::other("kein Ton"));
+                        }
+                        write_metadata(
+                            Path::new(&json_path),
+                            &metadata(&id, &start, clock_ok, plugin, Some(&session)),
+                        )?;
+                        Ok(audio_bytes)
+                    });
                 let result = match (result, saved) {
                     (result, Ok(audio_bytes)) => Ok(Finished {
                         id,
