@@ -1,8 +1,8 @@
 //! F5: WLAN und Upload zum Host (Spezifikation 7).
 //!
 //! Ein eigener Thread wacht nach jeder gespeicherten Aufnahme und sonst alle
-//! [`PERIOD`] auf, verbindet sich mit dem ersten erreichbaren der bis zu fünf
-//! gespeicherten Netze, schickt wartende Aufnahmen an den Host (erst Metadaten,
+//! [`PERIOD`] auf, verbindet sich mit einem der bis zu fünf gespeicherten Netze
+//! (das zuletzt genutzte zuerst, dann nach Signalstärke), schickt wartende Aufnahmen an den Host (erst Metadaten,
 //! dann WAV), lädt das Manifest und trennt das WLAN wieder (Strom, und kein Funk
 //! während der nächsten Aufnahme). Während einer Aufnahme wird nicht gesendet.
 //!
@@ -18,13 +18,16 @@ use std::time::{Duration, Instant};
 
 use cerebro_core::manifest::Manifest;
 use cerebro_core::recording::UNFINISHED;
-use cerebro_core::wlan::start_unless_recording;
+use cerebro_core::wlan::{Network, rank, start_unless_recording};
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::http::Method;
 use esp_idf_svc::http::client::{Configuration as HttpConfig, EspHttpConnection};
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs, NvsDefault};
-use esp_idf_svc::wifi::{AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi};
+use esp_idf_svc::wifi::config::ScanConfig;
+use esp_idf_svc::wifi::{
+    AccessPointInfo, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
+};
 use log::{info, warn};
 
 /// Fehler im Netz-Thread; landen nur im Log.
@@ -50,10 +53,12 @@ const TIME_SYNC_PERIOD: Duration = Duration::from_secs(6 * 3600);
 const TIME_RETRY: Duration = Duration::from_secs(3600);
 /// So oft schaut der Thread ohne Anlass nach wartenden Aufnahmen und dem Manifest.
 const PERIOD: Duration = Duration::from_secs(15 * 60);
-/// So lange darf der Funk zum Einschalten brauchen.
-const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// So lange darf der Funk zum Einschalten und für einen Suchlauf jeweils brauchen.
+const RADIO_TIMEOUT: Duration = Duration::from_secs(10);
 /// Höchstzahl gespeicherter Netze (Spezifikation 11).
 pub const MAX_NETWORKS: u8 = 5;
+/// NVS-Schlüssel: Platz des zuletzt genutzten Netzes.
+const LAST_NETWORK: &str = "wlan_zuletzt";
 /// Blockgröße beim Senden der WAV-Datei.
 const CHUNK: usize = 4096;
 /// Größtes Manifest, das geladen wird.
@@ -368,7 +373,7 @@ pub(crate) fn start_radio(
             wifi.wifi_mut().start()?;
             wifi.wifi_wait_while(
                 || Ok(!wifi.is_started()? && !recording.load(Ordering::SeqCst)),
-                Some(START_TIMEOUT),
+                Some(RADIO_TIMEOUT),
             )
         },
         |wifi| {
@@ -379,64 +384,128 @@ pub(crate) fn start_radio(
     Ok(())
 }
 
-/// Versucht die gespeicherten Netze der Reihe nach; endet, sobald eine Aufnahme beginnt.
+/// Verbindet sich mit einem gespeicherten Netz: zuerst dem zuletzt genutzten, dann nach einem
+/// Suchlauf den gefundenen nach Signalstärke, zuletzt den übrigen. Endet, sobald eine Aufnahme
+/// beginnt.
 pub(crate) fn connect(
     wifi: &mut BlockingWifi<EspWifi<'static>>,
     settings: &EspNvs<NvsDefault>,
     recording: &AtomicBool,
 ) -> bool {
-    let mut any = false;
-    for slot in 1..=MAX_NETWORKS {
-        let Some(ssid) = get_str(settings, &format!("wlan{slot}_ssid")) else {
-            continue;
+    let saved: Vec<(u8, String)> = (1..=MAX_NETWORKS)
+        .filter_map(|slot| Some((slot, get_str(settings, &format!("wlan{slot}_ssid"))?)))
+        .collect();
+    if saved.is_empty() {
+        info!("Netz: kein WLAN eingerichtet (Konsole: wlan 1 <ssid>|<passwort>)");
+        return false;
+    }
+    let last = settings.get_u8(LAST_NETWORK).ok().flatten();
+    if let Some((slot, ssid)) = saved.iter().find(|(slot, _)| Some(*slot) == last)
+        && try_network(wifi, settings, *slot, ssid, 2, recording)
+    {
+        return true;
+    }
+    let found = scan(wifi, recording).unwrap_or_else(|err| {
+        warn!("Netz: Suchlauf gescheitert: {err}");
+        Vec::new()
+    });
+    let found: Vec<(&str, i8)> = found
+        .iter()
+        .map(|ap| (ap.ssid.as_str(), ap.signal_strength))
+        .collect();
+    let mut networks: Vec<Network<'_>> = saved
+        .iter()
+        .map(|(slot, ssid)| Network {
+            slot: *slot,
+            ssid,
+            signal: None,
+        })
+        .collect();
+    rank(&mut networks, &found);
+    for n in &networks {
+        if try_network(wifi, settings, n.slot, n.ssid, n.tries(last), recording) {
+            return true;
+        }
+    }
+    if recording.load(Ordering::SeqCst) {
+        info!("Netz: Aufnahme läuft, WLAN-Suche abgebrochen");
+    }
+    let _ = wifi.stop();
+    false
+}
+
+/// Sucht erreichbare Netze.
+fn scan(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    recording: &AtomicBool,
+) -> Res<Vec<AccessPointInfo>> {
+    // Ohne Ziel, aber als Station: Nach dem Einrichtungs-WLAN stünde der Funk sonst auf Access Point.
+    wifi.set_configuration(&Configuration::Client(ClientConfiguration {
+        auth_method: AuthMethod::None,
+        ..Default::default()
+    }))?;
+    start_radio(wifi, recording)?;
+    wifi.wifi_mut().start_scan(&ScanConfig::default(), false)?;
+    wifi.wifi_wait_while(
+        || Ok(!wifi.wifi().is_scan_done()? && !recording.load(Ordering::SeqCst)),
+        Some(RADIO_TIMEOUT),
+    )?;
+    Ok(wifi.wifi_mut().get_scan_result()?)
+}
+
+/// Verbindet sich in höchstens `tries` Versuchen mit dem Netz auf Platz `slot` und merkt ihn sich.
+fn try_network(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    settings: &EspNvs<NvsDefault>,
+    slot: u8,
+    ssid: &str,
+    tries: u8,
+    recording: &AtomicBool,
+) -> bool {
+    let pass = get_str(settings, &format!("wlan{slot}_pass")).unwrap_or_default();
+    let (Ok(ssid_h), Ok(pass_h)) = (ssid.try_into(), pass.as_str().try_into()) else {
+        warn!("Netz: Eintrag {slot} zu lang");
+        return false;
+    };
+    let config = Configuration::Client(ClientConfiguration {
+        ssid: ssid_h,
+        password: pass_h,
+        auth_method: if pass.is_empty() {
+            AuthMethod::None
+        } else {
+            AuthMethod::WPA2Personal
+        },
+        ..Default::default()
+    });
+    // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
+    // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
+    for try_no in 1..=tries {
+        if recording.load(Ordering::SeqCst) {
+            return false;
+        }
+        let mut attempt = || -> Res<()> {
+            wifi.set_configuration(&config)?;
+            start_radio(wifi, recording)?;
+            wifi.connect()?;
+            wifi.wait_netif_up()?;
+            Ok(())
         };
-        any = true;
-        let pass = get_str(settings, &format!("wlan{slot}_pass")).unwrap_or_default();
-        let (Ok(ssid_h), Ok(pass_h)) = (ssid.as_str().try_into(), pass.as_str().try_into()) else {
-            warn!("Netz: Eintrag {slot} zu lang");
-            continue;
-        };
-        let config = Configuration::Client(ClientConfiguration {
-            ssid: ssid_h,
-            password: pass_h,
-            auth_method: if pass.is_empty() {
-                AuthMethod::None
-            } else {
-                AuthMethod::WPA2Personal
-            },
-            ..Default::default()
-        });
-        // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
-        // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
-        for try_no in 1..=2 {
-            if recording.load(Ordering::SeqCst) {
-                info!("Netz: Aufnahme läuft, WLAN-Suche abgebrochen");
-                let _ = wifi.stop();
-                return false;
+        match attempt() {
+            Ok(()) => {
+                info!("Netz: verbunden mit Netz {slot}");
+                if settings.get_u8(LAST_NETWORK).ok().flatten() != Some(slot)
+                    && let Err(err) = settings.set_u8(LAST_NETWORK, slot)
+                {
+                    warn!("Netz: zuletzt genutztes Netz nicht gemerkt: {err}");
+                }
+                return true;
             }
-            let mut attempt = || -> Res<()> {
-                wifi.set_configuration(&config)?;
-                start_radio(wifi, recording)?;
-                wifi.connect()?;
-                wifi.wait_netif_up()?;
-                Ok(())
-            };
-            match attempt() {
-                Ok(()) => {
-                    info!("Netz: verbunden mit Netz {slot}");
-                    return true;
-                }
-                Err(err) => {
-                    warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
-                    let _ = wifi.disconnect();
-                }
+            Err(err) => {
+                warn!("Netz: Netz {slot} nicht erreichbar (Versuch {try_no}): {err}");
+                let _ = wifi.disconnect();
             }
         }
     }
-    if !any {
-        info!("Netz: kein WLAN eingerichtet (Konsole: wlan 1 <ssid>|<passwort>)");
-    }
-    let _ = wifi.stop();
     false
 }
 

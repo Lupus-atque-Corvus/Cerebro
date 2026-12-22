@@ -19,7 +19,7 @@ Vorbild für den Funktionsumfang ist Pala Note 2.0 (Funktionsübersicht vom 08.1
 | Aufnahme per Taste, auch ohne WLAN | Gerät: Audio 16 kHz mono auf microSD | fertig (F3) |
 | Zeitstempel-Marker während der Aufnahme | Gerät: Marker in den Metadaten | fertig (F3) |
 | Lange Aufnahmen | Gerät: fortlaufend auf SD, kein Zeitlimit außer Speicher | fertig (F3) |
-| WLAN, bis zu 5 Netze | Gerät: Netze in NVS | fertig (F5, Einrichtungsseite) |
+| WLAN, bis zu 5 Netze | Gerät: Netze in NVS; zuletzt genutztes zuerst, dann nach Signalstärke, nicht gefundene zuletzt (22.12.2026) | fertig (F5, Einrichtungsseite) |
 | Transkription | Gerät über OpenAI (`gpt-transcribe`) | fertig, echter Aufruf ungeprüft |
 | Automatische Einordnung: Aufgabe, Termin, Erinnerung | Gerät über OpenAI (`gpt-6-luna`) | fertig, echter Aufruf ungeprüft |
 | Manuelle Tags (Pala Classic) | Gerät: Plugins, siehe 2.2 | fertig (F7) |
@@ -373,7 +373,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 
 ### Web-Ansicht am Gerät, Umsetzung Nr. 6 (20.12.2026)
 
-- **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit dem ersten erreichbaren gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
+- **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit einem gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
 - **Ende:** 10 min ohne Zugriff, Taste am Gerät (Bildschirm verlassen), 5 falsche PIN-Eingaben insgesamt oder Beginn einer Aufnahme (kein Funk neben dem Mikrofon). Danach schaltet das Gerät den Funk ab. Kann kein Netz erreicht werden, erscheint die Meldung „Kein WLAN verbunden.“
 - **Anmeldung:** `POST /api/login` mit der PIN als Körper liefert eine Sitzungskennung (16 Zufallsbyte, hex); alle weiteren Aufrufe tragen `Authorization: Bearer <Kennung>`. Bis zu vier Sitzungen gleichzeitig (Browser, App). PIN und Kennungen stehen nie im Log.
 - **Schnittstelle** (dieselbe liest später die Android-App): `GET /` Seite, `GET /api/aufgaben`, `GET /api/termine`, `POST /api/erledigt` (Körper: Kennung des Eintrags, schreibt `erledigt.txt`), `GET /api/suche?q=`, `GET /api/aufnahmen`, `GET /api/aufnahme/<id>` (Text und Einträge), `GET /api/aufnahme/<id>/ton` (WAV). Aufnahme-Kennungen müssen dem Muster `JJJJMMTT-HHMMSS-xxxx` entsprechen, nur dann wird daraus ein Dateipfad.
