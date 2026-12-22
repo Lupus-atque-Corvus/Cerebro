@@ -483,7 +483,11 @@ fn run(
                             feedback.stop_motor();
                             recording.action(Action::StopRecording, now, &mut feedback);
                             anzeige.stop(Duration::from_secs(30));
-                            energie::power_off_with("Konsole (Prüfung)", Some(15));
+                            energie::power_off_with(
+                                "Konsole (Prüfung)",
+                                request.power_switch,
+                                Some(15),
+                            );
                         }
                         _ => warn!("Konsole: unbekannter Test {line:?}"),
                     }
@@ -726,7 +730,14 @@ fn run(
             request.active = false;
         }
         if power.update(request.power_switch, inputs[4].1.is_low(), now) {
-            shutdown("Einschalter", &mut recording, &mut feedback, &anzeige, now);
+            shutdown(
+                "Einschalter",
+                request.power_switch,
+                &mut recording,
+                &mut feedback,
+                &anzeige,
+                now,
+            );
         }
 
         if Instant::now() >= next_status {
@@ -748,6 +759,7 @@ fn run(
                             }
                             Some(BatteryAlarm::Shutdown) => shutdown(
                                 "Akku leer",
+                                request.power_switch,
                                 &mut recording,
                                 &mut feedback,
                                 &anzeige,
@@ -815,6 +827,7 @@ fn apply_plugins(
 /// und fährt herunter.
 fn shutdown(
     reason: &str,
+    mode: PowerSwitch,
     recording: &mut aufnahme::Aufnahme,
     feedback: &mut rueckmeldung::Rueckmeldung,
     anzeige: &anzeige::Anzeige,
@@ -823,7 +836,7 @@ fn shutdown(
     feedback.stop_motor();
     recording.action(Action::StopRecording, now, feedback);
     anzeige.stop(Duration::from_secs(30));
-    energie::power_off(reason)
+    energie::power_off(reason, mode)
 }
 
 /// Führt eine Aktion der Oberfläche aus. Einstellungen gelten sofort und stehen in NVS;

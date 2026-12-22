@@ -34,6 +34,7 @@ Stand: 22.12.2026. **Am Board noch nicht ausgeführt.** Die Platine ist nicht ge
 | B7 | während einer Aufnahme Marker setzen (HOCH kurz), dann `muster fehler` und `muster marker` | LED bleibt ohne Unterbrechung an | |
 | B8 | Schieber AUS im Akkubetrieb, dann mit USB | Gerät aus beziehungsweise Deep-Sleep; LED aus, Motor aus | |
 | B9 | nach B8 mit USB: Schieber EIN | Neustart, kein sofortiges Wiedereinschlafen | |
+| B10 | Schieber EIN, Akkubetrieb (Labornetzteil statt Zelle, 3,2 V): Abschalten bei leerem Akku abwarten, 5 min beobachten, Strom messen; danach RUNTER, dann ins Dock | `Deep-Sleep bis Down (GPIO2)`, kein Neustart von selbst; RUNTER und Dock starten das Gerät | |
 
 ## C. Vibration
 
