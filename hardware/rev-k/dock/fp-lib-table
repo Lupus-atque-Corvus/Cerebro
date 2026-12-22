@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "dock")(type "KiCad")(uri "${KIPRJMOD}/dock.pretty")(options "")(descr "Eigene Footprints Dock-Platine"))
+)
