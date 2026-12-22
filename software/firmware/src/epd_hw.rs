@@ -7,8 +7,8 @@ use cerebro_core::shtc3;
 use cerebro_epd::{FRAME_BYTES, Port};
 use esp_idf_svc::hal::delay::FreeRtos;
 use esp_idf_svc::hal::gpio::{
-    AnyIOPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48, Input, Output,
-    Pin, PinDriver, Pull,
+    AnyIOPin, AnyOutputPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48,
+    Input, Output, Pin, PinDriver, Pull,
 };
 use esp_idf_svc::hal::i2c::{I2C0, I2cDriver};
 use esp_idf_svc::hal::spi::config::{Config as SpiConfig, DriverConfig};
@@ -22,6 +22,8 @@ use crate::{board, expect_pin};
 /// Hardware des Panels für den Treiber.
 pub struct EpdPort<'d> {
     spi: SpiDeviceDriver<'d, SpiDriver<'d>>,
+    /// Von Hand geführt, damit CS bei stromlosem Panel LOW liegt.
+    cs: PinDriver<'d, Output>,
     dc: PinDriver<'d, Output>,
     rst: PinDriver<'d, Output>,
     power: PinDriver<'d, Output>,
@@ -29,14 +31,29 @@ pub struct EpdPort<'d> {
     start: Instant,
 }
 
+impl EpdPort<'_> {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), EspError> {
+        self.cs.set_low()?;
+        let result = self.spi.write(bytes);
+        self.cs.set_high()?;
+        result
+    }
+}
+
 impl Port for EpdPort<'_> {
     fn set_power(&mut self, on: bool) {
         // LOW = an. Pegel setzen kann nicht fehlschlagen, solange der Treiber lebt.
-        let _ = if on {
-            self.power.set_low()
+        if on {
+            let _ = self.power.set_low();
+            let _ = self.cs.set_high();
         } else {
-            self.power.set_high()
-        };
+            let _ = self.power.set_high();
+            // Eingänge dürfen höchstens VCI + 0,5 V sehen (GDEY029T94 S. 9), sonst speisen sie
+            // das stromlose Panel. SCLK (Modus 0) und SDI liegen im Leerlauf ohnehin LOW.
+            let _ = self.rst.set_low();
+            let _ = self.dc.set_low();
+            let _ = self.cs.set_low();
+        }
     }
     fn set_reset(&mut self, high: bool) {
         let _ = if high {
@@ -50,13 +67,13 @@ impl Port for EpdPort<'_> {
     }
     fn command(&mut self, cmd: u8) {
         let _ = self.dc.set_low();
-        if let Err(err) = self.spi.write(&[cmd]) {
+        if let Err(err) = self.write(&[cmd]) {
             error!("SPI-Fehler bei Befehl {cmd:#04x}: {err}");
         }
     }
     fn data(&mut self, data: &[u8]) {
         let _ = self.dc.set_high();
-        if let Err(err) = self.spi.write(data) {
+        if let Err(err) = self.write(data) {
             error!("SPI-Fehler bei {} Datenbyte: {err}", data.len());
         }
     }
@@ -113,7 +130,7 @@ pub type EpdPins = (
 );
 
 /// Richtet SPI und Steuerleitungen des Panels ein. Prüft zuerst die Pinbelegung gegen `board.rs`.
-/// Die Versorgung ist danach aus (HIGH), Reset HIGH.
+/// Die Versorgung ist danach aus (HIGH), die Steuerleitungen LOW.
 pub fn open_port(spi2: SPI2<'static>, epd: EpdPins) -> Result<EpdPort<'static>, EspError> {
     let (g6, g8, g9, g10, g11, g12, g13) = epd;
     for (name, actual, expected) in [
@@ -127,13 +144,17 @@ pub fn open_port(spi2: SPI2<'static>, epd: EpdPins) -> Result<EpdPort<'static>, 
     ] {
         expect_pin(name, actual, expected)?;
     }
-    // Versorgung zuerst aus (HIGH), Reset HIGH, bevor irgendetwas anderes passiert.
+    // Versorgung zuerst aus (HIGH), bevor irgendetwas anderes passiert.
     let mut power = PinDriver::output(g6)?;
     power.set_high()?;
     let mut rst = PinDriver::output(g9)?;
-    rst.set_high()?;
-    let dc = PinDriver::output(g10)?;
-    let busy = PinDriver::input(g8, Pull::Floating)?;
+    rst.set_low()?;
+    let mut dc = PinDriver::output(g10)?;
+    dc.set_low()?;
+    let mut cs = PinDriver::output(g11)?;
+    cs.set_low()?;
+    // Pull-down: Bei stromlosem oder fehlendem Panel hinge BUSY sonst in der Luft.
+    let busy = PinDriver::input(g8, Pull::Down)?;
 
     let bus = SpiDriver::new(
         spi2,
@@ -142,9 +163,15 @@ pub fn open_port(spi2: SPI2<'static>, epd: EpdPins) -> Result<EpdPort<'static>, 
         None::<AnyIOPin>,
         &DriverConfig::new().dma(Dma::Auto(FRAME_BYTES)),
     )?;
-    let spi = SpiDeviceDriver::new(bus, Some(g11), &SpiConfig::new().baudrate(10.MHz().into()))?;
+    // Nur Schreiben: bis 20 MHz erlaubt. Lesen ginge beim SSD1680 höchstens mit 2,5 MHz.
+    let spi = SpiDeviceDriver::new(
+        bus,
+        None::<AnyOutputPin>,
+        &SpiConfig::new().baudrate(10.MHz().into()),
+    )?;
     Ok(EpdPort {
         spi,
+        cs,
         dc,
         rst,
         power,
