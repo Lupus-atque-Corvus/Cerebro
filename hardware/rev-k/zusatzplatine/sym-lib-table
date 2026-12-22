@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "cerebro") (type "KiCad") (uri "${KIPRJMOD}/cerebro.kicad_sym") (options "") (descr "Projektbibliothek Rev K"))
+)
