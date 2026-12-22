@@ -3,9 +3,11 @@
 //! Die Muster sind Zeitfolgen aus Schritten. Der [`Player`] sagt zu jedem
 //! Zeitpunkt, was Motor, LED und Ton tun sollen; die Firmware setzt das nur noch
 //! auf die Pins um. Regeln, die hier erzwungen werden:
-//! - Während einer Aufnahme laufen weder Motor noch Ton (`quiet`), nur die LED.
+//! - Während einer Aufnahme laufen weder Motor noch Ton (`quiet`).
+//! - Die LED bleibt währenddessen an ([`LedBase::On`]), auch wenn ein Muster sie ausschalten will.
 //! - Der Startpuls der Aufnahme endet mindestens [`START_GAP_MS`] vor dem
-//!   Aufnahmebeginn; die Firmware beginnt erst nach [`Cue::RecordingStart`].
+//!   Aufnahmebeginn; die Firmware beginnt erst nach [`Cue::RecordingStart`]. Bis
+//!   dahin ersetzt kein anderes Muster das Startmuster.
 
 /// Mindestabstand zwischen Ende des Startpulses und Aufnahmebeginn.
 pub const START_GAP_MS: u16 = 150;
@@ -136,7 +138,7 @@ pub enum LedBase {
     /// Aus.
     #[default]
     Off,
-    /// Dauerlicht, solange aufgenommen wird.
+    /// Dauerlicht, solange aufgenommen wird; kein Muster schaltet es aus.
     On,
     /// Blinkt bis zur Antwort auf eine Frage (500 ms an, 500 ms aus).
     Blink,
@@ -171,6 +173,8 @@ pub struct Output {
 #[derive(Debug, Default)]
 pub struct Player {
     steps: &'static [Step],
+    /// `steps` ist das Startmuster der Aufnahme.
+    starting: bool,
     start_ms: u32,
     quiet: bool,
     tone_sent: Option<usize>,
@@ -182,16 +186,25 @@ impl Player {
     pub const fn new() -> Self {
         Self {
             steps: &[],
+            starting: false,
             start_ms: 0,
             quiet: false,
             tone_sent: None,
         }
     }
 
-    /// Startet ein Muster und ersetzt ein laufendes. `quiet`: Aufnahme läuft,
-    /// Motor und Ton bleiben aus, nur die LED folgt dem Muster.
+    /// Startet ein Muster und ersetzt ein laufendes, außer dem Startmuster der Aufnahme.
+    /// `quiet`: Aufnahme läuft, Motor und Ton bleiben aus.
     // shortcut: kein Vorrang unter Mustern, ein neues ersetzt das laufende; erst nötig, wenn Fehlermuster von Klicks verdrängt werden
     pub fn start(&mut self, cue: Cue, now_ms: u32, quiet: bool) {
+        // Direkt nach dem Startmuster beginnt die Aufnahme: Ein Puls davor schwänge hinein.
+        if self.starting
+            && cue != Cue::RecordingStart
+            && now_ms.wrapping_sub(self.start_ms) < pattern_len_ms(Cue::RecordingStart)
+        {
+            return;
+        }
+        self.starting = cue == Cue::RecordingStart;
         self.steps = pattern(cue);
         self.start_ms = now_ms;
         self.quiet = quiet;
@@ -217,13 +230,14 @@ impl Player {
                     }
                 }
                 if let Some(led) = step.led {
-                    out.led = led;
+                    out.led = led || base == LedBase::On;
                 }
                 return out;
             }
             t -= len;
         }
         self.steps = &[];
+        self.starting = false;
         out
     }
 }
@@ -282,10 +296,42 @@ mod tests {
             let o = run(cue, true, LedBase::On);
             assert!(o.iter().all(|x| !x.motor && x.tone.is_none()), "{cue:?}");
         }
-        let o = run(Cue::Marker, true, LedBase::On);
-        // 2 x kurz aus innerhalb des Dauerlichts
-        let offs = o.iter().filter(|x| x.active && !x.led).count() * 10;
-        assert_eq!(offs, 160);
+    }
+
+    #[test]
+    fn led_never_goes_off_while_recording() {
+        for cue in [
+            Cue::RecordingStart,
+            Cue::Marker,
+            Cue::RecordingSaved,
+            Cue::QuestionSent,
+            Cue::Error,
+            Cue::BatteryLow,
+            Cue::KeyClick,
+        ] {
+            for quiet in [true, false] {
+                let o = run(cue, quiet, LedBase::On);
+                assert!(o.iter().all(|x| x.led), "{cue:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_replaces_the_start_pattern() {
+        // Ein Klick oder die Akkuwarnung kurz vor dem Aufnahmebeginn schwänge in die Aufnahme nach.
+        for cue in [Cue::KeyClick, Cue::BatteryLow] {
+            let mut p = Player::new();
+            p.start(Cue::RecordingStart, 0, false);
+            assert!(p.poll(0, LedBase::Off).motor);
+            p.start(cue, 200, false);
+            for t in (200..230).step_by(10) {
+                let o = p.poll(t, LedBase::Off);
+                assert!(o.led && !o.motor, "{cue:?} bei {t} ms");
+            }
+            // Danach geht es wieder, auch ohne Abfrage dazwischen.
+            p.start(cue, 230, false);
+            assert!(p.poll(230, LedBase::Off).motor, "{cue:?}");
+        }
     }
 
     #[test]

@@ -31,7 +31,7 @@ Stand: 22.12.2026. **Am Board noch nicht ausgeführt.** Die Platine ist nicht ge
 | B4 | HOCH, RUNTER, REC je kurz und lang | je eine passende Zeile `Geste` im Log | |
 | B5 | Aufnahme von 60 s mit Blick auf die LED | leuchtet ab dem Startmuster ohne Lücke bis zum Speichern | |
 | B6 | während einer Aufnahme `test aufnahme aus`, `test warten an`, `test warten aus`, Menütasten | LED bleibt an | |
-| B7 | während einer Aufnahme Marker setzen (HOCH kurz) | LED zweimal je 80 ms aus (Spezifikation 3.3), sonst an | |
+| B7 | während einer Aufnahme Marker setzen (HOCH kurz), dann `muster fehler` und `muster marker` | LED bleibt ohne Unterbrechung an | |
 | B8 | Schieber AUS im Akkubetrieb, dann mit USB | Gerät aus beziehungsweise Deep-Sleep; LED aus, Motor aus | |
 | B9 | nach B8 mit USB: Schieber EIN | Neustart, kein sofortiges Wiedereinschlafen | |
 

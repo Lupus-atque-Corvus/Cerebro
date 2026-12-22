@@ -3,8 +3,7 @@
 //!
 //! Hartes Verbot, unabhängig von den Mustern: Der Motor läuft nie, solange eine
 //! Aufnahme läuft (gesperrt in `cerebro_core::haptics`), und die LED leuchtet während
-//! jeder Aufnahme (Grundzustand an); nur Muster der Spezifikation 3.3 dürfen sie kurz
-//! unterbrechen.
+//! jeder Aufnahme (Grundzustand an, den kein Muster ausschaltet).
 
 use cerebro_core::feedback::{Cue, LedBase, Player};
 use esp_idf_svc::hal::gpio::{Output, PinDriver};

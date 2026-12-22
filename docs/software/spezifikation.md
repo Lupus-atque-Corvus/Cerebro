@@ -155,7 +155,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 | Ereignis | Vibration | LED | Ton |
 |---|---|---|---|
 | Aufnahme startet | 1 × 80 ms | an, solange aufgenommen wird | kurzer Ton |
-| Marker | keine (Motor stört das Mikrofon) | 2 × kurz aus | keiner |
+| Marker | keine (Motor stört das Mikrofon) | bleibt an | keiner |
 | Aufnahme gespeichert | 2 × 60 ms | aus | |
 | Frage gesendet | 1 × 60 ms | blinkt bis zur Antwort | |
 | Fehler (keine Karte, Karte voll, kein WLAN bei Frage) | 1 × 400 ms | 3 × schnell | Fehlerton |
