@@ -153,6 +153,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | Gate-Schutz | zusätzliche Diode 1N4148WS vom Gate nach GND | ohne sie liegen beim Wegfall von VBUS rund −5 V am Gate (erlaubt ±12 V), und der nächste Weckimpuls fiele kürzer aus |
 | VDD des DRV2605L | 1 µF statt 0,1 µF | verlangt das Datenblatt [D] |
 | Schieber | Hebel zur USB-C-Buchse = EIN | Kontakt 2-3 geschlossen [D], am Teil prüfen |
+| LED | Kathode oben (Seite von REC), Licht nach rechts | folgt aus der Gurtzeichnung [D S. 7] und dem LCSC-Footprint. Die LED lässt sich nicht andersherum bestücken, ohne nach innen zu leuchten |
 | Bestückung | alles auf der Seite zur Hauptplatine, Lötflächen für Litzen und Testpunkte auf der Rückseite | kleinste Luft zur Hauptplatine 0,65 mm (Haptiktreiber über der microSD) [R]. Vom STEP der Platine gegen `bauraum.py` geprüft, keine Kollision |
 | Antenne | kein Kupfer in der Sperrzone, beide Lagen nachgerechnet: 0 mm² | im Steg liegen alle Leitungen außerhalb |
 | Fußplatine | [`fussplatine/`](fussplatine/fussplatine-schaltplan.pdf), Lötflächen für die Litzen am rechten Rand | dahinter liegt keine Zelle, nur dort passen die Litzen durch |
@@ -169,7 +170,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | Ladepfad bei 0,5 A | 4,75 V am Kontakt ergeben mindestens 4,57 V an VBUS |
 | Verpolung am Kontakt | **nicht abgesichert:** Die TVS begrenzt auf rund −0,8 V, der MAX40200 verträgt −0,3 V. Schutz nur durch Magnete und Erkennung im Dock |
 
-**Fertigung:** JLCPCB Standard, 2 Lagen, **0,8 mm**, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,15 mm, Bohrung 0,3 mm. MAX40200 und die drei Mill-Max 1944 führt LCSC nicht im Original, sie kommen von DigiKey und werden von Hand gelötet. EVQ-P7A01P war bei LCSC nicht auf Lager. Drehung von U1, Q1, D1 bis D3, J1 und SW4 in der Vorschau prüfen, bei der LED die Kathode.
+**Fertigung:** JLCPCB Standard, 2 Lagen, **0,8 mm**, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,15 mm, Bohrung 0,3 mm. MAX40200 und die drei Mill-Max 1944 führt LCSC nicht im Original, sie kommen von DigiKey und werden von Hand gelötet. EVQ-P7A01P war bei LCSC nicht auf Lager. Die Bestückungsliste enthält die Drehung für die Nulllage der LCSC-Footprints: gegenüber KiCad D1 und Q1 +180°, U1 +270°. Trotzdem U1, Q1, D1 bis D3, J1 und SW4 in der Vorschau prüfen.
 
 | Prüfung (22.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
 |---|---|---|
