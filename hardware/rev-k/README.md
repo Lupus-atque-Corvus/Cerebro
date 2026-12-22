@@ -113,7 +113,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 
 ## 4. Zusatzplatine
 
-Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern. Stecker und Adernquerschnitt legt der Schaltplan fest. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
+Gezeichnet in [`zusatzplatine/`](zusatzplatine/zusatzplatine-schaltplan.pdf) (Stand K1, nicht gebaut). Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern, dazu ein zweites GND. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
 
 ```
 J1  1 GPIO1  ── HOCH gegen GND
@@ -138,6 +138,43 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | Wecken | VBUS-Impuls auf GPIO2 | GPIO43 kann nicht wecken. Die Firmware verwirft RUNTER, wenn gleichzeitig VBUS erscheint |
 | Regeln aus `CLAUDE.md` | Motor nie während einer Aufnahme, LED bei jeder Aufnahme an | setzt die Firmware durch. LED an GPIO44 flackert beim Start nicht (Issue #7) |
 | I²C | keine Pull-ups | das Board hat 4,7 kΩ |
+
+**Kabel, Stecker J1 der Zusatzplatine, Pin 1 unten (Seite der Antenne):**
+
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| VBUS (C33) | GND | GPIO44 | GPIO3 | SDA | SCL | 3V3 | GND | GPIO43 | GPIO2 | GPIO1 | Key2 Pin 2 |
+
+**Abweichungen und Festlegungen aus dem Layout**
+
+| Punkt | Festlegung | Grund |
+|---|---|---|
+| Stecker | Hirose DF52-12S-0.8H, 1,75 mm hoch, 1,2 A je Kontakt bei AWG 28 [D] | JST SH ist 2,96 mm hoch (KiCad-Modell), über dem ESP32 sind nur 2,72 mm frei [S]. Gegenstück DF52-12P-0.8C mit fertig gecrimpten Litzen DF52-2832PF1571-28A9-300. Nur 20 Steckzyklen [D] |
+| Gate-Schutz | zusätzliche Diode 1N4148WS vom Gate nach GND | ohne sie liegen beim Wegfall von VBUS rund −5 V am Gate (erlaubt ±12 V), und der nächste Weckimpuls fiele kürzer aus |
+| VDD des DRV2605L | 1 µF statt 0,1 µF | verlangt das Datenblatt [D] |
+| Schieber | Hebel zur USB-C-Buchse = EIN | Kontakt 2-3 geschlossen [D], am Teil prüfen |
+| Bestückung | alles auf der Seite zur Hauptplatine, Lötflächen für Litzen und Testpunkte auf der Rückseite | kleinste Luft zur Hauptplatine 0,65 mm (Haptiktreiber über der microSD) [R]. Vom STEP der Platine gegen `bauraum.py` geprüft, keine Kollision |
+| Antenne | kein Kupfer in der Sperrzone, beide Lagen nachgerechnet: 0 mm² | im Steg liegen alle Leitungen außerhalb |
+| Fußplatine | [`fussplatine/`](fussplatine/fussplatine-schaltplan.pdf), Lötflächen für die Litzen am rechten Rand | dahinter liegt keine Zelle, nur dort passen die Litzen durch |
+
+**Nachgerechnet [R]**
+
+| Wert | Ergebnis |
+|---|---|
+| LED-Strom | 4,1 mA, Grenzen 2,4 bis 4,8 mA |
+| Teiler an GPIO43 | 3,21 V bei 5,0 V, 3,54 V bei 5,5 V (Grenze 3,6 V), 2,83 V bei 4,4 V (HIGH ab 2,48 V) |
+| GPIO43 beim Booten HIGH | hebt VBUS nur auf 0,30 V |
+| Weckimpuls an GPIO2 | 0,12 bis 0,20 s LOW, je nach Schwelle des AO3400A |
+| Gate beim Wegfall von VBUS | höchstens −0,7 V |
+| Ladepfad bei 0,5 A | 4,75 V am Kontakt ergeben mindestens 4,57 V an VBUS |
+| Verpolung am Kontakt | **nicht abgesichert:** Die TVS begrenzt auf rund −0,8 V, der MAX40200 verträgt −0,3 V. Schutz nur durch Magnete und Erkennung im Dock |
+
+**Fertigung:** JLCPCB Standard, 2 Lagen, **0,8 mm**, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,15 mm, Bohrung 0,3 mm. MAX40200 und die drei Mill-Max 1944 führt LCSC nicht im Original, sie kommen von DigiKey und werden von Hand gelötet. EVQ-P7A01P war bei LCSC nicht auf Lager. Drehung von U1, Q1, D1 bis D3, J1 und SW4 in der Vorschau prüfen, bei der LED die Kathode.
+
+| Prüfung (22.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
+|---|---|---|
+| ERC | 0 Fehler, 0 Warnungen | 0 Fehler, 0 Warnungen |
+| DRC mit `--schematic-parity --refill-zones` | 0 Fehler, 0 Warnungen, 0 offene Verbindungen, 0 Abweichungen | gleich |
 
 **Vor dem Anstecken** muss die Firmware auf diese Belegung umgestellt sein. Die heutige hält GPIO44 LOW (LED dauernd an) und treibt GPIO43 gegen den Teiler.
 
@@ -202,6 +239,8 @@ Mit Strom:
 | Pfad | Inhalt |
 |---|---|
 | `cad/bauraum.py` | Bauraumstudie. Exit-Code 1 bei Kollision in einer nicht verworfenen Variante. `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder |
+| `zusatzplatine/` | KiCad-Projekt, Schaltplan als PDF, Bilder, Stückliste, STEP. `fertigung/`: Gerber und Bestückungsliste |
+| `fussplatine/` | dasselbe für die Fußplatine, ohne Bestückungsliste (alles von Hand) |
 | `bilder/` | Vorderansicht und Schnitt der Varianten A und C |
 
 ```
