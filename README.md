@@ -61,7 +61,7 @@ Kein Funk während der Aufnahme: Beginnt eine, geht das WLAN sofort aus. Die Sta
 | Basis | Waveshare ESP32-S3-ePaper-1.54 (S/W, V2) bzw. 1.54G, Variante mit Akkuanschluss |
 | Prozessor | ESP32-S3-PICO-1-N8R8, 2 × Xtensa LX7 bis 240 MHz, 8 MB Flash, 8 MB PSRAM |
 | Funk | WLAN 2,4 GHz, Bluetooth 5 LE |
-| Anzeige | 1,54" E-Paper, 200 × 200 px; Oberfläche nur Schwarz und Weiß |
+| Anzeige | 2,9" E-Paper GDEY029T94, 128 × 296 px hochkant, Schwarz/Weiß (Umbau, am Panel noch nicht geprüft); bis v0.2.0 das 1,54"-Panel des Boards |
 | Audio | Codec ES8311, MEMS-Mikrofon, Lautsprecher über NS4150B |
 | Speicher | microSD (1-Bit-SDMMC) |
 | Sensoren | Echtzeituhr PCF85063, Temperatur und Feuchte SHTC3 |

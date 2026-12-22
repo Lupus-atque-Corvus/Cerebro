@@ -1,5 +1,7 @@
 # Display: Auswertung der Unterlagen zum SSD2681
 
+**Altes Panel.** Nachfolger ist das GDEY029T94 (`display-gdey029t94.md`). Der Treiber fällt mit Rev K weg, sobald das neue Panel am Board läuft.
+
 Stand 17.12.2026. Verbaut ist laut Aufdruck das Panel GDEM0154F61H von Good Display (200 × 200, Schwarz/Weiß/Gelb/Rot) mit dem Controller SSD2681, bestätigt von Traum am 12.12.2026. Das Waveshare-Datenblatt des Boards nennt dagegen den JD79660AA. Diese Datei fasst zusammen, was die Unterlagen zum SSD2681 sagen und was davon für Treiber und Messreihe (Auftrag Display, Teil 1 und 3) gilt.
 
 Alle Angaben stammen aus den Quellen am Ende. Texte und Abbildungen der Herstellerdokumente stehen nicht im Repository, sie sind nur verlinkt. Was nur am Board zu klären ist, steht unter „Offen“.
