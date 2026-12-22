@@ -50,7 +50,10 @@ pub fn run(root: &Path) -> (usize, Vec<String>) {
     let Ok(days) = fs::read_dir(root.join("aufnahmen")) else {
         return (0, Vec::new());
     };
-    let ids: BTreeSet<(PathBuf, String)> = days
+    // `extend` statt `collect`: Das sortiert ab 21 Einträgen mit 4 KB auf dem Stapel, und der
+    // Haupttask hat nur 8 KB.
+    let mut ids: BTreeSet<(PathBuf, String)> = BTreeSet::new();
+    let found = days
         .flatten()
         .filter_map(|day| fs::read_dir(day.path()).ok())
         .flat_map(|files| files.flatten())
@@ -62,8 +65,8 @@ pub fn run(root: &Path) -> (usize, Vec<String>) {
             // Lässt nur Kennungen durch, also nicht `<id>.einordnung`.
             recording_start(id)?;
             Some((file.path().parent()?.to_owned(), id.to_owned()))
-        })
-        .collect();
+        });
+    ids.extend(found);
     let (mut repaired, mut errors) = (0, Vec::new());
     for (dir, id) in ids {
         match repair(&dir, &id) {

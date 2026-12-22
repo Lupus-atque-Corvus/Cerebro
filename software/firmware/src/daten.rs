@@ -35,7 +35,8 @@ pub fn load_entries() -> Vec<Entry> {
         .map(|f| f.path())
         .filter(|p| p.to_str().is_some_and(|s| s.ends_with(".einordnung.json")))
         .collect();
-    files.sort();
+    // Nicht `sort`: Das legt ab 21 Einträgen 4 KB auf den Stapel (Haupttask: 8 KB).
+    files.sort_unstable();
     for path in files {
         let Some(stem) = path
             .to_str()
