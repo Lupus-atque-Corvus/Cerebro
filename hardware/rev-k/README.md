@@ -43,7 +43,7 @@ Schaltplan- und Maßdatei des 1.54G sind bytegleich mit denen des S/W-Boards (SH
 
 ## 2. Bauraum und Varianten
 
-Das Panel ist 36,7 × 79 mm groß, die Hauptplatine 34 × 47,8 mm. Die 14,4 mm lange Flexleitung legt die Lage fest: Die Hauptplatine sitzt oben, das Panel steht unten 36 mm über. Dahinter liegt der Akku.
+Das Panel ist 36,7 × 79 mm groß, die Hauptplatine 34 × 47,8 mm. Die 14,4 mm lange Flexleitung legt die Lage fest: Die Hauptplatine sitzt oben, das Panel steht unten 36,6 mm über. Es sitzt 0,5 mm tiefer als das alte Panel, sonst reicht die Leitung nicht sicher auf die Kontakte von J10. Dahinter liegt der Akku.
 
 **Warum USB-C nach oben zeigt:** Die Seite mit den Anschlüssen für die Tasten liegt dann rechts am Daumen, das Mikrofon oben und nicht in der Handfläche, die Antenne über der Hand, die Dock-Kontakte unten weit weg von Antenne und Lautsprecher.
 
@@ -53,8 +53,8 @@ Rechenmodell: `cad/bauraum.py` mit Kollisionsprüfung, Wänden (vorn 1,4, hinten
 |---|---|---|---|---|---|---|---|
 | A: Zusatzplatine auf J1 gesteckt | 41,3 × 91,2 × 19,2 | 72 cm³ | 1050 mAh [D] | rund 10 Tage | stecken, zwei Litzen | gering | nicht gewählt, Rückfall |
 | **C: J1 entfernt, Zusatzplatine mit Kabel** | **41,3 × 92,7 × 14,4** | **55 cm³** | **900 mAh** [H] | rund 8 bis 9 Tage | J1 entfernen, 11 Adern löten, Stecker an der Zusatzplatine | mittel | **gewählt** |
-| D: Akku hinter der Platine (wie Rev J) | 41,3 × 89,5 × 19,2 | 71 cm³ | 500 mAh | – | – | – | verworfen: halber Akku bei gleicher Größe, reale Zelle kollidiert |
-| E: flacher Akku hinter allem | 41,3 × 89,5 × 27,6 | 102 cm³ | 2100 mAh [D] | – | – | – | verworfen: Akku liegt über der Antenne |
+| D: Akku hinter der Platine (wie Rev J) | 41,3 × 90,0 × 19,2 | 72 cm³ | 500 mAh | – | – | – | verworfen: halber Akku bei gleicher Größe, reale Zelle kollidiert |
+| E: flacher Akku hinter allem | 41,3 × 90,0 × 27,6 | 103 cm³ | 2100 mAh [D] | – | – | – | verworfen: Akku liegt über der Antenne |
 
 Laufzeit gerechnet mit 30 min Aufnahme und 5 min WLAN am Tag, 80 % nutzbarer Kapazität und der Einschaltlösung aus Abschnitt 4. Ohne Messung.
 
@@ -108,7 +108,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 - Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (38 mm über der Unterkante).
 - Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
 - **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
-- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 95 mm Höhe über dem Tisch braucht das 90 mm breite Dock zusammen mit dem Gerät 374 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 400 g [R].
+- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 95 mm Höhe über dem Tisch braucht das 90 mm breite Dock zusammen mit dem Gerät 378 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 400 g [R]. Das sind nur 6 % Reserve: Fertiges Dock wiegen und ausprobieren.
 - **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
@@ -247,17 +247,17 @@ Mit Strom:
 |---|---|---|---|
 | 1 | Lautsprecher: Länge, Breite, Dicke, Kabel | 15 × 11 × 3,5 mm, **nur Platzhalter** | `LAUTSPRECHER` |
 | 2 | Zelle mit Schutzplatine, Lage der Kabel | 37,5 × 31 × 8,5 mm | `ZELLE`, dazu `cell` in `bauraum.py` |
-| 3 | Panel: Breite, Höhe, Dicke, Faltung der Flexleitung | Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius | `DISPLAY` in `bauraum.py`, `FLEX_R` |
+| 3 | Panel: Breite, Höhe, Dicke, Länge und Faltung der Flexleitung, Einstecktiefe in J10 | 14,4 mm lang [D], Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius. Spitze im ungünstigsten Fall 0,4 mm auf den Kontakten [R] | `PANEL_Y0` in `bauraum.py`, `FLEX_L`, `FLEX_R` |
 | 4 | Hauptplatine: Höhe aller Teile auf der Displayseite und an der Unterkante | Träger liegt dort an | `traeger()` |
-| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell | `deckel()` |
+| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell. Über der Buchse sind 1,2 mm frei | `deckel()` |
 | 6 | Schallöffnung des Mikrofons | x 26,3, Oberseite des Teils „MIC“. Quelle: STEP von Waveshare, nicht im Repository | `MIKRO` |
 | 7 | Löcher der Hauptplatine: Lage und Durchmesser | 4 × 2,1 mm | `LOECHER` |
-| 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | x 36,5; y −5,1; y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |
+| 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | Stößel x 36,5; Hebel y −5,1 und x 28,1; LED y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |
 | 9 | Stecker des eigenen USB-C-Kabels: Breite und Dicke der Umspritzung | Öffnungen im Gerät und im Dock | `frontschale()`, `kabelkanal()` |
 | 10 | Motor mit Klebeband | 12 × 4 × 4,35 mm | `LRA` |
-| 11 | Dicke von Schaum, Klebefilm und Silikon | Display 0,2; Kleber 0,05; Membran 0,3 mm | `KLEBER`, `MEMBRAN_T` |
+| 11 | Dicke von Schaum, Klebefilm und Silikon | Display 0,2; Kleber 0,05; Membran 0,2 mm | `KLEBER`, `MEMBRAN_T` |
 
-Zuerst nur Schieberkappe, Tasten und Frontschale drucken und das Spiel prüfen (0,1 mm je Seite, Tasten 0,15 mm). Zum Ausgleich des Tastenspiels Silikon in 0,2 und 0,5 mm bereitlegen.
+Zuerst nur Schieberkappe, Tasten und Frontschale drucken und das Spiel prüfen (0,15 mm je Seite, Tasten 0,2 mm). SLS streut um 0,2 bis 0,3 mm [A], deshalb Silikon in 0,2 und 0,5 mm bereitlegen: Die Kappe soll ohne Luft außen anliegen und der Taster darf ohne Druck nicht geschaltet sein.
 
 ## 9. Dateien
 
@@ -265,7 +265,7 @@ Zuerst nur Schieberkappe, Tasten und Frontschale drucken und das Spiel prüfen (
 |---|---|
 | `cad/bauraum.py` | Bauraumstudie. Exit-Code 1 bei Kollision in einer nicht verworfenen Variante. `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder |
 | `cad/gehaeuse.py` | Gehäuse und Dock, alle Maße als Parameter. Schreibt STEP und STL nach `cad/export/` |
-| `cad/pruefen.py` | Kollision mit den echten Platinen, Montageweg, Tasten, Abstände, Dock, Gewinde, Wandstärken. Rund eine Minute, Exit-Code 1 bei Verletzung. `NAME=WERT` ändert ein Maß für einen Lauf |
+| `cad/pruefen.py` | Kollision mit Zusatz-, Fuß- und Dockplatine aus KiCad und mit Hüllquadern der Hauptplatine, Montageweg, Tasten, Abstände, Dock, Gewinde, Wandstärken. Rund zwei Minuten, Exit-Code 1 bei Verletzung. Kabel, Litzen und Stecker sind nicht im Modell. `NAME=WERT` ändert ein Maß für einen Lauf |
 | `cad/bilder.py` | zeichnet die Bilder von Gehäuse und Dock |
 | `cad/export/` | Druckteile, dazu Scheibe und Lichtleiter |
 | `zusatzplatine/` | KiCad-Projekt, Schaltplan als PDF, Bilder, Stückliste, STEP. `fertigung/`: Gerber und Bestückungsliste |
@@ -291,18 +291,18 @@ python -m venv .venv && .venv/Scripts/pip install cadquery matplotlib
 
 ![Gerät im Dock](bilder/dock_geraet.png)
 
-Bild: [Schnitt durch das Dock](bilder/dock_schnitt.png).
+Bild: [Schnitt durch das Dock](bilder/dock_schnitt.png). Weiße Stellen in den Schnitten sind freier Raum: Man sieht durch USB-Öffnung, Kartenschlitz, Mikrofonloch und Schieberschlitz nach außen.
 
-Zwei Schalen aus SLS PA12, 41,3 × 92,95 × 14,35 mm. Innen hält ein gedruckter Träger Display und Platinen.
+Zwei Schalen aus SLS PA12, 41,3 × 92,95 × 14,35 mm, über den Rand um REC 42,1 mm breit. Innen hält ein gedruckter Träger Display und Platinen.
 
 | Punkt | Lösung | Grund |
 |---|---|---|
 | Höhe | 0,25 mm mehr als im Konzept | sonst liegt der Schieberhebel nur 0,4 statt 0,6 mm versenkt |
 | Öffnen | eine Schraube M2 × 8 in der Nut hinten rechts, oben Zungen, seitlich Rasten | Akku tauschbar |
 | Akku | klebt mit ablösbaren Streifen am Deckel, nach vorn 1,3 mm Luft | quillt frei, ohne auf das Display zu drücken |
-| LED | Lichtleiter Ø 1,6 mm in der REC-Kappe | die LED der Zusatzplatine liegt hinter der 15 mm langen Kappe, nicht darunter |
-| Tasten | Bund innen hält die Kappe, Silikon 0,3 mm dahinter dichtet | der Bund ist zu groß für die Öffnung. Gegen Spritzwasser gedacht, nicht geprüft |
-| Zusatzplatine | liegt auf dem Träger, Rippen am Deckel halten sie | sie hat keine Befestigungslöcher |
+| LED | Lichtleiter Ø 1,5 mm in der REC-Kappe | die LED der Zusatzplatine liegt hinter der 15 mm langen Kappe, nicht darunter |
+| Tasten | Bund innen hält die Kappe, Silikon 0,2 mm dahinter dichtet | der Bund ist zu groß für die Öffnung. Gegen Spritzwasser gedacht, nicht geprüft |
+| Zusatzplatine | liegt auf dem Träger, Rippen am Deckel halten sie über dünnes Schaumband (0,2 mm Luft) | sie hat keine Befestigungslöcher, und gedruckte Rippen allein klemmen oder klappern |
 | Ladekontakte | in Schlitzen der Bodenwand, vom Deckel verschlossen | die Wand nimmt die Kraft der Federstifte auf, nicht die Lötstelle |
 | Öse | zwei Löcher mit 2,6 mm Steg oben links am Deckel | **nur mit Schnur mit Sollbruch-Verbinder tragen**, sonst Gefahr am Hals |
 
@@ -312,9 +312,9 @@ Zwei Schalen aus SLS PA12, 41,3 × 92,95 × 14,35 mm. Innen hält ein gedruckter
 
 1. Platinen fertig löten und ohne Gehäuse testen, danach USB und Akku ab.
 2. Scheibe von vorn einkleben. Magnete einkleben, die beiden gegensinnig. **Vor dem Kleben am Dock prüfen, dass sie sich anziehen.**
-3. Schieberkappe einlegen, Tastenkappen von innen einsetzen, Lichtleiter in REC, Silikon darüber kleben.
-4. Schaumrahmen und Display an den Träger, Flexleitung ohne Knick falten und anstecken. Hauptplatine unter die Haken schieben, oben zwei Schrauben M2 × 3.
-5. Zusatzplatine auf den Träger legen, Kabel stecken. Alles gerade von hinten in die Frontschale setzen, der Schieberhebel greift in die Kappe. Erst danach den Motor rechts an die Wand kleben, sonst passt das Display nicht hinein.
+3. Schieberkappe einlegen, Tastenkappen von innen einsetzen, Lichtleiter in REC kleben (Bohrung vorher mit 1,6 mm aufreiben), Silikon darüber kleben.
+4. Hauptplatine von hinten unter die Haken des Trägers schieben, oben zwei Schrauben M2 × 3 (Zylinderkopf, höchstens 3,8 × 1,3 mm). Display vor dem Träger **senkrecht hochstellen**, Flexleitung durch das Fenster bis zum Anschlag in J10 stecken, Verschluss schließen. Erst dann das Display ohne Knick nach unten klappen und ankleben: Danach ist der Verschluss verdeckt. Schaumrahmen auf die Vorderseite.
+5. Kabel stecken, dann die Zusatzplatine auf den Träger legen, der Stecker liegt innen. Bis an die Anschläge links schieben, Spiel dort mit Klebeband ausgleichen. Alles gerade von hinten in die Frontschale setzen, der Schieberhebel greift in die Kappe. Erst danach den Motor rechts an die Wand kleben, sonst passt das Display nicht hinein.
 6. Fußplatine mit den Kontakten von hinten in die Schlitze schieben, Lautsprecher einsetzen.
 7. Polarität an J6 messen (Pin 1 = VBAT, Pin 2 = GND). Zelle auf den Deckel kleben, zuletzt anstecken. Keine Litze zwischen Zelle und Display.
 8. Deckel oben einhängen, zuschwenken, einrasten, Schraube handfest anziehen. Lässt er sich nicht leicht schließen, wieder öffnen.

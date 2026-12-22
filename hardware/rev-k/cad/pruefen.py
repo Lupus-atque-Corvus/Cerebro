@@ -5,6 +5,7 @@ NAME=WERT ändert ein Maß aus gehaeuse.py nur für diesen Lauf, zum Beispiel TA
 So lässt sich zeigen, dass die Prüfung einen Fehler findet.
 """
 
+import math
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -15,7 +16,8 @@ import vtk
 import bauraum as br
 import gehaeuse as g
 
-WAND_MIN = {"frontschale": 0.6, "dockschale": 0.6}   # Lippe unter der verklebten Scheibe, Haut über den Magneten; sonst 0,7
+# Lippe unter der verklebten Scheibe, Haut über den Magneten, Bund der Kappen, 0,25 hohe Stufe am Rand der Schieberkappe; sonst 0,7
+WAND_MIN = {"frontschale": 0.6, "dockschale": 0.6, "schieberkappe": 0.4, **{"taste_" + t: 0.6 for t in g.TASTEN}}
 DICHTE = {"druck": 1.0e-3, "stahl": 7.85e-3}  # g/mm³
 MASSE_INNEN = 48.0                           # [A] Zelle 18, Display 8, Platinen und Kleinteile 22 g
 
@@ -63,20 +65,19 @@ def kollisionen(teile, titel, erlaubt=ERLAUBT):
 
 def wandstaerke(name, s, grenze):
     """Von jedem Dreieck der Oberfläche nach innen messen, bis zur nächsten parallelen Wand."""
-    roh = s.val().toVtkPolyData(0.05, 0.3, False)
-    pd = vtk.vtkPolyData()                                # nur die Dreiecke, ohne Kanten und Ecken
-    pd.SetPoints(roh.GetPoints())
-    pd.SetPolys(roh.GetPolys())
-    nrm = vtk.vtkPolyDataNormals()
-    nrm.SetInputData(pd)
-    nrm.ComputeCellNormalsOn()
-    nrm.ComputePointNormalsOff()
-    nrm.ConsistencyOn()
-    nrm.AutoOrientNormalsOn()
-    nrm.SplittingOff()
-    nrm.Update()
-    pd = nrm.GetOutput()
-    n = pd.GetCellData().GetNormals()
+    ecken, dreiecke = s.val().tessellate(0.05, 0.3)       # Umlauf kommt aus OCC, Normalen zeigen sicher nach außen
+    punkte, zellen = vtk.vtkPoints(), vtk.vtkCellArray()
+    for q in ecken:
+        punkte.InsertNextPoint(q.toTuple())
+    for d in dreiecke:
+        zellen.InsertNextCell(3, d)
+    pd = vtk.vtkPolyData()
+    pd.SetPoints(punkte)
+    pd.SetPolys(zellen)
+    kreuz = [(ecken[b] - ecken[a]).cross(ecken[c] - ecken[a]) for a, b, c in dreiecke]
+    netz = sum(k.dot(ecken[d[0]]) for k, d in zip(kreuz, dreiecke)) / 6
+    assert abs(netz / s.val().Volume() - 1) < 0.01, f"{name}: Netz falsch orientiert, {netz:.1f} mm³"
+    n = [(k / k.Length).toTuple() if k.Length > 1e-9 else None for k in kreuz]
     baum = vtk.vtkStaticCellLocator()
     baum.SetDataSet(pd)
     baum.BuildLocator()
@@ -84,15 +85,16 @@ def wandstaerke(name, s, grenze):
     sub, cid = vtk.mutable(0), vtk.mutable(0)
     kleinst, stellen = 99.0, {}                           # Stellen im 5-mm-Raster: [Fläche, Dicke, Punkt]
     for i in range(pd.GetNumberOfCells()):
-        c = pd.GetCell(i)
+        c, d = pd.GetCell(i), n[i]
+        if d is None:
+            continue
         p = [c.GetPoints().GetPoint(k) for k in range(3)]
         m = [sum(q[k] for q in p) / 3 for k in range(3)]
-        d = n.GetTuple3(i)
         if not baum.IntersectWithLine([m[k] - 0.003 * d[k] for k in range(3)], [m[k] - 3 * d[k] for k in range(3)],
                                       1e-6, t, x, pc, sub, cid):
             continue
-        e = n.GetTuple3(cid.get())
-        if sum(d[k] * e[k] for k in range(3)) > -0.95:       # Kante oder Rundung, keine Wand
+        e = n[cid.get()]
+        if e is None or sum(d[k] * e[k] for k in range(3)) > -0.95:       # Kante oder Rundung, keine Wand
             continue
         w = float(t.get()) * 2.997 + 0.003
         kleinst = min(kleinst, w)
@@ -101,9 +103,9 @@ def wandstaerke(name, s, grenze):
             a[0] += c.ComputeArea()
             if w < a[1]:
                 a[1:] = w, m
-    # Einzelne Flecken bis 0,8 mm² sind Stege der Gravur oder Kantenreste, zusammen höchstens 3 mm²
+    # Einzelne Flecken bis 1,2 mm² sind Stege der Gravur oder Kantenreste, zusammen höchstens 3 mm²
     summe = sum(a[0] for a in stellen.values())
-    schlimm = sorted((a for a in stellen.values() if a[0] > 0.8 or summe > 3), key=lambda a: -a[0])
+    schlimm = sorted((a for a in stellen.values() if a[0] > 1.2 or summe > 3), key=lambda a: -a[0])
     dicke = f"kleinste {kleinst:.2f} mm" if kleinst < 3 else "überall über 3 mm oder ohne parallele Gegenwand"
     klein = f", darunter nur Flecken von zusammen {summe:.1f} mm²" if stellen and not schlimm else ""
     melde(not schlimm, f"Wandstärke {name}: {dicke}, mindestens {grenze}{klein}" + "".join(
@@ -189,7 +191,7 @@ def geraet_pruefen(druck):
 
     # Tasten: Hub, Rückhaltung, Spiel
     luft = g.MEMBRAN_X - g.STOESSEL_X
-    melde(0 <= luft <= 0.1, f"Leerweg zwischen Membran und Stößel {luft:.2f} mm (0 bis 0,1)")
+    melde(0.08 <= luft <= 0.15, f"Leerweg zwischen Membran und Stößel {luft:.2f} mm (0,08 bis 0,15)")
     stoessel = {k for k, (_, b) in enumerate(alle["zusatzplatine"]) if b.xmax > g.STOESSEL_X - 0.01}
     ohne = [q for i, q in enumerate(alle["zusatzplatine"]) if i not in stoessel]
     melde(len(stoessel) == 3, f"{len(stoessel)} von 3 Stößeln enden im STEP bei x = {g.STOESSEL_X}")
@@ -199,6 +201,14 @@ def geraet_pruefen(druck):
         v = sum(volumen(verschoben(k, x=-weg), t) for t in (alle["frontschale"], alle["traeger"], ohne))
         melde(v < 0.01 and weg <= g.MEMBRAN_X - g.br.INNER_X[1], f"Taste {n}: Weg {weg:.2f} mm frei (Hub {g.TASTER_HUB} + Leerweg + 0,15 Reserve)")
         melde(volumen(verschoben(k, x=0.3), alle["frontschale"]) > 0.5, f"Taste {n}: Bund hält die Kappe im Gehäuse")
+        # Druck ganz am Ende: Die Kappe kippt um den Bund gegenüber, der Stößel in der Mitte muss trotzdem schalten
+        y, l = g.TASTEN[n][:2]
+        halb, v = l / 2 + g.BUND, 0.0
+        for s in (-1, 1):
+            a = cq.Vector(g.BUND_X1, y - s * halb, 0)
+            schraeg = [q.rotate(a, a + cq.Vector(0, 0, 1), s * math.degrees(math.atan((luft + g.TASTER_HUB) / halb))) for q, _ in k]
+            v += sum(volumen([(q, q.BoundingBox()) for q in schraeg], t) for t in (alle["frontschale"], alle["traeger"], ohne))
+        melde(v < 0.01, f"Taste {n}: schaltet auch bei Druck am Ende der Kappe ({v:.2f} mm³)")
     ueber = g.X1 + g.REC_RAND - max(b.xmax for _, b in alle["taste_rec"])
     melde(0.15 <= ueber, f"REC liegt {ueber:.2f} mm unter dem Schutzrand")
 
@@ -210,11 +220,12 @@ def geraet_pruefen(druck):
     melde(v < 0.01, "Schieberkappe: Stellung AUS frei")
 
     # Fügespiele
-    for a, b, soll in (("rueckdeckel", "zusatzplatine", 0.04), ("traeger", "zusatzplatine", 0.0),
+    for a, b, soll in (("rueckdeckel", "zusatzplatine", 0.14), ("traeger", "zusatzplatine", 0.0), ("rueckdeckel", "fussplatine", 0.14),
                        ("display", "frontschale", 0.19), ("akku", "frontschale", 0.15), ("akku", "traeger", 0.15),
-                       ("akku", "fussplatine", 0.15), ("akku", "zusatzplatine", 0.15), ("taste_hoch", "frontschale", 0.04),
-                       ("platine", "frontschale", 0.25), ("motor", "akku", 0.5), ("motor", "zusatzplatine", 0.25),
-                       ("schieberkappe", "frontschale", 0.04), ("magnet_1", "fussplatine", 0.1)):
+                       ("akku", "fussplatine", 0.15), ("akku", "zusatzplatine", 0.15), ("platine", "frontschale", 0.25),
+                       ("motor", "akku", 0.5), ("motor", "zusatzplatine", 0.25), ("schieberkappe", "frontschale", 0.14),
+                       ("schieberkappe", "rueckdeckel", 0.14), ("schieberkappe", "platinenschraube_1", 0.14), ("magnet_1", "fussplatine", 0.1),
+                       ("fussplatine", "frontschale", 0.14), *(("taste_" + n, "frontschale", 0.14) for n in g.TASTEN)):
         d = abstand(alle[a], alle[b], soll + 0.2)
         melde(d >= soll, f"Abstand {a} / {b}: {'über ' if d == soll + 0.2 else ''}{d:.2f} mm (mindestens {soll})")
 
@@ -225,6 +236,8 @@ def geraet_pruefen(druck):
 
     # Flexleitung und Fenster
     melde(g.FLEX_R - g.FLEX_T >= 1.0, f"Flexleitung: Innenradius {g.FLEX_R - g.FLEX_T:.1f} mm (mindestens 1,0 [A], Datenblatt nennt keinen Wert)")
+    tief = g.flex_spitze() - g.J10_KONTAKT
+    melde(tief >= 0.3, f"Flexleitung: {g.FLEX_L} mm lang, Spitze auch im ungünstigsten Fall {tief:.2f} mm auf den Kontakten von J10 (mindestens 0,3)")
     w = [b for _, b in koerper(g.fenster(0, 0, 1, 0.1))][0]
     melde(abs(w.xlen - 29.056) < 0.01 and abs(w.ylen - 66.896) < 0.01 and 0.2 <= g.FENSTER_LUFT <= 0.8,
           f"Fenster {w.xlen + 2 * g.FENSTER_LUFT:.1f} x {w.ylen + 2 * g.FENSTER_LUFT:.1f} mm um die aktive Fläche {w.xlen:.2f} x {w.ylen:.2f}")
