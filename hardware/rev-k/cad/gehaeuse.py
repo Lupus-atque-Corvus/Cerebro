@@ -81,8 +81,8 @@ KONTAKT_Z = 1.6
 MAGNETE = (8.0, 27.0)                        # [F] symmetrisch zur Mitte 17,5
 MAGNET_HAUT = 0.85                           # [F] Wand zwischen Magnet und Unterkante
 FUSS_Y = br.db_parts(V)["fussplatine"][2]
-NUT_X, NUT_B, NUT_Y, NUT_Z = 34.6, 4.4, 72.0, 6.85   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
-SCHRAUBE = (NUT_X, 82.2)                     # [F] M2 x 8 Senkkopf, A2
+NUT_X, NUT_B, NUT_Y, NUT_Z = 34.3, 3.8, 72.0, 6.85   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
+SCHRAUBE = (NUT_X, 81.9)                     # [F] M2 x 8 Senkkopf, A2
 
 # --- Dock ---
 NEIGUNG = 15.0
@@ -192,7 +192,7 @@ def frontschale():
     my = Y1 - MAGNET_HAUT - MAGNET_T
     s = fuse(s, box(10.4, 24.6, YI1 - 0.25, YI1 + 0.1, ZI0, NAHT),
              *(cyl(x, my, KONTAKT_Z, MAGNET_D / 2 + 0.8, YI1 - my + 0.1, "Y") for x in MAGNETE),
-             cyl(*SCHRAUBE, ZI0 - 0.1, 1.85, 4.7 - ZI0 + 0.1),
+             cyl(*SCHRAUBE, ZI0 - 0.1, 1.75, 4.7 - ZI0 + 0.1),
              box(SCHRAUBE[0], XI1 + 0.1, SCHRAUBE[1] - 0.5, SCHRAUBE[1] + 0.5, ZI0 - 0.1, 4.0))
     weg = []
     for x in KONTAKTE:
@@ -278,7 +278,7 @@ def deckel():
     zu += [q.intersect(ecke) for q in (box(31.2, 50, NUT_Y - 1.1, 99, NUT_Z - 1.2, o), cyl(*SCHRAUBE, 4.75, 1.9, 2))]
     zu.append(box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o))
     weg = [rbox(NUT_X - n, NUT_X + n, NUT_Y, Y1 + 5, NUT_Z, 20, 1.5), cyl(*SCHRAUBE, 0, 1.1, 20),
-           cone((*SCHRAUBE, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
+           cyl(*SCHRAUBE, NUT_Z, 2.0, 5), cone((*SCHRAUBE, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
 
     # Öse: zwei Löcher mit Steg, Bodenplatte innen dicht
     zu.append(box(0.1, 8.5, -2.7, 1.3, 4.55, o))
@@ -299,6 +299,7 @@ def traeger():
             box(2, 32, 21, 40, o - 0.6, 9), box(25.0, 27.6, -4.2, -2.4, o - 0.7, 9))
     t = fuse(t, box(a, 8.5, -4.1, 0.6, ZI0 + 0.05, u + 0.1).edges("|Z").edges("<X").edges("<Y").fillet(0.9),
              box(25.2, b, -4.1, 0.6, ZI0 + 0.05, u + 0.1).edges("|Z").edges(">X").edges("<Y").fillet(0.9),
+             box(8.4, 25.3, -1.5, -0.7, ZI0 + 0.05, -1.8),              # verdeckt die Flexleitung in der USB-Öffnung
              box(30.35, b, 43.6, 57.0, u, -1.2))
     t = t.cut(box(25.2, 34.0, -1.0, 0.7, -2.6, 9))
     for x0, x1 in ((1.0, 5.5), (28.5, 33.0)):             # Haken über der Unterkante der Hauptplatine
@@ -449,7 +450,7 @@ def dockplatine():
 
 
 PLATTE_LOECHER = [(17.5 + sx * 17, KONTAKT_Z + z) for sx in (-1, 1) for z in (22.0, -6.0)]
-BODEN_SCHRAUBEN = ((2.0, -14.4), (33.0, -14.4), (2.0, 39.0), (33.0, 39.0))
+BODEN_SCHRAUBEN = ((-11.5, -15.0), (46.5, -15.0), (2.0, 39.0), (33.0, 39.0))   # vorn neben der Platine, vor dem Stahl
 FUSS_X = DOCK_B / 2 - 8.5
 FUESSE = tuple((17.5 + sx * FUSS_X, y) for y in (-9.0, 35.0) for sx in (-1, 1))
 

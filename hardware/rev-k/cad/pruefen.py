@@ -19,13 +19,11 @@ WAND_MIN = {"frontschale": 0.6, "dockschale": 0.6}   # Lippe unter der verklebte
 DICHTE = {"druck": 1.0e-3, "stahl": 7.85e-3}  # g/mm³
 MASSE_INNEN = 48.0                           # [A] Zelle 18, Display 8, Platinen und Kleinteile 22 g
 
-fehler = []
+zeilen = []                                  # Ausgabe des laufenden Prozesses
 
 
 def melde(ok, text):
-    print(("ok     " if ok else "FEHLER ") + text)
-    if not ok:
-        fehler.append(text)
+    zeilen.append(("ok     " if ok else "FEHLER ") + text)
 
 
 def volumen(a, b):
@@ -60,7 +58,7 @@ def kollisionen(teile, titel, erlaubt=ERLAUBT):
             v = volumen(teile[a], teile[b])
             if v > 0.01:
                 melde(False, f"{titel}: {a} / {b} durchdringen sich, {v:.2f} mm³")
-    print(f"       {titel}: {len(namen)} Teile, {n} Paare geprüft")
+    zeilen.append(f"       {titel}: {len(namen)} Teile, {n} Paare geprüft")
 
 
 def wandstaerke(name, s, grenze):
@@ -103,10 +101,28 @@ def wandstaerke(name, s, grenze):
             a[0] += c.ComputeArea()
             if w < a[1]:
                 a[1:] = w, m
-    # Flecken bis 0,8 mm² sind Stege der Gravur oder Kantenreste
-    schlimm = sorted((a for a in stellen.values() if a[0] > 0.8), key=lambda a: -a[0])
-    melde(not schlimm, f"Wandstärke {name}: kleinste {kleinst:.2f} mm, mindestens {grenze}" + "".join(
+    # Einzelne Flecken bis 0,8 mm² sind Stege der Gravur oder Kantenreste, zusammen höchstens 3 mm²
+    summe = sum(a[0] for a in stellen.values())
+    schlimm = sorted((a for a in stellen.values() if a[0] > 0.8 or summe > 3), key=lambda a: -a[0])
+    dicke = f"kleinste {kleinst:.2f} mm" if kleinst < 3 else "überall über 3 mm oder ohne parallele Gegenwand"
+    klein = f", darunter nur Flecken von zusammen {summe:.1f} mm²" if stellen and not schlimm else ""
+    melde(not schlimm, f"Wandstärke {name}: {dicke}, mindestens {grenze}{klein}" + "".join(
         f"\n         {a:.1f} mm² mit {w:.2f} mm um ({m[0]:.1f}, {m[1]:.1f}, {m[2]:.1f})" for a, w, m in schlimm[:12]))
+
+
+def gewinde(druck, dock):
+    """Um jedes Kernloch muss auf der Schraubenlänge ringsum Material stehen."""
+    def ring(x, y, z, kern, h, achse="Z"):
+        return g.cut(g.cyl(x, y, z, kern + 0.55, h, achse), g.cyl(x, y, z, kern + 0.05, h, achse))
+
+    stellen = [("Deckelschraube", druck["frontschale"], ring(*g.SCHRAUBE, g.NUT_Z - 7.9, 0.8, 5.3))]
+    stellen += [(f"Platinenschraube {i}", druck["traeger"], ring(x, y, -2.9, 0.8, 1.8)) for i, (x, y) in enumerate(g.LOECHER[:2])]
+    stellen += [(f"Bodenschraube {i}", dock["dockschale"], ring(x, y, 3.3, 1.25, 7)) for i, (x, y) in enumerate(g.BODEN_SCHRAUBEN)]
+    stellen += [(f"Dockplatinenschraube {i}", dock["dockschale"], g.ins_dock(ring(x, g.Y1 + g.AUFLAGE - 4.2, z, 0.8, 4.1, "Y")))
+                for i, (x, z) in enumerate(g.PLATTE_LOECHER)]
+    for name, teil, r in stellen:
+        voll = volumen(koerper(r), koerper(teil)) / r.val().Volume()
+        melde(voll > 0.98, f"Gewinde {name}: {100 * voll:.0f} % ringsum Material")
 
 
 def abstand(a, b, bis=99.0):
@@ -125,20 +141,49 @@ def abstand(a, b, bis=99.0):
     return d
 
 
-def bauen(auftrag):
-    """Ein Teil in einem eigenen Prozess bauen. Die Änderungen der Kommandozeile gelten auch dort."""
-    name, aenderungen = auftrag
+def auftrag(funktion, args, aenderungen):
+    """Läuft in einem eigenen Prozess. Die Änderungen der Kommandozeile gelten auch dort."""
     for k, v in aenderungen.items():
         setattr(g, k, v)
-    if name in g.TASTEN:
-        return g.taste(name).val()
-    return getattr(g, name)().val()
+    zeilen.clear()
+    return globals()[funktion](*args), list(zeilen)
 
 
-def geraet_pruefen(druck, einbau):
-    alle = {**druck, **einbau}
-    kollisionen(alle, "Gerät")
+def bauen(name):
+    return g.taste(name) if name in g.TASTEN else getattr(g, name)()
 
+
+def einbauteile():
+    return {**g.zuschnitte(), **g.innenteile()}
+
+
+def durchdringung(druck):
+    kollisionen({k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}, "Gerät")
+
+
+def montage(druck):
+    """Alles muss gerade von hinten in die Frontschale passen, danach schwenkt der Deckel samt Zelle zu."""
+    t = {k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}
+    schon_da = [k for n in ("frontschale", "schieberkappe", "taste_hoch", "taste_runter", "taste_rec", "membran_rec",
+                            "membran_hoch_runter", "magnet_0", "magnet_1") for k in t[n]]
+    for n in ("display", "traeger", "platine", "usb_c", "zusatzplatine", "fussplatine"):
+        v = max(volumen(verschoben(t[n], z=s), schon_da) for s in (0.5, 1.5, 3, 5, 8))
+        melde(v < 0.01, f"Montage: {n} geht gerade von hinten hinein ({v:.2f} mm³)")
+    # Motor erst nach dem Modul: an der Wand klebend stünde er dem Display im Weg
+    modul = schon_da + [k for n in ("display", "traeger", "platine", "zusatzplatine") for k in t[n]]
+    v = max(volumen(verschoben(t["motor"], z=s), modul) for s in (0.5, 1.5, 3, 5, 8))
+    melde(v < 0.01, f"Montage: motor geht nach dem Modul gerade von hinten hinein ({v:.2f} mm³)")
+    a = cq.Vector(0, g.YI0 - 0.6, 4.8)                    # Drehpunkt: Zungen in der Oberkante
+    v = 0.0
+    for grad in (1, 2, 3, 4.4, 6):
+        for n, gegen in (("rueckdeckel", ("fussplatine", "zusatzplatine", "traeger")), ("akku", ("fussplatine", "traeger", "frontschale"))):
+            s = [k.rotate(a, a + cq.Vector(1, 0, 0), grad) for k, _ in t[n]]
+            v = max(v, *(volumen([(k, k.BoundingBox()) for k in s], t[m]) for m in gegen))
+    melde(v < 0.01, f"Montage: Deckel mit Zelle schwenkt zu, ohne anzustoßen ({v:.2f} mm³)")
+
+
+def geraet_pruefen(druck):
+    alle = {k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}
     h = (g.X1 - g.X0, g.Y1 - g.Y0, g.Z1 - g.Z0)
     melde(h[0] <= 41.35 and h[1] <= 93.0 and h[2] <= 14.45, "Außenmaß {:.2f} x {:.2f} x {:.2f} mm (Ziel 41,3 x 92,7 x 14,4)".format(*h))
 
@@ -194,9 +239,15 @@ def geraet_pruefen(druck, einbau):
         melde(d >= 14.8, f"Magnet / {n}: {d:.1f} mm (Soll 15)")
 
 
-def dock_pruefen(druck, einbau, dock, dock_einbau):
-    unten = g.box(-20, 60, 55, 100, -20, 20)
-    rein = {n: koerper(g.ins_dock(cq.Workplane(obj=s.val()).intersect(unten))) for n, s in druck.items() if n in ("frontschale", "rueckdeckel")}
+UNTEN = g.box(-20, 60, 55, 100, -20, 20)     # nur dieser Teil des Geräts kommt dem Dock nahe
+SCHALEN = ("frontschale", "rueckdeckel")
+
+
+def dock_pruefen(druck, dock):
+    einbau, dock_einbau = g.innenteile(), {k: koerper(v) for k, v in g.dockeinbau().items()}
+    masse = MASSE_INNEN + DICHTE["druck"] * sum(k.Volume() for s in druck.values() for k in s.solids().vals())
+    dock = {k: koerper(v) for k, v in dock.items()}
+    rein = {n: koerper(g.ins_dock(druck[n].intersect(UNTEN))) for n in SCHALEN}
     platte = dock_einbau["dockplatine"]
     stifte = [q for q in platte if q[1].zlen > 6 and q[1].xlen < 2]
     kontakte = [q for q in koerper(g.ins_dock(einbau["fussplatine"])) if q[1].xlen < 4]
@@ -217,36 +268,37 @@ def dock_pruefen(druck, einbau, dock, dock_einbau):
     m = [g.ins_dock(einbau[f"magnet_{i}"]).val().distance(dock_einbau[f"dockmagnet_{i}"][0][0]) for i in (0, 1)]
     melde(max(m) <= 1.6, f"Magnetpaare: Abstand {m[0]:.2f} und {m[1]:.2f} mm (höchstens 1,6)")
 
-    # Einlegen: gerade von oben, richtig herum frei, sonst schon weit über den Stiften blockiert
-    hoch = g.ins_dock(cq.Workplane(obj=cq.Edge.makeLine(cq.Vector(0, 1, 0), cq.Vector(0, 0, 0)))).val()
-    r = hoch.endPoint() - hoch.startPoint()
-
-    x0, x1 = g.X0 - 2, g.X1 + 2                           # nur die Tasche, das spart die halbe Rechenzeit
-    tasche = koerper(g.cut(cq.Workplane(obj=dock["dockschale"][0][0]), g.box(-99, x0, -99, 99, -9, 99), g.box(x1, 99, -99, 99, -9, 99), g.box(-99, 99, 17, 99, -9, 99)))
-
-    def stoss(teil, s):
-        return volumen(verschoben(teil, r.x * s, r.y * s, r.z * s), tasche)
-
-    richtig = rein["frontschale"] + rein["rueckdeckel"]
-    v = max(stoss(richtig, s) for s in (0, 0.5, 1, 2, 4, 6, 8, 10, 12, 15, 20))
-    melde(v < 0.01, f"Einlegen richtig herum: frei auf dem ganzen Weg ({v:.2f} mm³)")
-    mitte = cq.Vector((g.X0 + g.X1) / 2, (g.Y0 + g.Y1) / 2, (g.Z0 + g.Z1) / 2)
-    for text, ax in (("Display nach hinten", (0, 1, 0)), ("auf dem Kopf", (0, 0, 1)), ("auf dem Kopf, Display nach hinten", (1, 0, 0))):
-        falsch = []
-        for n in ("frontschale", "rueckdeckel"):
-            s = druck[n].val().rotate(mitte, mitte + cq.Vector(*ax), 180)
-            falsch += koerper(g.ins_dock(cq.Workplane(obj=s).intersect(unten)))
-        frei = next((s for s in range(0, 21) if stoss(falsch, s) < 1.0), 21)
-        melde(frei >= 5, f"Einlegen {text}: blockiert {frei} mm über der Auflage (mindestens 5, Stifte stehen {hub:.1f} vor)")
-
     # Stand: 1,6 N seitlich auf HOCH
-    masse = MASSE_INNEN + DICHTE["druck"] * sum(k.Volume() for s in druck.values() for k in s.solids().vals())
     md = DICHTE["druck"] * sum(k.Volume() for t in dock.values() for k, _ in t) + 9.0
     md += DICHTE["stahl"] * sum(dock_einbau[f"stahl_{i}"][0][0].Volume() for i in (0, 1))
     hebel = g.ins_dock(cq.Workplane(obj=cq.Vertex.makeVertex(0, g.TASTEN["hoch"][0], 2))).val().toTuple()[2]
     halb = g.FUSS_X + 5
     braucht = 1.6 * hebel / (halb * 9.81e-3)
     melde(masse + md >= braucht, f"Stand: Gerät {masse:.0f} g + Dock {md:.0f} g, nötig {braucht:.0f} g bei 1,6 N auf HOCH in {hebel:.0f} mm Höhe")
+
+
+def einlegen(druck, dockschale):
+    """Gerade von oben: richtig herum frei, sonst schon weit über den Stiften blockiert."""
+    hoch = g.ins_dock(cq.Workplane(obj=cq.Edge.makeLine(cq.Vector(0, 1, 0), cq.Vector(0, 0, 0)))).val()
+    r = hoch.endPoint() - hoch.startPoint()
+
+    x0, x1 = g.X0 - 2, g.X1 + 2                           # nur die Tasche, das spart die halbe Rechenzeit
+    tasche = koerper(g.cut(dockschale, g.box(-99, x0, -99, 99, -9, 99), g.box(x1, 99, -99, 99, -9, 99), g.box(-99, 99, 17, 99, -9, 99)))
+
+    def stoss(teil, s):
+        return volumen(verschoben(teil, r.x * s, r.y * s, r.z * s), tasche)
+
+    richtig = [k for n in SCHALEN for k in koerper(g.ins_dock(druck[n].intersect(UNTEN)))]
+    v = max(stoss(richtig, s) for s in (0, 0.5, 1, 2, 4, 6, 8, 10, 12, 15, 20))
+    melde(v < 0.01, f"Einlegen richtig herum: frei auf dem ganzen Weg ({v:.2f} mm³)")
+    mitte = cq.Vector((g.X0 + g.X1) / 2, (g.Y0 + g.Y1) / 2, (g.Z0 + g.Z1) / 2)
+    for text, ax in (("Display nach hinten", (0, 1, 0)), ("auf dem Kopf", (0, 0, 1)), ("auf dem Kopf, Display nach hinten", (1, 0, 0))):
+        falsch = []
+        for n in SCHALEN:
+            s = druck[n].val().rotate(mitte, mitte + cq.Vector(*ax), 180)
+            falsch += koerper(g.ins_dock(cq.Workplane(obj=s).intersect(UNTEN)))
+        frei = next((s for s in range(0, 21) if stoss(falsch, s) < 1.0), 21)
+        melde(frei >= 5, f"Einlegen {text}: blockiert {frei} mm über der Auflage (mindestens 5, Stifte stehen {g.STIFT_Z - g.AUFLAGE:.1f} vor)")
 
 
 def main():
@@ -260,21 +312,24 @@ def main():
         print(f"Geändert für diesen Lauf: {k} = {w} statt {getattr(g, k)}")
         setattr(g, k, float(w))
     bauteile = ["dockschale", "deckel", "frontschale", "traeger", "dockboden", *g.TASTEN, "schieberkappe"]
+    fehler = 0
     with ProcessPoolExecutor() as pool:
-        s = dict(zip(bauteile, pool.map(bauen, [(b, aenderungen) for b in bauteile])))
-    s = {k: cq.Workplane(obj=v) for k, v in s.items()}
-    druck = {"frontschale": s["frontschale"], "rueckdeckel": s["deckel"], "traeger": s["traeger"],
-             "schieberkappe": s["schieberkappe"], **{"taste_" + n: s[n] for n in g.TASTEN}}
-    dock = {n: s[n] for n in ("dockschale", "dockboden")}
-    einbau = {**g.zuschnitte(), **g.innenteile()}
-    print(f"       gebaut in {time.time() - t0:.0f} s")
+        laeufe = [pool.submit(auftrag, "bauen", (b,), aenderungen) for b in bauteile]
+        s = {b: f.result()[0] for b, f in zip(bauteile, laeufe)}
+        print(f"       gebaut in {time.time() - t0:.0f} s", flush=True)
+        druck = {"frontschale": s["frontschale"], "rueckdeckel": s["deckel"], "traeger": s["traeger"],
+                 "schieberkappe": s["schieberkappe"], **{"taste_" + n: s[n] for n in g.TASTEN}}
+        dock = {n: s[n] for n in ("dockschale", "dockboden")}
+        laeufe = [pool.submit(auftrag, f, a, aenderungen) for f, a in (
+            ("durchdringung", (druck,)), ("montage", (druck,)), ("geraet_pruefen", (druck,)), ("dock_pruefen", (druck, dock)),
+            ("gewinde", (druck, dock)), ("einlegen", (druck, dock["dockschale"])),
+            *(("wandstaerke", (n, t, WAND_MIN.get(n, 0.7))) for n, t in {**druck, **dock}.items()))]
+        for f in laeufe:
+            aus = f.result()[1]
+            fehler += sum(z.startswith("FEHLER") for z in aus)
+            print("\n".join(aus), flush=True)
 
-    geraet_pruefen({k: koerper(v) for k, v in druck.items()}, {k: koerper(v) for k, v in einbau.items()})
-    dock_pruefen(druck, einbau, {k: koerper(v) for k, v in dock.items()}, {k: koerper(v) for k, v in g.dockeinbau().items()})
-    for n, t in {**druck, **dock}.items():
-        wandstaerke(n, t, WAND_MIN.get(n, 0.7))
-
-    print(f"\n{len(fehler)} Verletzungen, {time.time() - t0:.0f} s" + ("" if fehler else ": alles in Ordnung"))
+    print(f"\n{fehler} Verletzungen, {time.time() - t0:.0f} s" + ("" if fehler else ": alles in Ordnung"))
     sys.exit(1 if fehler else 0)
 
 
