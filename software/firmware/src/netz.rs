@@ -271,6 +271,7 @@ fn run(
         }
         if let Some(host) = &host {
             let mut left = pending.len();
+            let mut failed_before = false;
             for json in upload_retries.due(pending, Instant::now()) {
                 if recording.load(Ordering::SeqCst) {
                     info!("Netz: Aufnahme läuft, Upload unterbrochen");
@@ -280,6 +281,7 @@ fn run(
                     Ok(id) => {
                         left -= 1;
                         upload_retries.done(&json);
+                        failed_before = false;
                         info!("Netz: {id} hochgeladen");
                     }
                     Err(Failure::Stop(why, _)) => {
@@ -294,6 +296,13 @@ fn run(
                         warn!(
                             "Netz: Upload {json} gescheitert, nächster Versuch in {wait} min: {why}"
                         );
+                        // Wie bei der KI: Hängt der Host, ginge sonst der Ton aller Aufnahmen
+                        // vergeblich hinaus.
+                        if failed_before {
+                            warn!("Netz: zwei Fehler in Folge, Upload beendet");
+                            break;
+                        }
+                        failed_before = true;
                     }
                 }
             }

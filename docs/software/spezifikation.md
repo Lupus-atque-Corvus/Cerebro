@@ -287,7 +287,7 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 | `GET /v1/files/<pfad>` | einzelne Datei aus dem Eingang laden |
 | `POST /v1/device/status` | Akku, freier Speicher, Firmware-Version |
 
-Fehler beim Hochladen (22.12.2026): Ohne Verbindung, bei `401` und bei `5xx` endet der Durchlauf, der nächste folgt nach jeder Aufnahme, sonst nach 15 min. Lehnt der Host eine Aufnahme anders ab, fehlt ihr WAV oder bricht die Verbindung mitten im Senden ab, wartet nur diese Aufnahme (30 min, jedes Mal doppelt so lang, höchstens 24 h), die anderen gehen weiter hinaus. Sie bleibt auf `wartet`.
+Fehler beim Hochladen (22.12.2026): Ohne Verbindung, bei `401` und bei `5xx` endet der Durchlauf, der nächste folgt nach jeder Aufnahme, sonst nach 15 min. Lehnt der Host eine Aufnahme anders ab, fehlt ihr WAV oder bricht die Verbindung mitten im Senden ab, wartet nur diese Aufnahme (30 min, jedes Mal doppelt so lang, höchstens 24 h), die anderen gehen weiter hinaus. Sie bleibt auf `wartet`. Zwei solche Fehler in Folge beenden den Upload bis zum nächsten Durchlauf.
 
 Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS `_cerebro._tcp`.
 
