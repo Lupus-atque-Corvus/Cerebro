@@ -40,6 +40,7 @@ macro_rules! ensure {
 
 use crate::aufnahme::ROOT;
 use crate::bus::Bus;
+use crate::ki_antwort::{Failure, RETRY_WAIT, Retries, check_upload};
 use crate::sd::MOUNT_POINT;
 
 /// So selten stellt das Gerät die Uhr per Zeitserver.
@@ -180,6 +181,8 @@ fn run(
     let mut time_next = Instant::now();
     // Bis wann die KI nach einem Fehler pausiert (Schlüssel, Guthaben, Server).
     let mut ki_pause: Option<Instant> = None;
+    // Einzelne Aufnahmen, die beim Hochladen oder bei der KI gescheitert sind.
+    let (mut upload_retries, mut ki_retries) = (Retries::default(), Retries::default());
     loop {
         let (mut setup, mut web, mut wake) = match rx.recv_timeout(PERIOD) {
             Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Web, cmd == Cmd::Wake),
@@ -235,7 +238,7 @@ fn run(
         // Wartende KI-Aufträge nur zählen, wenn ein Schlüssel da ist (Kartenzugriff sparen).
         let ki_ready = ki_pause.is_none_or(|t| Instant::now() >= t);
         let ki_todo = if ki_config.is_some() && ki_ready {
-            crate::ki::pending()
+            ki_retries.due(crate::ki::pending(), Instant::now())
         } else {
             Vec::new()
         };
@@ -259,19 +262,29 @@ fn run(
         }
         if let Some(host) = &host {
             let mut left = pending.len();
-            for (json, wav) in &pending {
+            for json in upload_retries.due(pending, Instant::now()) {
                 if recording.load(Ordering::SeqCst) {
                     info!("Netz: Aufnahme läuft, Upload unterbrochen");
                     break;
                 }
-                match upload(host, json, wav) {
+                match upload(host, &json) {
                     Ok(id) => {
                         left -= 1;
+                        upload_retries.done(&json);
                         info!("Netz: {id} hochgeladen");
                     }
-                    Err(err) => {
-                        warn!("Netz: Upload {json} gescheitert: {err}");
+                    Err(Failure::Stop(why, _)) => {
+                        warn!("Netz: Upload {json} gescheitert, Durchlauf beendet: {why}");
                         break;
+                    }
+                    Err(Failure::Retry(why) | Failure::Skip(why)) => {
+                        if recording.load(Ordering::SeqCst) {
+                            continue; // der Funk ist aus, die Aufnahme kann nichts dafür
+                        }
+                        let wait = upload_retries.failed(&json, Instant::now()).as_secs() / 60;
+                        warn!(
+                            "Netz: Upload {json} gescheitert, nächster Versuch in {wait} min: {why}"
+                        );
                     }
                 }
             }
@@ -287,8 +300,8 @@ fn run(
             && !ki_todo.is_empty()
             && !recording.load(Ordering::SeqCst)
         {
-            ki_pause =
-                crate::ki::run(cfg, settings, &ki_todo, recording).map(|w| Instant::now() + w);
+            ki_pause = crate::ki::run(cfg, settings, &ki_todo, recording, &mut ki_retries)
+                .map(|w| Instant::now() + w);
             // shortcut: Neue Einträge erscheinen erst beim nächsten Refresh; aufrüsten, wenn
             // das Gerät nach der Auswertung selbst neu zeichnen soll.
             if !recording.load(Ordering::SeqCst) {
@@ -384,8 +397,8 @@ pub(crate) fn connect(
     false
 }
 
-/// Alle beendeten Aufnahmen mit `"sync": "wartet"` als (JSON-Pfad, WAV-Pfad).
-fn pending_recordings() -> Vec<(String, String)> {
+/// Alle beendeten Aufnahmen mit `"sync": "wartet"` (Pfade der JSON), älteste zuerst.
+fn pending_recordings() -> Vec<String> {
     let mut out = Vec::new();
     let Ok(days) = fs::read_dir(format!("{MOUNT_POINT}{ROOT}/aufnahmen")) else {
         return out;
@@ -396,13 +409,11 @@ fn pending_recordings() -> Vec<(String, String)> {
         };
         for file in files.flatten() {
             let path = file.path().to_string_lossy().into_owned();
-            let Some(stem) = path.strip_suffix(".json") else {
-                continue;
-            };
-            if fs::read_to_string(&path)
-                .is_ok_and(|j| j.contains("\"sync\": \"wartet\"") && !j.contains(UNFINISHED))
+            if path.ends_with(".json")
+                && fs::read_to_string(&path)
+                    .is_ok_and(|j| j.contains("\"sync\": \"wartet\"") && !j.contains(UNFINISHED))
             {
-                out.push((path.clone(), format!("{stem}.wav")));
+                out.push(path);
             }
         }
     }
@@ -410,17 +421,22 @@ fn pending_recordings() -> Vec<(String, String)> {
     out
 }
 
+/// Ein PUT an den Host. Kommt keine Verbindung zustande, trifft das alle Aufnahmen
+/// (`Failure::Stop`), alles danach (Datei, Abbruch, Ablehnung) nur diese (`Failure::Retry`).
 fn put(
     host: &Host,
     path: &str,
     content_type: &str,
     len: u64,
     body: &mut dyn FnMut(&mut EspHttpConnection) -> Res<()>,
-) -> Res<u16> {
+) -> Result<(), Failure> {
+    let net = |e| Failure::Stop(format!("Netz: {e}"), RETRY_WAIT);
+    let lost = |e| Failure::Retry(format!("Verbindung: {e}"));
     let mut conn = EspHttpConnection::new(&HttpConfig {
         timeout: Some(Duration::from_secs(30)),
         ..Default::default()
-    })?;
+    })
+    .map_err(net)?;
     let auth = format!("Bearer {}", host.token);
     let len = len.to_string();
     conn.initiate_request(
@@ -431,21 +447,20 @@ fn put(
             ("Content-Type", content_type),
             ("Content-Length", len.as_str()),
         ],
-    )?;
-    body(&mut conn)?;
-    conn.initiate_response()?;
-    Ok(conn.status())
+    )
+    .map_err(net)?;
+    body(&mut conn).map_err(|e| Failure::Retry(format!("Senden: {e}")))?;
+    conn.initiate_response().map_err(lost)?;
+    check_upload(conn.status())
 }
 
 /// Lädt eine Aufnahme hoch und markiert sie danach als bestätigt.
-fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
-    let json = fs::read_to_string(json_path)?;
-    let id = std::path::Path::new(json_path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("Dateiname")?
-        .to_owned();
-    let status = put(
+fn upload(host: &Host, json_path: &str) -> Result<String, Failure> {
+    let card = |e: std::io::Error| Failure::Retry(format!("Datei: {e}"));
+    let json = fs::read_to_string(json_path).map_err(card)?;
+    let stem = json_path.trim_end_matches(".json");
+    let id = stem.rsplit('/').next().unwrap_or(stem).to_owned();
+    put(
         host,
         &format!("/v1/recordings/{id}/meta"),
         "application/json",
@@ -455,11 +470,10 @@ fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
             Ok(())
         },
     )?;
-    ensure!(status == 201, "Metadaten: Host antwortet {status}");
-    let mut file = File::open(wav_path)?;
-    let len = file.metadata()?.len();
+    let mut file = File::open(format!("{stem}.wav")).map_err(card)?;
+    let len = file.metadata().map_err(card)?.len();
     let mut buf = vec![0u8; CHUNK];
-    let status = put(
+    put(
         host,
         &format!("/v1/recordings/{id}/audio"),
         "audio/wav",
@@ -474,12 +488,12 @@ fn upload(host: &Host, json_path: &str, wav_path: &str) -> Res<String> {
             }
         },
     )?;
-    ensure!(status == 201, "Ton: Host antwortet {status}");
     // Der Host legt das WAV erst nach vollständigem Empfang ab: 201 ist die Bestätigung.
     fs::write(
         json_path,
         json.replace("\"sync\": \"wartet\"", "\"sync\": \"bestaetigt\""),
-    )?;
+    )
+    .map_err(card)?;
     Ok(id)
 }
 

@@ -8,6 +8,9 @@
 #[path = "../../firmware/src/ki_antwort.rs"]
 mod antwort;
 
+use std::time::{Duration, Instant};
+
+use antwort::Failure;
 use serde_json::json;
 
 #[test]
@@ -163,4 +166,93 @@ fn einordnung_file_matches_the_host_format() {
         serde_json::from_str(&antwort::einordnung_json("auto", list)).unwrap();
     assert_eq!(v["plugin"], "auto");
     assert_eq!(v["eintraege"][0]["text"], "Milch");
+}
+
+const API_ERROR: &[u8] = br#"{"error":{"type":"server_error","code":null}}"#;
+
+#[test]
+fn temporary_api_errors_only_delay_this_recording() {
+    for status in [408, 409, 500, 502, 503] {
+        assert!(
+            matches!(antwort::check(status, API_ERROR), Err(Failure::Retry(_))),
+            "{status}: {:?}",
+            antwort::check(status, API_ERROR)
+        );
+    }
+}
+
+#[test]
+fn api_errors_for_everyone_stop_and_broken_requests_are_skipped() {
+    assert_eq!(antwort::check(200, b""), Ok(()));
+    for status in [401, 403, 404, 429] {
+        assert!(
+            matches!(antwort::check(status, API_ERROR), Err(Failure::Stop(..))),
+            "{status}"
+        );
+    }
+    let quota = br#"{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}"#;
+    let model = br#"{"error":{"type":"invalid_request_error","code":"model_not_found"}}"#;
+    for (status, body) in [(429, &quota[..]), (400, &model[..])] {
+        let Err(Failure::Stop(_, wait)) = antwort::check(status, body) else {
+            panic!("{status}");
+        };
+        assert_eq!(wait, Duration::from_secs(6 * 3600));
+    }
+    for status in [400, 413, 415, 422] {
+        assert!(
+            matches!(antwort::check(status, API_ERROR), Err(Failure::Skip(_))),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn host_rejection_only_delays_this_recording() {
+    assert_eq!(antwort::check_upload(201), Ok(()));
+    for status in [400, 404, 411, 413, 422] {
+        assert!(
+            matches!(antwort::check_upload(status), Err(Failure::Retry(_))),
+            "{status}: {:?}",
+            antwort::check_upload(status)
+        );
+    }
+    for status in [401, 500, 507] {
+        assert!(
+            matches!(antwort::check_upload(status), Err(Failure::Stop(..))),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn waiting_time_doubles_up_to_a_day() {
+    let mut retries = antwort::Retries::default();
+    let now = Instant::now();
+    let minutes: Vec<u64> = (0..8)
+        .map(|_| retries.failed("a", now).as_secs() / 60)
+        .collect();
+    assert_eq!(minutes, [30, 60, 120, 240, 480, 960, 1440, 1440]);
+    for _ in 0..100 {
+        retries.failed("a", now); // kein Überlauf
+    }
+    retries.done("a");
+    assert_eq!(retries.failed("a", now).as_secs() / 60, 30);
+}
+
+#[test]
+fn failed_recording_does_not_block_newer_ones() {
+    let list = || ["a", "b", "c"].map(str::to_owned).to_vec();
+    let minutes = |m: u64| Duration::from_secs(m * 60);
+    let mut retries = antwort::Retries::default();
+    let start = Instant::now();
+    assert_eq!(retries.due(list(), start), ["a", "b", "c"]);
+    retries.failed("a", start);
+    // Sofort danach ist die älteste nicht an der Reihe, sie wird nicht erneut gesendet.
+    assert_eq!(retries.due(list(), start + minutes(15)), ["b", "c"]);
+    // Nach der Wartezeit steht sie hinter denen ohne Fehler.
+    assert_eq!(retries.due(list(), start + minutes(30)), ["b", "c", "a"]);
+    // Zwei mit Fehler: die früher fällige zuerst.
+    retries.failed("a", start + minutes(30)); // fällig nach 90 min
+    retries.failed("b", start + minutes(40)); // fällig nach 70 min
+    assert_eq!(retries.due(list(), start + minutes(90)), ["c", "b", "a"]);
 }

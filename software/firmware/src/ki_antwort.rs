@@ -4,6 +4,9 @@
 //! (`cerebro-host`, `tests.rs`) bindet diese Datei per `#[path]` ein und prüft sie dort.
 //! Darf deshalb nur `std` und `serde_json` benutzen.
 
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
 use serde_json::{Value, json};
 
 /// Höchstzahl Einträge je Aufnahme; mehr gilt als Fehlausgabe der KI.
@@ -80,6 +83,95 @@ pub fn error_code(body: &[u8]) -> String {
             .to_owned()
     };
     format!("{}/{}", field("type"), field("code"))
+}
+
+/// Wartezeit nach Fehlern, die alle Aufnahmen treffen, und erste Wartezeit einer einzelnen.
+pub const RETRY_WAIT: Duration = Duration::from_secs(30 * 60);
+/// Wartezeit nach Fehlern, die sich nicht von selbst beheben (Schlüssel, Guthaben, Modellname).
+const LONG_WAIT: Duration = Duration::from_secs(6 * 3600);
+/// Längste Wartezeit einer einzelnen Aufnahme.
+const MAX_WAIT: Duration = Duration::from_secs(24 * 3600);
+
+/// Wie ein Aufruf für eine Aufnahme scheiterte.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// Trifft jede Aufnahme gleich (Netz weg, Schlüssel, Guthaben): Durchlauf beenden und erst
+    /// nach der Wartezeit wieder versuchen; jeder Versuch lädt sonst bis zu 19 MB hoch und
+    /// kostet Funk und Akku.
+    Stop(String, Duration),
+    /// Vielleicht nur diese Aufnahme oder nur jetzt: mit der nächsten weitermachen, diese
+    /// später noch einmal, siehe [`Retries`].
+    Retry(String),
+    /// Aufnahme dauerhaft unbrauchbar (zum Beispiel Ton kaputt): Sie bekommt `<id>.ki-fehler`
+    /// und wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf).
+    Skip(String),
+}
+
+/// Bewertet den Status einer Antwort von OpenAI.
+pub fn check(status: u16, body: &[u8]) -> Result<(), Failure> {
+    let code = error_code(body);
+    let stop = |what: &str, wait| Failure::Stop(format!("OpenAI {status} ({code}): {what}"), wait);
+    match status {
+        200 => Ok(()),
+        401 | 403 => Err(stop(
+            "Schlüssel abgelehnt, Einrichtungsseite prüfen",
+            LONG_WAIT,
+        )),
+        429 if code.contains("insufficient_quota") => {
+            Err(stop("Guthaben oder Kostenlimit erreicht", LONG_WAIT))
+        }
+        429 => Err(stop("später noch einmal", RETRY_WAIT)),
+        408 | 409 | 500..=599 => Err(Failure::Retry(format!(
+            "OpenAI antwortet {status} ({code})"
+        ))),
+        // Falscher Modellname oder falsche Basisadresse trifft jede Aufnahme gleich.
+        404 => Err(stop("Modell oder Adresse prüfen", LONG_WAIT)),
+        400 if code.contains("model") => Err(stop("Modellname prüfen", LONG_WAIT)),
+        _ => Err(Failure::Skip(format!("OpenAI antwortet {status} ({code})"))),
+    }
+}
+
+/// Bewertet den Status einer Antwort des Hosts beim Hochladen.
+pub fn check_upload(status: u16) -> Result<(), Failure> {
+    let why = format!("Host antwortet {status}");
+    match status {
+        201 => Ok(()),
+        // Token falsch oder Host gestört (auch: seine Festplatte voll) trifft jede Aufnahme gleich.
+        401 | 500..=599 => Err(Failure::Stop(why, RETRY_WAIT)),
+        _ => Err(Failure::Retry(why)),
+    }
+}
+
+/// Fehlversuche je Aufnahme (Pfad des JSON) mit dem nächsten erlaubten Zeitpunkt.
+///
+/// shortcut: Steht nur im RAM, ein Neustart versucht alles sofort wieder; auf die Karte legen,
+/// wenn das Gerät oft neu startet und dabei Funk oder Geld verbraucht.
+#[derive(Default)]
+pub struct Retries(HashMap<String, (u32, Instant)>);
+
+impl Retries {
+    /// Merkt einen Fehlversuch und liefert die Wartezeit: 30 min, jedes Mal doppelt so lang,
+    /// höchstens 24 h.
+    pub fn failed(&mut self, path: &str, now: Instant) -> Duration {
+        let fails = self.0.get(path).map_or(0, |entry| entry.0);
+        let wait = (RETRY_WAIT * (1 << fails.min(6))).min(MAX_WAIT);
+        self.0.insert(path.to_owned(), (fails + 1, now + wait));
+        wait
+    }
+
+    /// Vergisst die Fehlversuche einer Aufnahme.
+    pub fn done(&mut self, path: &str) {
+        self.0.remove(path);
+    }
+
+    /// Was jetzt an der Reihe ist: zuerst Aufnahmen ohne Fehlversuch, dann nach Zeitpunkt, bei
+    /// Gleichstand die Reihenfolge von `paths` (älteste zuerst). Wartende fallen weg.
+    pub fn due(&self, mut paths: Vec<String>, now: Instant) -> Vec<String> {
+        let next = |path: &String| self.0.get(path).map(|entry| entry.1);
+        paths.retain(|path| next(path).is_none_or(|at| at <= now));
+        paths.sort_by_key(next);
+        paths
+    }
 }
 
 /// Holt die Einträge aus der Antwort der KI. Modelle setzen das JSON manchmal in einen

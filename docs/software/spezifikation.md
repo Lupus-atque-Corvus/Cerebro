@@ -284,6 +284,8 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 | `GET /v1/files/<pfad>` | einzelne Datei aus dem Eingang laden |
 | `POST /v1/device/status` | Akku, freier Speicher, Firmware-Version |
 
+Fehler beim Hochladen (22.12.2026): Ohne Verbindung, bei `401` und bei `5xx` endet der Durchlauf, der nächste folgt nach jeder Aufnahme, sonst nach 15 min. Lehnt der Host eine Aufnahme anders ab, fehlt ihr WAV oder bricht die Verbindung mitten im Senden ab, wartet nur diese Aufnahme (30 min, jedes Mal doppelt so lang, höchstens 24 h), die anderen gehen weiter hinaus. Sie bleibt auf `wartet`.
+
 Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS `_cerebro._tcp`.
 
 Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-graphics` aus den Daten vom Host (Manifest, Aufgaben, Briefing-Kurzfassung, nächster Termin). Fertige Bilder vom Host (200 × 200, 2 Bit je Pixel, 10 000 Byte) bleiben als Option für Inhalte, die das Gerät nicht selbst zeichnen kann; das Gerät überträgt sie dann nur ins Panel.
@@ -383,11 +385,21 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 - **Ablauf:** Im Netz-Thread nach dem WLAN-Aufbau. Jede Aufnahme ohne `<id>.txt` geht an `/audio/transcriptions` (Multipart, Antwort als JSON, Feld `text`), danach das Transkript an `/chat/completions`; Ergebnis `<id>.txt` und `<id>.einordnung.json` im Format des Hosts. Ohne Netz holt der nächste Durchlauf (nach jeder Aufnahme, sonst alle 15 min) nach. Fragen werden nur transkribiert; ihre Antwort kommt mit Nr. 5.
 - **Lange Aufnahmen:** Teile von höchstens 10 min (19,2 MB, Grenze der API 25 MB), Texte werden verbunden.
 - **Gelesen, nicht geraten (OpenAI-Seiten vom 20.12.2026):** `gpt-transcribe` nimmt `response_format` `json` (`text` ist nur für whisper-1 belegt) und `languages` statt `language`; `json_schema` für `gpt-6-luna` ist nicht belegt. Deshalb: JSON aus der Antwort ziehen (erste `{` bis letzte `}`), Einträge prüfen und kürzen. `languages` sendet das Gerät vorerst nicht (Kodierung des Arrays im Multipart ist nicht belegt), die Erkennung läuft automatisch; die Spracheinstellung kommt mit Nr. 7.
-- **Fehler:** 401 und 403: Schlüssel abgelehnt, Durchlauf endet. 429, 5xx, Netzfehler: nächster Durchlauf. Andere 4xx oder unbrauchbare Antworten: `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+- **Fehler (22.12.2026):** Eine gescheiterte Aufnahme hält die anderen nicht mehr auf. Fehlertexte der API stehen nicht im Log (sie enthalten Schlüsselreste), nur Art und Code.
+
+  | Fehler | Folge |
+  |---|---|
+  | 401, 403, 404, Guthaben (429 `insufficient_quota`), falscher Modellname | trifft alle: Durchlauf endet, 6 h Pause |
+  | 429, keine Verbindung, Karte voll | trifft alle: Durchlauf endet, 30 min Pause |
+  | Aufnahme beginnt | Durchlauf endet, danach sofort weiter |
+  | 408, 409, 5xx, Verbindung bricht nach dem Aufbau ab | nur diese Aufnahme wartet: 30 min, bei jedem weiteren Fehler doppelt so lang, höchstens 24 h; Aufnahmen ohne Fehler kommen zuerst. Zwei solche Fehler in Folge beenden den Durchlauf für 30 min |
+  | andere 4xx, unbrauchbare Antwort, WAV nicht lesbar | `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf) |
+
+  Die Wartezeiten je Aufnahme stehen nur im RAM, ein Neustart versucht alles sofort wieder.
 - **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
 - **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
 - **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
-- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Nach Fehlern pausiert die KI: 30 min bei Netz- und Serverfehlern, 6 h bei abgelehntem Schlüssel, Guthaben oder falschem Modellnamen.
+- **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`).
 - **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; Nach dem WLAN-Aufbau stellt SNTP (`pool.ntp.org`) Systemzeit und Uhr (ab 20.12.2026).
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
