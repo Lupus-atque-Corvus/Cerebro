@@ -79,7 +79,7 @@ pub fn run(
             auth_method: AuthMethod::None,
             ..Default::default()
         }))?;
-        wifi.start()?;
+        crate::netz::start_radio(wifi, recording)?;
     }
     let mac = wifi.wifi().get_mac(WifiDeviceId::Ap)?;
     let access = ACCESS.get_or_init(|| make_access(mac));

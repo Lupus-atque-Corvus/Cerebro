@@ -414,6 +414,10 @@ fn run(
                 None if line.trim().starts_with("test ") => {
                     match line.trim()["test ".len()..].trim() {
                         "aufnahme an" => feedback.set_recording(true),
+                        // Die LED zeigt jede echte Aufnahme an und hält den Motor aus (CLAUDE.md).
+                        "aufnahme aus" if recording.is_busy() => {
+                            warn!("Konsole: Aufnahme läuft, die LED bleibt an")
+                        }
                         "aufnahme aus" => feedback.set_recording(false),
                         "warten an" => feedback.set_waiting_for_answer(true),
                         "warten aus" => feedback.set_waiting_for_answer(false),

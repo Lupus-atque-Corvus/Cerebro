@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use cerebro_core::manifest::Manifest;
 use cerebro_core::recording::UNFINISHED;
+use cerebro_core::wlan::start_unless_recording;
 use esp_idf_svc::eventloop::EspSystemEventLoop;
 use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::http::Method;
@@ -49,6 +50,8 @@ const TIME_SYNC_PERIOD: Duration = Duration::from_secs(6 * 3600);
 const TIME_RETRY: Duration = Duration::from_secs(3600);
 /// So oft schaut der Thread ohne Anlass nach wartenden Aufnahmen und dem Manifest.
 const PERIOD: Duration = Duration::from_secs(15 * 60);
+/// So lange darf der Funk zum Einschalten brauchen.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Höchstzahl gespeicherter Netze (Spezifikation 11).
 pub const MAX_NETWORKS: u8 = 5;
 /// Blockgröße beim Senden der WAV-Datei.
@@ -249,8 +252,9 @@ fn run(
             }
             continue;
         }
-        if !connect(&mut wifi, settings) {
-            if time_due {
+        if !connect(&mut wifi, settings, recording) {
+            // Bricht eine Aufnahme ab, ist der Zeitabgleich beim nächsten Durchlauf noch fällig.
+            if time_due && !recording.load(Ordering::SeqCst) {
                 time_next = Instant::now() + TIME_RETRY;
             }
             continue;
@@ -291,9 +295,11 @@ fn run(
             status
                 .pending
                 .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
-            match load_manifest(host) {
-                Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
-                Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
+            if !recording.load(Ordering::SeqCst) {
+                match load_manifest(host) {
+                    Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
+                    Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
+                }
             }
         }
         if let Some(cfg) = &ki_config
@@ -340,10 +346,44 @@ fn host(settings: &EspNvs<NvsDefault>) -> Option<Host> {
     })
 }
 
-/// Versucht die gespeicherten Netze der Reihe nach.
+/// Schaltet den Funk ein, falls er aus ist.
+///
+/// # Errors
+///
+/// Während einer Aufnahme bleibt der Funk aus und es gibt einen Fehler, ebenso wenn er nicht
+/// startet.
+pub(crate) fn start_radio(
+    wifi: &mut BlockingWifi<EspWifi<'static>>,
+    recording: &AtomicBool,
+) -> Res<()> {
+    let on = start_unless_recording(
+        wifi,
+        recording,
+        |wifi| {
+            if wifi.is_started()? {
+                return Ok(());
+            }
+            // Nicht `BlockingWifi::start`: Schaltet `radio_off` den Funk währenddessen ab, wartet
+            // es ohne Zeitgrenze und der Netz-Thread hängt.
+            wifi.wifi_mut().start()?;
+            wifi.wifi_wait_while(
+                || Ok(!wifi.is_started()? && !recording.load(Ordering::SeqCst)),
+                Some(START_TIMEOUT),
+            )
+        },
+        |wifi| {
+            let _ = wifi.stop();
+        },
+    )?;
+    ensure!(on, "Aufnahme läuft, kein Funk");
+    Ok(())
+}
+
+/// Versucht die gespeicherten Netze der Reihe nach; endet, sobald eine Aufnahme beginnt.
 pub(crate) fn connect(
     wifi: &mut BlockingWifi<EspWifi<'static>>,
     settings: &EspNvs<NvsDefault>,
+    recording: &AtomicBool,
 ) -> bool {
     let mut any = false;
     for slot in 1..=MAX_NETWORKS {
@@ -369,11 +409,14 @@ pub(crate) fn connect(
         // Zwei Versuche: Handy-Hotspots antworten dem ersten Suchlauf oft nicht (am Board
         // gemessen 20.12.2026: ein Netz, vier Versuche, zwei ohne Treffer).
         for try_no in 1..=2 {
+            if recording.load(Ordering::SeqCst) {
+                info!("Netz: Aufnahme läuft, WLAN-Suche abgebrochen");
+                let _ = wifi.stop();
+                return false;
+            }
             let mut attempt = || -> Res<()> {
                 wifi.set_configuration(&config)?;
-                if !wifi.is_started()? {
-                    wifi.start()?;
-                }
+                start_radio(wifi, recording)?;
                 wifi.connect()?;
                 wifi.wait_netif_up()?;
                 Ok(())

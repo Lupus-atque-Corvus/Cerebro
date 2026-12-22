@@ -20,3 +20,4 @@ pub mod rtc;
 pub mod shtc3;
 pub mod ui;
 pub mod web;
+pub mod wlan;
