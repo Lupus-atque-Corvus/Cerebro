@@ -229,7 +229,7 @@ pub fn run(p: Peripherals) -> Result<(), EspError> {
             pins.gpio12,
             pins.gpio13,
         ),
-        (pins.gpio47, pins.gpio48),
+        (pins.gpio47, pins.gpio48, pins.gpio42),
     )?;
 
     expect_pin("BOOT", pins.gpio0.pin(), board::BOOT)?;

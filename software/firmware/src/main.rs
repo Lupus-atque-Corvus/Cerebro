@@ -206,6 +206,9 @@ fn run(
         return display_messung::run(p);
     }
 
+    // Vor der Karte: Schaltet der Bus den Audioteil danach ein, antwortet die Karte nicht mehr
+    // (0x107 bei jedem Zugriff, gemessen 23.12.2026 mit 3,6 V am Akku).
+    let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48, p.pins.gpio42)?;
     // Karte und NVS vor dem Anzeige-Task: Der Task liest das Bild von der Karte.
     let _sd = sd::mount(p.sdmmc0, p.pins.gpio39, p.pins.gpio40, p.pins.gpio41)
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
@@ -228,7 +231,6 @@ fn run(
         }
         daten::refresh();
     }
-    let bus = bus::open(p.i2c0, p.pins.gpio47, p.pins.gpio48)?;
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
     let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
@@ -312,7 +314,6 @@ fn run(
             p.pins.gpio38,
             p.pins.gpio16,
             p.pins.gpio45,
-            p.pins.gpio42,
             p.pins.gpio46,
         ),
         &bus,

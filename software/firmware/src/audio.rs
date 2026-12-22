@@ -8,7 +8,7 @@
 //!
 //! I²S: MCLK GPIO14, BCLK GPIO15, LRCK GPIO38, Daten vom Codec GPIO16, zum Codec
 //! GPIO45. GPIO42 versorgt den Audioteil (LOW = an, `Audio_PWR_PIN` im ESP-IDF-Beispiel
-//! 07_Audio_Test), GPIO46 schaltet den Verstärker (HIGH = an, dort `pa: 46`). Der
+//! 07_Audio_Test) und wird schon mit dem I²C-Bus eingeschaltet (`bus.rs`), GPIO46 schaltet den Verstärker (HIGH = an, dort `pa: 46`). Der
 //! Verstärker ist nur während der Wiedergabe an (Strom, Rauschen).
 
 use std::f32::consts::PI;
@@ -19,9 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use cerebro_core::feedback::Tone;
 use cerebro_core::recording::SAMPLE_RATE;
 use esp_idf_svc::hal::delay::{BLOCK, FreeRtos};
-use esp_idf_svc::hal::gpio::{
-    Gpio14, Gpio15, Gpio16, Gpio38, Gpio42, Gpio45, Gpio46, Output, PinDriver,
-};
+use esp_idf_svc::hal::gpio::{Gpio14, Gpio15, Gpio16, Gpio38, Gpio45, Gpio46, Output, PinDriver};
 use esp_idf_svc::hal::i2s::config::{
     Config, DataBitWidth, MclkMultiple, SlotMode, StdClkConfig, StdConfig, StdGpioConfig,
     StdSlotConfig, StdSlotMask,
@@ -102,7 +100,6 @@ fn chip_id(bus: &Bus) -> Option<[u8; 2]> {
 
 struct Inner {
     i2s: I2sDriver<'static, I2sBiDir>,
-    _power: PinDriver<'static, Output>,
     amp: PinDriver<'static, Output>,
 }
 
@@ -125,7 +122,6 @@ pub type AudioPins = (
     Gpio38<'static>,
     Gpio16<'static>,
     Gpio45<'static>,
-    Gpio42<'static>,
     Gpio46<'static>,
 );
 
@@ -136,13 +132,10 @@ impl Audio {
     ///
     /// Wenn der Codec nicht antwortet oder I²S nicht startet.
     pub fn open(i2s0: I2S0<'static>, pins: AudioPins, bus: &Bus) -> Result<Self, EspError> {
-        let (mclk, bclk, ws, din, dout, power, amp) = pins;
-        // Verstärker aus, damit beim Einrichten nichts knackt; Audioteil an.
+        let (mclk, bclk, ws, din, dout, amp) = pins;
+        // Verstärker aus, damit beim Einrichten nichts knackt.
         let mut amp = PinDriver::output(amp)?;
         amp.set_low()?;
-        let mut power = PinDriver::output(power)?;
-        power.set_low()?;
-        FreeRtos::delay_ms(10);
         match chip_id(bus) {
             Some(id) => info!("ES8311: Kennung {:02X} {:02X}", id[0], id[1]),
             None => warn!("ES8311: antwortet nicht auf 0x18"),
@@ -165,11 +158,7 @@ impl Audio {
         i2s.rx_enable()?;
         init_codec(bus)?;
         info!("ES8311: eingerichtet (16 kHz, 16 Bit, MCLK 4,096 MHz)");
-        let inner = Arc::new(Mutex::new(Inner {
-            i2s,
-            _power: power,
-            amp,
-        }));
+        let inner = Arc::new(Mutex::new(Inner { i2s, amp }));
         let (tx, rx) = channel::<Cmd>();
         let worker = Arc::clone(&inner);
         std::thread::Builder::new()

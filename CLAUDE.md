@@ -94,7 +94,7 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 33 bis 37 | PSRAM | nicht benutzen |
 | 38 | I²S LRCK | |
 | 39, 40, 41 | microSD CLK, D0, CMD | SDMMC 1-Bit, kein SPI-Modus |
-| 42 | Audio-Versorgung | LOW = an (Waveshare `Audio_PWR_PIN`); erst damit liefert das Mikrofon Signal, am Board bestätigt 18.12.2026. Der ES8311 antwortet auf I²C auch ohne |
+| 42 | Audio-Versorgung | LOW = an (Waveshare `Audio_PWR_PIN`); erst damit liefert das Mikrofon Signal, am Board bestätigt 18.12.2026. Vor dem ersten I²C-Zugriff und vor dem Einhängen der Karte einschalten: Bis dahin hält der Audioteil SDA und SCL auf LOW, und beim Einschalten fällt eine schon eingehängte Karte aus (am Board gemessen 23.12.2026) |
 | 43 | VBUS-Erkennung | nur Eingang, kein Pull-up; HIGH = Strom am Dock oder USB; Teiler 100 kΩ / 180 kΩ |
 | 44 | Status-LED | aktiv LOW, 330 Ω nach 3V3, Pull-up |
 | 45 | I²S DSDIN | Wiedergabedaten zum Codec |
