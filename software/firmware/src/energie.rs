@@ -2,7 +2,7 @@
 //! danach aus. Hängt es an USB, bleibt Strom; dann geht es in den Deep-Sleep und
 //! wacht erst mit PWR wieder auf (Neustart).
 //!
-//! Vor dem Aufruf: Aufnahme beenden und auf das Ende eines laufenden Refreshs warten,
+//! Vor dem Aufruf: Motor anhalten, Aufnahme beenden und auf das Ende eines laufenden Refreshs warten,
 //! damit kein Panel mitten im Bildaufbau stromlos wird.
 
 use esp_idf_svc::hal::delay::FreeRtos;
@@ -20,12 +20,9 @@ pub fn power_off(reason: &str) -> ! {
 /// Board ohne Hand an PWR).
 pub fn power_off_with(reason: &str, wake_after_s: Option<u64>) -> ! {
     warn!("Herunterfahren: {reason}");
-    // SAFETY: Feste Pins; Motor aus und LED aus werden für den Deep-Sleep gehalten,
-    // GPIO44 ohne Pull-up (CLAUDE.md: sonst rund 66 µA Ruhestrom).
+    // SAFETY: Feste Pins; die LED bleibt im Deep-Sleep aus (HIGH gehalten). GPIO43 (VBUS)
+    // ist Eingang und bleibt es.
     unsafe {
-        sys::gpio_set_level(board::MOTOR, 0);
-        sys::gpio_set_pull_mode(board::MOTOR, sys::gpio_pull_mode_t_GPIO_FLOATING);
-        sys::gpio_hold_en(board::MOTOR);
         sys::gpio_set_level(board::STATUS_LED, 1);
         sys::gpio_hold_en(board::STATUS_LED);
         sys::gpio_hold_dis(board::POWER_HOLD);

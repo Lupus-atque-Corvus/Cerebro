@@ -516,6 +516,8 @@ impl Aufnahme {
         let Some((source, source_name)) = self.source() else {
             return vec![Event::Failed(ErrorKind::Other)];
         };
+        // Vor dem Start, damit keine Probe ohne LED entsteht.
+        fb.set_recording(true);
         match Recorder::start(source, start, clock_ok, suffix, plugin_id) {
             Ok(recorder) => {
                 info!("Aufnahme gestartet (Plugin {plugin_id}, {source_name})");
@@ -523,7 +525,6 @@ impl Aufnahme {
                     .and_then(|p| p.max_duration_s)
                     .map(|s| now_ms + u64::from(s) * 1000);
                 self.recorder = Some(recorder);
-                fb.set_recording(true);
                 vec![Event::RecordingStarted {
                     plugin,
                     started: start.time,
@@ -531,6 +532,7 @@ impl Aufnahme {
             }
             Err(err) => {
                 warn!("Aufnahme nicht gestartet: {err}");
+                fb.set_recording(false);
                 fb.cue(Cue::Error, now_ms);
                 vec![Event::Failed(error_kind(&err))]
             }

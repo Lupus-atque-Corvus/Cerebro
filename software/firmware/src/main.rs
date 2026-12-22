@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use cerebro_core::battery::{BatteryAlarm, BatteryGuard, battery_mv, battery_percent, mean_mv};
+use cerebro_core::dock::WakePulseFilter;
 use cerebro_core::feedback::Cue;
 use cerebro_core::levels::{Level, LevelWatch};
 use cerebro_core::power::PowerWatch;
@@ -44,10 +45,7 @@ use esp_idf_svc::hal::adc::attenuation::DB_12;
 use esp_idf_svc::hal::adc::oneshot::config::{AdcChannelConfig, Calibration};
 use esp_idf_svc::hal::adc::oneshot::{AdcChannelDriver, AdcDriver};
 use esp_idf_svc::hal::gpio::{Input, Pin, PinDriver, Pull};
-use esp_idf_svc::hal::ledc::config::TimerConfig;
-use esp_idf_svc::hal::ledc::{LedcDriver, LedcTimerDriver};
 use esp_idf_svc::hal::peripherals::Peripherals;
-use esp_idf_svc::hal::units::FromValueType;
 use esp_idf_svc::nvs::{EspDefaultNvsPartition, EspNvs};
 use esp_idf_svc::sys;
 use log::{info, warn};
@@ -102,7 +100,7 @@ static mut RUN_RECORD: RunRecord = RunRecord {
 };
 
 fn main() {
-    // Zuerst Power-Hold, Motor aus und LED aus, noch vor Logger und Treibern.
+    // Zuerst Power-Hold und LED aus, noch vor Logger und Treibern.
     secure_outputs();
 
     sys::link_patches();
@@ -123,34 +121,38 @@ fn main() {
     }
 }
 
-/// Bringt die kritischen Ausgänge vor allem anderen in einen sicheren Zustand.
+/// Bringt die kritischen Pins vor allem anderen in einen sicheren Zustand.
 ///
 /// - GPIO17 (Power-Hold) HIGH, sonst schaltet das Board im Akkubetrieb ab.
-/// - GPIO44 (Motor-Gate) LOW und ohne Pull-up: nach dem Reset ist der Pad
-///   UART0-RXD mit internem Pull-up (~45 kΩ). Mit dem 4,7-kΩ-Gate-Pulldown
-///   (Rev H seit 12.12.2026) bleibt das Gate bei etwa 0,31 V; auf Boards mit
-///   dem früheren 100-kΩ-Pulldown wären es rund 2,3 V, genug für den AO3400A.
-/// - GPIO43 (Status-LED, aktiv LOW) HIGH, also aus.
+/// - GPIO44 (Status-LED, aktiv LOW) HIGH, also aus. Der interne Pull-up, den der
+///   Pad nach dem Reset hat, bleibt an.
+/// - GPIO43 (VBUS-Erkennung) Eingang ohne Pull-up: nach dem Reset treibt ihn UART0
+///   als TXD gegen den Spannungsteiler der Zusatzplatine.
 ///
 /// Je Pin erst den Pegel setzen, dann die Richtung, dann einen eventuellen
 /// Hold lösen: so entsteht kein kurzer Puls auf den falschen Pegel (ESP-IDF-Doku
 /// zu `gpio_hold_dis`). Rohaufrufe, weil die HAL-Treiber erst nach
 /// `link_patches` und `Peripherals::take` bereitstehen.
 fn secure_outputs() {
-    for (gpio, level) in [
-        (board::POWER_HOLD, 1),
-        (board::MOTOR, 0),
-        (board::STATUS_LED, 1),
+    for (gpio, pull) in [
+        (board::POWER_HOLD, sys::gpio_pull_mode_t_GPIO_FLOATING),
+        (board::STATUS_LED, sys::gpio_pull_mode_t_GPIO_PULLUP_ONLY),
     ] {
         // SAFETY: Reine Registerzugriffe auf feste Pins, die zu diesem
         // Zeitpunkt noch kein Treiber besitzt.
         unsafe {
-            sys::gpio_set_level(gpio, level);
+            sys::gpio_set_level(gpio, 1);
             sys::gpio_set_direction(gpio, sys::gpio_mode_t_GPIO_MODE_OUTPUT);
-            sys::gpio_set_level(gpio, level);
-            sys::gpio_set_pull_mode(gpio, sys::gpio_pull_mode_t_GPIO_FLOATING);
+            sys::gpio_set_level(gpio, 1);
+            sys::gpio_set_pull_mode(gpio, pull);
             sys::gpio_hold_dis(gpio);
         }
+    }
+    // SAFETY: Wie oben. Den Hold setzte frühere Firmware (GPIO43 war die LED).
+    unsafe {
+        sys::gpio_set_direction(board::VBUS, sys::gpio_mode_t_GPIO_MODE_INPUT);
+        sys::gpio_set_pull_mode(board::VBUS, sys::gpio_pull_mode_t_GPIO_FLOATING);
+        sys::gpio_hold_dis(board::VBUS);
     }
 }
 
@@ -168,7 +170,7 @@ fn run(
 ) -> Result<(), sys::EspError> {
     // Die USB-Serial-JTAG-Konsole verwirft Ausgaben, bis der Host nach dem
     // Reset wieder verbunden ist; der Startbericht kommt deshalb verzögert.
-    // Power-Hold, Motor und LED sind zu diesem Zeitpunkt längst gesetzt.
+    // Power-Hold und LED sind zu diesem Zeitpunkt längst gesetzt.
     esp_idf_svc::hal::delay::FreeRtos::delay_ms(STARTUP_REPORT_DELAY_MS);
     log_startup(reset_reason);
     match previous {
@@ -204,10 +206,6 @@ fn run(
         return display_messung::run(p);
     }
 
-    // Status-LED aus (aktiv LOW) und Motor-Gate aus. Auf dem unmodifizierten
-    // Board hängt an beiden Pins nichts; konfiguriert werden sie trotzdem.
-    // Die Pegel stehen seit secure_outputs() im Ausgangsregister; der Treiber
-    // setzt nur die Richtung, set_high/set_low bestätigen den Pegel.
     // Karte und NVS vor dem Anzeige-Task: Der Task liest das Bild von der Karte.
     let _sd = sd::mount(p.sdmmc0, p.pins.gpio39, p.pins.gpio40, p.pins.gpio41)
         .inspect_err(|err| warn!("Keine microSD eingehängt: {err}"))
@@ -234,10 +232,11 @@ fn run(
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
     let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
+    let board_present = zusatzplatine::detect(&bus);
     // Ohne gespeicherte Wahl gilt mit Zusatzplatine der Schieber (Spezifikation 4).
     let power_switch = match settings.get_u8("einschalter")? {
         Some(1) => PowerSwitch::Slider,
-        None if zusatzplatine::detect(&bus) => PowerSwitch::Slider,
+        None if board_present => PowerSwitch::Slider,
         _ => PowerSwitch::Button,
     };
     let announcements = settings.get_u8("ansagen")?.unwrap_or(0) != 0;
@@ -294,13 +293,17 @@ fn run(
     anzeige.submit(request);
     let mut next_status = Instant::now() + STATUS_INTERVAL;
 
-    let led = PinDriver::output(p.pins.gpio43)?;
+    // Auf dem unmodifizierten Board hängt an der LED nichts; konfiguriert wird sie trotzdem.
+    // Der Pegel steht seit secure_outputs() im Ausgangsregister.
+    let led = PinDriver::output(p.pins.gpio44)?;
     expect_pin("Status-LED", led.pin(), board::STATUS_LED)?;
-    let motor_pin = p.pins.gpio44;
-    expect_pin("Motor", motor_pin.pin(), board::MOTOR)?;
-    let motor_timer =
-        LedcTimerDriver::new(p.ledc.timer0, &TimerConfig::new().frequency(5.kHz().into()))?;
-    let motor = LedcDriver::new(p.ledc.channel0, motor_timer, motor_pin)?;
+    let vibration = board_present
+        .then(|| zusatzplatine::Vibration::open(&bus, &settings))
+        .and_then(|opened| {
+            opened
+                .inspect_err(|err| warn!("Haptik nicht verfügbar: {err}"))
+                .ok()
+        });
     let audio = audio::Audio::open(
         p.i2s0,
         (
@@ -316,7 +319,7 @@ fn run(
     )
     .inspect_err(|err| warn!("Audio nicht verfügbar, keine Aufnahme möglich: {err}"))
     .ok();
-    let mut feedback = rueckmeldung::Rueckmeldung::new(led, motor, audio.clone())?;
+    let mut feedback = rueckmeldung::Rueckmeldung::new(led, vibration, audio.clone())?;
     let mut recording = aufnahme::Aufnahme::new(_sd.is_some(), bus.clone(), audio.clone());
     if let Some(loaded) = plugins::load() {
         apply_plugins(loaded, &mut request, &mut recording);
@@ -344,6 +347,10 @@ fn run(
     for ((name, pin), gpio) in inputs.iter().zip(expected) {
         expect_pin(name, pin.pin(), gpio)?;
     }
+    let vbus_pin = PinDriver::input(p.pins.gpio43, Pull::Floating)?;
+    expect_pin("VBUS", vbus_pin.pin(), board::VBUS)?;
+    // Ohne Zusatzplatine hängt der Pin in der Luft, sein Pegel sagt dann nichts.
+    let vbus_present = || board_present && vbus_pin.is_high();
 
     // Akku: ADC1 Kanal 3, 12 dB, Curve-Fitting wie im Waveshare-Beispiel 01_ADC_Test.
     let battery_pin = p.pins.gpio4;
@@ -372,6 +379,9 @@ fn run(
         LevelWatch::new(level, now_ms())
     });
 
+    let mut vbus = LevelWatch::new(Level::from_is_high(vbus_present()), now_ms());
+    let mut wake_pulse = WakePulseFilter::new(vbus_present());
+
     let mut ui = Ui::new();
     let mut console_setup = false;
     let mut console_web = false;
@@ -386,7 +396,7 @@ fn run(
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
         .ok();
     info!(
-        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe, wlan <1-5> <ssid>|<passwort>, host <url> <token>, manifest <json>"
+        "Bedienung: HOCH, RUNTER, REC (BOOT gilt als REC, PWR im Modus taster als RUNTER); Konsole: hoch, runter, rec, mit kurz, lang oder doppelt, dazu bild und muster start|marker|gespeichert|frage|fehler|akku|klick, pruefe, wlan <1-5> <ssid>|<passwort>, host <url> <token>, manifest <json>, haptik kalibrieren"
     );
     let mut next_battery = Instant::now();
     let mut battery_guard = BatteryGuard::new();
@@ -410,12 +420,25 @@ fn run(
         // Gesten aus den Tasten (BOOT zählt als REC) und aus der Konsole.
         let now = now_ms();
         let mut gestures: Vec<Gesture> = Vec::new();
+        // VBUS vor RUNTER lesen und in jedem Durchlauf: Der Weckimpuls ist kein Tastendruck.
+        let has_vbus = vbus_present();
+        if vbus.update(Level::from_is_high(has_vbus), now).is_some() {
+            info!(
+                "VBUS: {} bei {now} ms",
+                if has_vbus {
+                    "da (Dock oder USB)"
+                } else {
+                    "weg"
+                }
+            );
+        }
+        let down = wake_pulse.update(has_vbus, inputs[2].1.is_low(), now);
         // Wer PWR zum Einschalten hält, löst damit keine Taste aus: PWR zählt erst nach dem ersten Loslassen.
         let pwr_low = inputs[4].1.is_low();
         pwr_armed |= !pwr_low;
         let raw = logical_buttons(
             inputs[1].1.is_low(),
-            inputs[2].1.is_low(),
+            down,
             inputs[3].1.is_low(),
             inputs[0].1.is_low(),
             pwr_low && pwr_armed,
@@ -455,6 +478,7 @@ fn run(
                         }
                         // Prüfung F8: Herunterfahren wie mit PWR, Wecken nach 15 s.
                         "aus" => {
+                            feedback.stop_motor();
                             recording.action(Action::StopRecording, now, &mut feedback);
                             anzeige.stop(Duration::from_secs(30));
                             energie::power_off_with("Konsole (Prüfung)", Some(15));
@@ -506,6 +530,13 @@ fn run(
                         free / 1_048_576
                     ),
                     None => warn!("Karte: Größe nicht lesbar (nicht eingehängt?)"),
+                },
+                // Einmal nach dem Einbau des Motors (Zusatzplatine).
+                None if line.trim() == "haptik kalibrieren" => match &mut feedback.vibration {
+                    // Auch der bevorstehende Start zählt: Die Kalibrierung hielte ihn auf.
+                    Some(_) if recording.is_busy() => warn!("Konsole: Aufnahme läuft"),
+                    Some(v) => v.calibrate(&settings),
+                    None => warn!("Konsole: keine Zusatzplatine"),
                 },
                 None if line.trim() == "pruefe" => {
                     info!("Aufnahme prüfen: {}", aufnahme::verify_last())
@@ -747,9 +778,14 @@ fn run(
             // Laufzeit seit dem Reset und Reset-Grund in jeder Zeile: Wer USB
             // erst später ansteckt, sieht so, wie lange der Lauf schon dauert.
             info!(
-                "Laufzeit {} s, Reset {reset_reason_text} | {battery_text} | {} | Stapelreserve Haupttask {} B, Heap intern frei {} KB, kleinster {} KB",
+                "Laufzeit {} s, Reset {reset_reason_text} | {battery_text} | {} VBUS={} | Stapelreserve Haupttask {} B, Heap intern frei {} KB, kleinster {} KB",
                 uptime_s(),
                 pins.join(" "),
+                if board_present {
+                    vbus.level().as_str()
+                } else {
+                    "-"
+                },
                 stack_reserve(),
                 // SAFETY: Lesen nur Zähler des Heaps.
                 unsafe { sys::heap_caps_get_free_size(sys::MALLOC_CAP_INTERNAL) } / 1024,
@@ -782,6 +818,7 @@ fn shutdown(
     anzeige: &anzeige::Anzeige,
     now: u64,
 ) -> ! {
+    feedback.stop_motor();
     recording.action(Action::StopRecording, now, feedback);
     anzeige.stop(Duration::from_secs(30));
     energie::power_off(reason)

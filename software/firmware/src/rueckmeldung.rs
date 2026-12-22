@@ -1,23 +1,23 @@
-//! Rückmeldung (F2): Status-LED auf GPIO43 (aktiv LOW) und Vibrationsmotor auf
-//! GPIO44 (LEDC-PWM über den MOSFET). Die Muster liefert `cerebro_core::feedback`.
+//! Rückmeldung (F2): Status-LED auf GPIO44 (aktiv LOW) und Vibration über die
+//! Zusatzplatine. Die Muster liefert `cerebro_core::feedback`.
 //!
-//! Hartes Verbot hier, unabhängig von den Mustern: Der Motor läuft nie, solange
-//! eine Aufnahme läuft, und die LED leuchtet während jeder Aufnahme (Grundzustand
-//! an); nur Muster der Spezifikation 3.3 dürfen sie kurz unterbrechen.
+//! Hartes Verbot, unabhängig von den Mustern: Der Motor läuft nie, solange eine
+//! Aufnahme läuft (gesperrt in `cerebro_core::haptics`), und die LED leuchtet während
+//! jeder Aufnahme (Grundzustand an); nur Muster der Spezifikation 3.3 dürfen sie kurz
+//! unterbrechen.
 
 use cerebro_core::feedback::{Cue, LedBase, Player};
 use esp_idf_svc::hal::gpio::{Output, PinDriver};
-use esp_idf_svc::hal::ledc::LedcDriver;
 use esp_idf_svc::sys::EspError;
 use log::{info, warn};
 
-/// Motorstärke in Prozent der PWM (Spezifikation 3.3 lässt sie offen).
-const MOTOR_DUTY_PERCENT: u32 = 100;
+use crate::zusatzplatine::Vibration;
 
 /// LED, Motor und Mustersteuerung.
 pub struct Rueckmeldung {
     led: PinDriver<'static, Output>,
-    motor: LedcDriver<'static>,
+    /// Öffentlich für die Kalibrierung über die Konsole; `None` ohne Zusatzplatine.
+    pub vibration: Option<Vibration>,
     player: Player,
     base: LedBase,
     recording: bool,
@@ -26,17 +26,16 @@ pub struct Rueckmeldung {
 }
 
 impl Rueckmeldung {
-    /// Setzt LED aus und Motor aus.
+    /// Setzt die LED aus; der Motor steht schon seit [`Vibration::open`].
     pub fn new(
         mut led: PinDriver<'static, Output>,
-        mut motor: LedcDriver<'static>,
+        vibration: Option<Vibration>,
         audio: Option<crate::audio::Audio>,
     ) -> Result<Self, EspError> {
         led.set_high()?;
-        motor.set_duty(0)?;
         Ok(Self {
             led,
-            motor,
+            vibration,
             player: Player::new(),
             base: LedBase::Off,
             recording: false,
@@ -50,10 +49,22 @@ impl Rueckmeldung {
         self.player.start(cue, wrap(now_ms), self.recording);
     }
 
-    /// Meldet Beginn und Ende der Aufnahme: bestimmt den Grundzustand der LED.
+    /// Meldet Beginn und Ende der Aufnahme: Die LED schaltet sofort und der Motor ist
+    /// währenddessen gesperrt. Den Beginn vor der ersten Probe melden, das Ende nach der letzten.
     pub fn set_recording(&mut self, recording: bool) {
         self.recording = recording;
         self.base = if recording { LedBase::On } else { LedBase::Off };
+        self.set_led(recording);
+        if let Some(vibration) = &mut self.vibration {
+            vibration.set_recording(recording);
+        }
+    }
+
+    /// Hält den Motor vor dem Herunterfahren an; danach läuft kein `poll` mehr.
+    pub fn stop_motor(&mut self) {
+        if let Some(vibration) = &mut self.vibration {
+            vibration.stop();
+        }
     }
 
     /// Wartet auf eine Antwort: LED blinkt.
@@ -70,13 +81,7 @@ impl Rueckmeldung {
     /// Setzt den Zustand auf die Pins um; alle paar Millisekunden aufrufen.
     pub fn poll(&mut self, now_ms: u64) {
         let out = self.player.poll(wrap(now_ms), self.base);
-        // Sicherung zusätzlich zum `quiet`-Flag des Spielers.
         let motor_on = out.motor && !self.recording;
-        let duty = if motor_on {
-            self.motor.get_max_duty() * MOTOR_DUTY_PERCENT / 100
-        } else {
-            0
-        };
         if (motor_on, out.led) != self.last {
             self.last = (motor_on, out.led);
             info!(
@@ -85,22 +90,26 @@ impl Rueckmeldung {
                 on_off(out.led)
             );
         }
-        if let Err(err) = self.motor.set_duty(duty) {
-            warn!("Motor: PWM nicht gesetzt: {err}");
+        if let Some(vibration) = &mut self.vibration {
+            vibration.poll(motor_on, wrap(now_ms));
         }
-        let result = if out.led {
+        self.set_led(out.led);
+        if let Some(tone) = out.tone {
+            match &self.audio {
+                Some(audio) => audio.tone(tone),
+                None => info!("Ton {tone:?} (kein Codec)"),
+            }
+        }
+    }
+
+    fn set_led(&mut self, on: bool) {
+        let result = if on {
             self.led.set_low()
         } else {
             self.led.set_high()
         };
         if let Err(err) = result {
             warn!("LED nicht gesetzt: {err}");
-        }
-        if let Some(tone) = out.tone {
-            match &self.audio {
-                Some(audio) => audio.tone(tone),
-                None => info!("Ton {tone:?} (kein Codec)"),
-            }
         }
     }
 }
