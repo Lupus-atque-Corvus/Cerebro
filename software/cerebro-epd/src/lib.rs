@@ -1,4 +1,9 @@
-//! Treiber für das E-Paper-Panel GDEM0154F61H mit Controller SSD2681.
+//! Treiber für das alte E-Paper-Panel GDEM0154F61H mit Controller SSD2681; das
+//! neue Panel (GDEY029T94, SSD1680) hat seinen Treiber in [`bw`].
+//!
+//! **Fällt mit Rev K weg, sobald das neue Panel am Board läuft** (alles außer
+//! [`Port`], [`Error`] und den Grenzen, die [`bw`] mitbenutzt). Bis dahin per
+//! Einstellung wählbar; es zeigt nur einen Ausschnitt, siehe [`pack_framebuffer`].
 //!
 //! Befehlsfolgen nach der Herstellersequenz (Spezifikation F61H, Abschnitt
 //! 10.2) und `docs/software/display-ssd2681.md`. Die Hardware steckt hinter
@@ -26,7 +31,7 @@ pub const SIZE: usize = 200;
 /// Größe eines Bildes im Panelformat: 2 Bit je Pixel, 4 Pixel je Byte.
 pub const FRAME_BYTES: usize = SIZE * SIZE / 4;
 
-/// Längste Wartezeit auf BUSY HIGH in ms (Entscheidung Traum 17.12.2026).
+/// Längste Wartezeit auf das Ende von BUSY in ms (Entscheidung Traum 17.12.2026).
 pub const BUSY_TIMEOUT_MS: u64 = 60_000;
 
 /// Wartezeit auf den Wechsel von BUSY nach LOW bei gewöhnlichen Befehlen in ms.
@@ -87,11 +92,12 @@ pub fn fill_frame(buf: &mut [u8], color: impl Fn(usize, usize) -> Color) {
 /// Zugriff auf die Hardware. Pegel sind elektrisch, die Umkehrungen
 /// (GPIO6 LOW = Panel an) erledigt die Implementierung.
 pub trait Port {
-    /// Schaltet die Panel-Versorgung (GPIO6).
+    /// Schaltet die Panel-Versorgung (GPIO6). Beim Abschalten gehen auch alle
+    /// Steuerleitungen auf LOW, sonst speisen sie das stromlose Panel.
     fn set_power(&mut self, on: bool);
     /// Setzt die Reset-Leitung (GPIO9) auf HIGH oder LOW.
     fn set_reset(&mut self, high: bool);
-    /// Pegel von BUSY (GPIO8): LOW = beschäftigt.
+    /// Pegel von BUSY (GPIO8). SSD2681: LOW = beschäftigt, SSD1680: HIGH.
     fn busy_high(&mut self) -> bool;
     /// Sendet ein Befehlsbyte (D/C LOW).
     fn command(&mut self, cmd: u8);
@@ -106,10 +112,12 @@ pub trait Port {
 /// Fehler des Treibers. Nach jedem Fehler ist das Panel stromlos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// BUSY blieb länger als [`BUSY_TIMEOUT_MS`] LOW.
+    /// BUSY meldete länger als [`BUSY_TIMEOUT_MS`] beschäftigt.
     BusyTimeout,
-    /// Befehl und Daten stehen nicht in [`ALLOWED`]; gesendet wurde nichts.
+    /// Nicht in der Positivliste des Treibers; gesendet wurde nichts.
     NotAllowed(u8),
+    /// BUSY reagierte nicht auf den Start des Refreshs (nur [`bw`]).
+    NoPanel,
     /// Das Bild hat nicht die zum Modus passende Länge.
     BadFrame,
     /// Die Temperatur liegt außerhalb von [`OPERATING_TEMP_CENTI`]; gesendet wurde nichts.
@@ -393,14 +401,22 @@ pub const OPERATING_TEMP_CENTI: core::ops::RangeInclusive<i32> = 0..=4000;
 
 /// Wandelt einen 1-Bit-Puffer (1 = schwarz) ins Panelformat (00 Schwarz, 01 Weiß).
 ///
+/// Die Oberfläche ist für 128 × 296 gezeichnet: Hier erscheint sie waagrecht
+/// mittig, senkrecht nur ihr oberer Teil.
+///
 /// # Panics
 ///
 /// Wenn `out` nicht [`FRAME_BYTES`] lang ist.
 pub fn pack_framebuffer(frame: &Framebuffer, out: &mut [u8]) {
-    assert_eq!(SIZE, WIDTH as usize, "Panelbreite");
-    assert_eq!(SIZE, HEIGHT as usize, "Panelhöhe");
+    let left = (SIZE - WIDTH as usize) / 2;
+    // Gedreht liegt der obere Teil der Oberfläche unten im Puffer.
+    let top = if frame.rotate_180() {
+        HEIGHT as usize - SIZE
+    } else {
+        0
+    };
     fill_frame(out, |x, y| {
-        if frame.is_black(x as u32, y as u32) {
+        if x >= left && frame.is_black((x - left) as u32, (y + top) as u32) {
             Color::Black
         } else {
             Color::White
@@ -408,7 +424,7 @@ pub fn pack_framebuffer(frame: &Framebuffer, out: &mut [u8]) {
     });
 }
 
-/// Das verbaute G-Panel als [`Display`] der Oberfläche.
+/// Das alte G-Panel als [`Display`] der Oberfläche.
 ///
 /// Nur Schwarz und Weiß. Das Panel kann kein schnelles Teilfenster
 /// (0x83 braucht 20,5 s, `docs/software/pruefprotokolle/display-messung.md`), deshalb zeigt `show` immer
@@ -493,6 +509,8 @@ impl<P: Port> Display for GPanel<'_, P> {
 mod tests {
     extern crate std;
     use std::vec::Vec;
+
+    use cerebro_core::ui::framebuffer::BYTES;
 
     use super::*;
 
@@ -721,29 +739,32 @@ mod tests {
 
     /// Testbild: Streifenmuster 0xAA (abwechselnd schwarz und weiß), Pixel (0,0) schwarz.
     fn drawn_frame() -> Framebuffer {
-        let mut pbm = std::vec::Vec::from(*b"P4\n200 200\n");
-        pbm.extend(core::iter::repeat_n(0xAA, 5000));
+        let mut pbm = std::format!("P4\n{WIDTH} {HEIGHT}\n").into_bytes();
+        pbm.extend(core::iter::repeat_n(0xAA, BYTES));
         Framebuffer::from_pbm(&pbm, false).unwrap()
     }
 
     #[test]
-    fn pack_framebuffer_maps_black_and_white() {
-        let fb = drawn_frame();
+    fn pack_framebuffer_shows_the_centered_upper_part() {
         let mut out = std::vec![0u8; FRAME_BYTES];
+        let code = |out: &[u8], x: usize, y: usize| {
+            out[y * (SIZE / 4) + x / 4] >> (6 - 2 * (x % 4)) & 0b11
+        };
+        let fb = drawn_frame();
         pack_framebuffer(&fb, &mut out);
-        // Pixel (0,0) schwarz = 00, (1,0) weiß = 01, ...
-        assert_eq!(out[0], 0b00_01_00_01);
         for y in 0..SIZE {
             for x in 0..SIZE {
-                let code = out[y * (SIZE / 4) + x / 4] >> (6 - 2 * (x % 4)) & 0b11;
-                let expected = if fb.is_black(x as u32, y as u32) {
-                    0
-                } else {
-                    1
-                };
-                assert_eq!(code, expected, "Pixel {x},{y}");
+                // 128 Spalten ab x 36, links und rechts davon weiß.
+                let black = (36..164).contains(&x) && fb.is_black(x as u32 - 36, y as u32);
+                assert_eq!(code(&out, x, y), u8::from(!black), "Pixel {x},{y}");
             }
         }
+        // Nur das oberste linke Pixel der Oberfläche; gedreht unten rechts.
+        let mut pbm = std::format!("P4\n{WIDTH} {HEIGHT}\n").into_bytes();
+        pbm.push(0x80);
+        pbm.extend(core::iter::repeat_n(0, BYTES - 1));
+        pack_framebuffer(&Framebuffer::from_pbm(&pbm, true).unwrap(), &mut out);
+        assert_eq!(code(&out, 163, 199), 0);
     }
 
     fn panel(mock: Mock, buf: &mut [u8]) -> GPanel<'_, Mock> {

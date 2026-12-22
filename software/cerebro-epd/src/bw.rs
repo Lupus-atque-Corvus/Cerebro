@@ -1,34 +1,31 @@
-//! Treiber für ein Schwarz/Weiß-Panel mit SSD1681 (1,54 Zoll, 200 × 200), wie es
-//! auf dem Waveshare ESP32-S3-ePaper-1.54 (ohne G) sitzt.
+//! Treiber für das Schwarz/Weiß-Panel Good Display GDEY029T94 (2,9 Zoll,
+//! 128 × 296 hochkant) mit Controller SSD1680.
 //!
-//! **Ungetestet am Board.** Es gibt noch kein solches Board; die Befehlsfolgen
-//! stammen aus dem Datenblatt „1.54inch e-Paper V2“ (Waveshare, Abschnitte
-//! 4.2 und 5) und sind nur gegen einen simulierten Port geprüft. Abgeglichen
-//! (nur Werte, kein Code übernommen) mit dem Waveshare-Beispiel für das Board:
-//! BUSY HIGH = beschäftigt, 0x01 mit 0xC7 0x00 0x01, 0x11 mit 0x01, Rand 0x01
-//! (voll) und 0x80 (teilweise), Anzeige 0xC7 (voll) und 0xCF (teilweise).
-//! Waveshare lädt eigene LUTs (0x32); deren Tabellen sind ohne Lizenz und
-//! deshalb nicht übernommen, dieser Treiber nutzt die LUTs im OTP des Chips. Vor dem
-//! ersten Einsatz am Panel: Controller und Panelmodell am Aufdruck prüfen und
-//! `docs/software/display-bw.md` abarbeiten.
+//! **Ungetestet am Panel**, geprüft nur gegen einen simulierten Port. Werte aus
+//! den Datenblättern GDEY029T94 (S. 9, 10, 14 bis 24, 31) und SSD1680 Rev 0.14
+//! (S. 20 bis 33), abgeglichen mit dem Beispiel von Good Display für dieses
+//! Panel (nur Werte, kein Code übernommen). Herleitung und Checkliste für den
+//! ersten Einsatz: `docs/software/display-gdey029t94.md`.
 //!
-//! Sicherheit wie beim G-Panel: Es gehen nur Befehle aus [`ALLOWED_BW`] raus.
-//! Die OTP-Befehle dieses Controllers (0x2A VCOM-OTP, 0x30 Waveform-OTP,
-//! 0x36 und 0x39) stehen nicht darin. BUSY ist hier HIGH = beschäftigt,
-//! umgekehrt wie beim SSD2681.
+//! Sicherheit: Es gehen nur Befehle aus [`ALLOWED_BW`] raus. Die OTP-Befehle
+//! (0x08 Initial Code, 0x2A VCOM, 0x30 Waveform, 0x36 OTP-Auswahl, 0x39
+//! OTP-Modus) und das Laden einer eigenen LUT (0x32) stehen nicht darin; die
+//! Waveform kommt ab Werk aus dem OTP. Gelesen wird nicht (das ginge nur bis
+//! 2,5 MHz). BUSY ist HIGH = beschäftigt, umgekehrt wie beim SSD2681.
 
 use cerebro_core::ui::display::{Capabilities, Display};
-use cerebro_core::ui::framebuffer::{Area, Framebuffer};
+use cerebro_core::ui::framebuffer::{Area, BYTES, Framebuffer, HEIGHT, ROW_BYTES};
 
-use crate::{BUSY_TIMEOUT_MS, Error, OPERATING_TEMP_CENTI, Port, SIZE};
+use crate::{BUSY_TIMEOUT_MS, Error, OPERATING_TEMP_CENTI, Port};
 
-/// Größe eines Bildes: 1 Bit je Pixel, 1 = Weiß.
-pub const BW_FRAME_BYTES: usize = SIZE * SIZE / 8;
-
-/// Dauer eines Voll-Refreshs laut Waveshare (2 s) und eines Teil-Refreshs (0,3 s).
-pub const BW_FULL_MS: u32 = 2_000;
-/// Dauer eines Teil-Refreshs laut Waveshare.
+/// Dauer eines Voll-Refreshs bei 25 °C (Datenblatt S. 10).
+pub const BW_FULL_MS: u32 = 3_000;
+/// Dauer eines Teil-Refreshs bei 25 °C (Datenblatt S. 10).
 pub const BW_PARTIAL_MS: u32 = 300;
+
+/// Letzte Spalte (je 8 Pixel) und letzte Zeile im RAM.
+const LAST_COLUMN: u8 = (ROW_BYTES - 1) as u8;
+const LAST_ROW: [u8; 2] = (HEIGHT as u16 - 1).to_le_bytes();
 
 /// Befehle, die dieser Treiber sendet. Alles andere wird abgewiesen.
 pub const ALLOWED_BW: &[u8] = &[
@@ -38,6 +35,7 @@ pub const ALLOWED_BW: &[u8] = &[
     0x12, // SW Reset
     0x18, // Temperature Sensor Control
     0x20, // Master Activation
+    0x21, // Display Update Control 1
     0x22, // Display Update Control 2
     0x24, // Write RAM (BW)
     0x26, // Write RAM (RED, hier: voriges Bild)
@@ -48,12 +46,14 @@ pub const ALLOWED_BW: &[u8] = &[
     0x4F, // RAM Y Counter
 ];
 
-/// Spannung vor dem Reset in ms.
+/// Versorgung vor dem Reset in ms (Datenblatt S. 31: mindestens 10).
 const POWER_SETTLE_MS: u32 = 25;
+/// So lange nach dem Start eines Refreshs muss BUSY HIGH sein.
+const BUSY_RISE_MS: u32 = 10;
 
 /// Schwarz/Weiß-Panel als [`Display`]: Voll-Refresh und Teil-Refresh.
 ///
-/// `new` und `old` sind Arbeitspuffer von je [`BW_FRAME_BYTES`] (liegen beim
+/// `new` und `old` sind Arbeitspuffer von je [`BYTES`] (liegen beim
 /// Aufrufer, wie beim G-Panel). Der Teil-Refresh braucht das vorige Bild; nach
 /// dem Start gibt es keins, dann ist der erste Refresh voll.
 pub struct BwPanel<'a, P: Port> {
@@ -67,10 +67,10 @@ pub struct BwPanel<'a, P: Port> {
 impl<'a, P: Port> BwPanel<'a, P> {
     /// # Panics
     ///
-    /// Wenn ein Puffer nicht [`BW_FRAME_BYTES`] lang ist.
+    /// Wenn ein Puffer nicht [`BYTES`] lang ist.
     pub fn new(port: P, new: &'a mut [u8], old: &'a mut [u8]) -> Self {
-        assert_eq!(new.len(), BW_FRAME_BYTES);
-        assert_eq!(old.len(), BW_FRAME_BYTES);
+        assert_eq!(new.len(), BYTES);
+        assert_eq!(old.len(), BYTES);
         Self {
             port,
             new,
@@ -115,68 +115,57 @@ impl<'a, P: Port> BwPanel<'a, P> {
 
     fn write_ram(&mut self, cmd: u8, from_new: bool) -> Result<(), Error> {
         self.send(0x4E, &[0x00])?;
-        self.send(0x4F, &[0xC7, 0x00])?;
+        self.send(0x4F, &[0x00, 0x00])?;
         self.send(cmd, &[])?;
         let data: &[u8] = if from_new { self.new } else { self.old };
         self.port.data(data);
         Ok(())
     }
 
-    /// Reset und Grundeinstellung, `border`: 0x01 voll, 0x80 teilweise.
+    /// Reset und Grundeinstellung, `border`: 0x05 voll, 0x80 teilweise.
     fn begin(&mut self, border: u8) -> Result<(), Error> {
         self.port.set_power(true);
         self.port.delay_ms(POWER_SETTLE_MS);
         self.port.set_reset(false);
-        self.port.delay_ms(20);
+        self.port.delay_ms(10);
         self.port.set_reset(true);
-        self.port.delay_ms(50);
+        self.port.delay_ms(10);
         self.wait_idle()?;
         self.send(0x12, &[])?;
+        self.port.delay_ms(10);
         self.wait_idle()?;
-        self.send(0x01, &[0xC7, 0x00, 0x01])?; // 200 Zeilen, Abtastrichtung G199 bis G0 (wie das Waveshare-Beispiel)
-        self.send(0x11, &[0x01])?; // Y abwärts, X aufwärts (Datenblatt 4.2)
-        self.send(0x44, &[0x00, 0x18])?; // X 0 bis 24 (je 8 Pixel)
-        self.send(0x45, &[0xC7, 0x00, 0x00, 0x00])?; // Y 199 bis 0
+        self.send(0x01, &[LAST_ROW[0], LAST_ROW[1], 0x00])?;
+        self.send(0x11, &[0x03])?; // X und Y aufwärts, zeilenweise wie der Framebuffer
+        self.send(0x44, &[0x00, LAST_COLUMN])?;
+        self.send(0x45, &[0x00, 0x00, LAST_ROW[0], LAST_ROW[1]])?;
         self.send(0x3C, &[border])?;
+        // Quellen S8 bis S167: Damit beginnt das Panel bei RAM-Spalte 0, X-Versatz 0.
+        self.send(0x21, &[0x00, 0x80])?;
         self.send(0x18, &[0x80]) // interner Temperatursensor
     }
 
-    fn finish(&mut self) -> Result<(), Error> {
-        self.wait_idle()?;
-        self.send(0x10, &[0x01])?;
-        self.port.set_power(false);
-        Ok(())
-    }
-
     fn run(&mut self, partial: bool) -> Result<(), Error> {
-        self.begin(if partial { 0x80 } else { 0x01 })?;
-        // Temperatur und LUT laden: Modus 1 für voll (0xB1), Modus 2 für teilweise (0xB9).
-        self.send(0x22, &[if partial { 0xB9 } else { 0xB1 }])?;
-        self.send(0x20, &[])?;
-        self.wait_idle()?;
+        self.begin(if partial { 0x80 } else { 0x05 })?;
         self.write_ram(0x24, true)?;
         // Das RED-RAM hält das vorige Bild (Vergleich beim Teil-Refresh); beim vollen auch das neue.
         self.write_ram(0x26, !partial)?;
-        self.send(0x22, &[if partial { 0xCF } else { 0xC7 }])?;
+        // Temperatur und Werks-LUT laden, anzeigen, Analogteil aus: Modus 1 voll, Modus 2 teilweise.
+        self.send(0x22, &[if partial { 0xFF } else { 0xF7 }])?;
         self.send(0x20, &[])?;
-        self.finish()
+        self.port.delay_ms(BUSY_RISE_MS);
+        if !self.port.busy_high() {
+            // Der Pull-down an BUSY meldet ein fehlendes Panel sonst als fertig.
+            return Err(Error::NoPanel);
+        }
+        self.wait_idle()?;
+        self.send(0x10, &[0x01])
     }
 }
 
-/// Packt `frame` in das Panelformat: 1 Bit je Pixel, MSB links, 1 = Weiß.
-pub fn pack_bw(frame: &Framebuffer, out: &mut [u8]) {
-    assert_eq!(out.len(), BW_FRAME_BYTES);
-    for (y, row) in out.chunks_mut(SIZE / 8).enumerate() {
-        for (bx, byte) in row.iter_mut().enumerate() {
-            let mut value = 0u8;
-            for bit in 0..8 {
-                let x = bx * 8 + bit;
-                if !frame.is_black(x as u32, y as u32) {
-                    value |= 0x80 >> bit;
-                }
-            }
-            *byte = value;
-        }
+/// Packt `frame` in das Panelformat: gleiche Anordnung wie der Framebuffer, aber 1 = Weiß.
+fn pack_bw(frame: &Framebuffer, out: &mut [u8]) {
+    for (out, byte) in out.iter_mut().zip(frame.as_bytes()) {
+        *out = !byte;
     }
 }
 
@@ -203,14 +192,10 @@ impl<P: Port> Display for BwPanel<'_, P> {
         // 0,3 s sind schnell genug, und der Controller vergleicht ohnehin pixelweise.
         let partial = area.is_some() && self.has_old;
         let result = self.run(partial);
-        if result.is_err() {
-            self.port.set_power(false);
-            self.has_old = false;
-            return result;
-        }
+        self.port.set_power(false);
+        self.has_old = result.is_ok();
         self.old.copy_from_slice(self.new);
-        self.has_old = true;
-        Ok(())
+        result
     }
 }
 
@@ -218,6 +203,9 @@ impl<P: Port> Display for BwPanel<'_, P> {
 mod tests {
     extern crate std;
     use std::vec::Vec;
+
+    use cerebro_core::ui::display::{Plan, RefreshPlanner};
+    use cerebro_core::ui::framebuffer::WIDTH;
 
     use super::*;
 
@@ -229,11 +217,23 @@ mod tests {
         Data(Vec<u8>),
     }
 
-    #[derive(Default)]
+    /// Simuliertes Panel: BUSY ist HIGH für `refresh_ms` nach 0x20.
     struct Mock {
         events: Vec<Ev>,
         now: u64,
-        stuck_busy: bool,
+        busy_until: u64,
+        refresh_ms: u64,
+    }
+
+    impl Mock {
+        fn new(refresh_ms: u64) -> Self {
+            Self {
+                events: Vec::new(),
+                now: 0,
+                busy_until: 0,
+                refresh_ms,
+            }
+        }
     }
 
     impl Port for Mock {
@@ -244,10 +244,14 @@ mod tests {
             self.events.push(Ev::Reset(high));
         }
         fn busy_high(&mut self) -> bool {
-            self.stuck_busy
+            self.now < self.busy_until
         }
         fn command(&mut self, cmd: u8) {
+            assert!(!self.busy_high(), "{cmd:#04x} während BUSY");
             self.events.push(Ev::Cmd(cmd));
+            if cmd == 0x20 {
+                self.busy_until = self.now + self.refresh_ms;
+            }
         }
         fn data(&mut self, data: &[u8]) {
             self.events.push(Ev::Data(data.to_vec()));
@@ -260,134 +264,174 @@ mod tests {
         }
     }
 
-    fn cmds(p: &mut BwPanel<'_, Mock>) -> Vec<u8> {
-        p.port()
-            .events
-            .iter()
-            .filter_map(|e| if let Ev::Cmd(c) = e { Some(*c) } else { None })
-            .collect()
+    /// Führt `f` mit einem frischen Panel aus.
+    fn with_panel(refresh_ms: u64, f: impl FnOnce(&mut BwPanel<'_, Mock>)) {
+        let (mut n, mut o) = ([0u8; BYTES], [0u8; BYTES]);
+        let mut p = BwPanel::new(Mock::new(refresh_ms), &mut n, &mut o);
+        p.set_temperature(Some(2500));
+        f(&mut p);
+    }
+
+    /// Gesendete Befehle mit ihren Daten; Bilddaten auf das erste Byte gekürzt.
+    fn sent(p: &mut BwPanel<'_, Mock>) -> Vec<(u8, Vec<u8>)> {
+        let mut out: Vec<(u8, Vec<u8>)> = Vec::new();
+        for ev in &p.port().events {
+            match ev {
+                Ev::Cmd(cmd) => out.push((*cmd, Vec::new())),
+                Ev::Data(d) if d.len() == BYTES => out.last_mut().unwrap().1.push(d[0]),
+                Ev::Data(d) => out.last_mut().unwrap().1.extend(d),
+                Ev::Power(_) | Ev::Reset(_) => {}
+            }
+        }
+        out
     }
 
     fn frame_with_black_corner() -> Framebuffer {
         // PBM P4: 1 = schwarz; nur das Pixel oben links.
-        let mut data = std::vec::Vec::from(*b"P4\n200 200\n");
-        let mut body = std::vec![0u8; BW_FRAME_BYTES];
+        let mut data = std::format!("P4\n{WIDTH} {HEIGHT}\n").into_bytes();
+        let mut body = std::vec![0u8; BYTES];
         body[0] = 0x80;
         data.extend(body);
         Framebuffer::from_pbm(&data, false).unwrap()
     }
 
     #[test]
-    fn all_sent_commands_are_allowed_and_otp_is_not() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
-        for forbidden in [0x2A, 0x30, 0x36, 0x39, 0x32, 0x38] {
-            assert_eq!(p.send(forbidden, &[]), Err(Error::NotAllowed(forbidden)));
-        }
-        assert!(p.port().events.is_empty());
+    fn otp_and_lut_commands_are_blocked() {
+        with_panel(3000, |p| {
+            for forbidden in [0x08, 0x09, 0x2A, 0x30, 0x32, 0x36, 0x38, 0x39] {
+                assert!(!ALLOWED_BW.contains(&forbidden), "{forbidden:#04x}");
+                assert_eq!(p.send(forbidden, &[]), Err(Error::NotAllowed(forbidden)));
+            }
+            assert!(p.port().events.is_empty());
+        });
     }
 
     #[test]
     fn first_refresh_is_full_and_follows_datasheet() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
-        p.set_temperature(Some(2500));
-        p.show(&Framebuffer::new(false), Some(Area::FULL)).unwrap();
-        assert_eq!(
-            cmds(&mut p),
-            [
-                0x12, 0x01, 0x11, 0x44, 0x45, 0x3C, 0x18, 0x22, 0x20, 0x4E, 0x4F, 0x24, 0x4E, 0x4F,
-                0x26, 0x22, 0x20, 0x10
-            ]
-        );
-        let ev = &p.port().events;
-        assert_eq!(ev.first(), Some(&Ev::Power(true)));
-        assert_eq!(ev.last(), Some(&Ev::Power(false)));
-        // Voll: LUT-Modus 1 (0xB1) und Anzeige mit Modus 1 (0xC7), Rand 0x01.
-        assert!(ev.contains(&Ev::Data(std::vec![0xB1])));
-        assert!(ev.contains(&Ev::Data(std::vec![0xC7])));
-        assert!(ev.contains(&Ev::Data(std::vec![0x01])));
-        assert_eq!(
-            ev.iter()
-                .filter(|e| matches!(e, Ev::Data(d) if d.len() == BW_FRAME_BYTES))
-                .count(),
-            2
-        );
+        with_panel(3000, |p| {
+            p.show(&frame_with_black_corner(), Some(Area::FULL))
+                .unwrap();
+            let expected: &[(u8, &[u8])] = &[
+                (0x12, &[]),
+                (0x01, &[0x27, 0x01, 0x00]), // 296 Zeilen
+                (0x11, &[0x03]),
+                (0x44, &[0x00, 0x0F]), // 16 Spalten zu 8 Pixeln
+                (0x45, &[0x00, 0x00, 0x27, 0x01]),
+                (0x3C, &[0x05]),
+                (0x21, &[0x00, 0x80]),
+                (0x18, &[0x80]),
+                (0x4E, &[0x00]),
+                (0x4F, &[0x00, 0x00]),
+                (0x24, &[0x7F]), // schwarzes Pixel oben links = Bit 7 gelöscht
+                (0x4E, &[0x00]),
+                (0x4F, &[0x00, 0x00]),
+                (0x26, &[0x7F]),
+                (0x22, &[0xF7]),
+                (0x20, &[]),
+                (0x10, &[0x01]),
+            ];
+            let sent = sent(p);
+            let sent: Vec<(u8, &[u8])> = sent.iter().map(|(c, d)| (*c, d.as_slice())).collect();
+            assert_eq!(sent, expected);
+            let ev = &p.port().events;
+            assert_eq!(ev.first(), Some(&Ev::Power(true)));
+            assert_eq!(ev.last(), Some(&Ev::Power(false)));
+            assert!(p.port().now >= 3000, "wartet das Ende des Refreshs ab");
+        });
     }
 
     #[test]
     fn second_refresh_with_area_is_partial_with_old_image_in_red_ram() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
-        p.set_temperature(Some(2500));
-        p.show(&Framebuffer::new(false), None).unwrap();
-        p.port().events.clear();
-        p.show(&frame_with_black_corner(), Some(Area::FULL))
-            .unwrap();
-        let ev = p.port().events.clone();
-        assert!(ev.contains(&Ev::Data(std::vec![0xB9])));
-        assert!(ev.contains(&Ev::Data(std::vec![0xCF])));
-        assert!(ev.contains(&Ev::Data(std::vec![0x80]))); // Rand für Teil-Refresh
-        let frames: Vec<&Vec<u8>> = ev
-            .iter()
-            .filter_map(|e| {
-                if let Ev::Data(d) = e
-                    && d.len() == BW_FRAME_BYTES
-                {
-                    Some(d)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        // Erst das neue Bild (schwarzes Pixel oben links = Bit 7 gelöscht), dann das alte (alles weiß).
-        assert_eq!(frames[0][0], 0x7F);
-        assert!(frames[1].iter().all(|&b| b == 0xFF));
+        with_panel(300, |p| {
+            p.show(&Framebuffer::new(false), None).unwrap();
+            p.port().events.clear();
+            p.show(&frame_with_black_corner(), Some(Area::FULL))
+                .unwrap();
+            let sent = sent(p);
+            for want in [
+                (0x3C, std::vec![0x80]), // Rand unverändert
+                (0x24, std::vec![0x7F]), // neues Bild
+                (0x26, std::vec![0xFF]), // altes Bild, ganz weiß
+                (0x22, std::vec![0xFF]), // Modus 2
+            ] {
+                assert!(sent.contains(&want), "{want:02x?} fehlt");
+            }
+        });
     }
 
     #[test]
     fn no_temperature_or_out_of_range_sends_nothing() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let mut p = BwPanel::new(Mock::default(), &mut n, &mut o);
-        assert_eq!(
-            p.show(&Framebuffer::new(false), None),
-            Err(Error::OutOfTemperature)
-        );
-        p.set_temperature(Some(4500));
-        assert_eq!(
-            p.show(&Framebuffer::new(false), None),
-            Err(Error::OutOfTemperature)
-        );
-        p.set_temperature(Some(-100));
-        assert_eq!(
-            p.show(&Framebuffer::new(false), None),
-            Err(Error::OutOfTemperature)
-        );
-        assert!(p.port().events.is_empty());
+        with_panel(3000, |p| {
+            for temp in [None, Some(4001), Some(-1)] {
+                p.set_temperature(temp);
+                assert_eq!(
+                    p.show(&Framebuffer::new(false), None),
+                    Err(Error::OutOfTemperature)
+                );
+            }
+            assert!(p.port().events.is_empty());
+        });
     }
 
     #[test]
     fn busy_timeout_powers_off_and_forgets_old_image() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let port = Mock {
-            stuck_busy: true,
-            ..Mock::default()
-        };
-        let mut p = BwPanel::new(port, &mut n, &mut o);
-        p.set_temperature(Some(2500));
-        assert_eq!(
-            p.show(&Framebuffer::new(false), None),
-            Err(Error::BusyTimeout)
-        );
-        assert_eq!(p.port().events.last(), Some(&Ev::Power(false)));
-        assert!(!p.has_old);
+        with_panel(300, |p| {
+            p.show(&Framebuffer::new(false), None).unwrap();
+            p.port().refresh_ms = u64::MAX / 2;
+            assert_eq!(
+                p.show(&Framebuffer::new(false), Some(Area::FULL)),
+                Err(Error::BusyTimeout)
+            );
+            assert_eq!(p.port().events.last(), Some(&Ev::Power(false)));
+            assert!(!p.has_old, "der nächste Refresh ist voll");
+        });
     }
 
     #[test]
-    fn capabilities_announce_partial_refresh() {
-        let (mut n, mut o) = ([0u8; BW_FRAME_BYTES], [0u8; BW_FRAME_BYTES]);
-        let p = BwPanel::new(Mock::default(), &mut n, &mut o);
-        assert_eq!(p.capabilities().partial_refresh_ms, Some(300));
-        assert_eq!(p.capabilities().refresh_ms, 2_000);
+    fn old_panel_or_missing_panel_is_an_error() {
+        // SSD2681: BUSY ist im Leerlauf HIGH. Der Treiber wartet und sendet keinen Befehl.
+        with_panel(300, |p| {
+            p.port().busy_until = u64::MAX;
+            assert_eq!(
+                p.show(&Framebuffer::new(false), None),
+                Err(Error::BusyTimeout)
+            );
+            assert!(sent(p).is_empty());
+        });
+        // Kein Panel: BUSY bleibt durch den Pull-down LOW.
+        with_panel(0, |p| {
+            assert_eq!(p.show(&Framebuffer::new(false), None), Err(Error::NoPanel));
+            assert_eq!(p.port().events.last(), Some(&Ev::Power(false)));
+            assert!(!p.has_old);
+        });
+    }
+
+    #[test]
+    fn planner_forces_a_full_refresh_after_five_partial_ones() {
+        with_panel(300, |p| {
+            let mut planner = RefreshPlanner::new(0);
+            let modes: Vec<bool> = (0..8)
+                .map(|i| {
+                    let frame = if i % 2 == 0 {
+                        Framebuffer::new(false)
+                    } else {
+                        frame_with_black_corner()
+                    };
+                    let plan = planner.plan(&frame, i, true, p.capabilities());
+                    let area = match plan {
+                        Plan::Partial(area) => Some(area),
+                        _ => None,
+                    };
+                    p.port().events.clear();
+                    p.show(&frame, area).unwrap();
+                    planner.mark_shown(&frame, plan, i);
+                    sent(p).contains(&(0x22, std::vec![0xF7]))
+                })
+                .collect();
+            assert_eq!(
+                modes,
+                [true, false, false, false, false, false, true, false]
+            );
+        });
     }
 }
