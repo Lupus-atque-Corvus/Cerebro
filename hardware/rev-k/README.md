@@ -185,8 +185,9 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 - **Kontakte:** Im Dock drei Federstifte Mill-Max 0907 (Plus, GND, Erkennung), im Gerät drei flache Gegenstücke Mill-Max 1944 in der Unterkante auf einer kleinen stehenden Platine, Raster 4,5 mm. Erst wenn das Gerät liegt, schaltet das Dock die Spannung ein.
 - **Lage:** Das Gerät steht hochkant und lehnt rund 15° nach hinten.
 - **Magnete:** in der Unterkante links und rechts der Kontakte, zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Mit dem Display nach hinten eingesetzt stoßen sie sich ab. Auf dem Kopf stehend liegen Kontakte und Magnete oben: kein Halt, kein Strom. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
-- **Dock-Platine:** USB-C nur für Strom (je 5,1 kΩ an CC1 und CC2), TPS25200 mit R_ILIM 169 kΩ (504 / 573 / 648 mA [R]), TVS.
-- **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Lösung im Schaltplan offen (Abschnitt 7).
+- **Dock-Platine:** gezeichnet, siehe [`dock/README.md`](dock/README.md). USB-C nur für Strom (je 5,1 kΩ an CC1 und CC2), TPS25200 mit R_ILIM 169 kΩ (504 / 573 / 648 mA [R]), TVS, 40 × 34 mm.
+- **Reihenfolge der Kontakte:** mit Blick auf das Display links Plus, Mitte GND, rechts Erkennung. Von unten auf das Gerät gesehen gespiegelt.
+- **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Empfehlung: bewusst akzeptieren, USB-Kabel nur ohne Dock (Abschnitt 7).
 - **Nie an J1 Pin 2 (VSYS) laden:** Der Strom ginge ungeregelt in den Akku.
 
 ## 6. Stückliste (Vorauswahl)
@@ -212,8 +213,8 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 
 ## 7. Offene Punkte für das Layout
 
-- **Dock plus USB-Kabel:** Rückspeisung in den PC verhindern oder das gleichzeitige Stecken ausschließen. Eine mechanische Sperre wie im Querformat gibt es hochkant nicht.
-- Magnete (2 mm dick) in der 2 mm starken Bodenwand: Tasche und Restwand im Gehäuse festlegen, im Modell noch nicht enthalten.
+- **Dock plus USB-Kabel:** bewertet in [`dock/README.md`](dock/README.md). Im Dock und in der Firmware nicht lösbar, eine mechanische Sperre passt hochkant nicht. Vollständig hilft nur eine zweite ideale Diode hinter der USB-Buchse (rund 1 €, Leiterbahn am Waveshare-Board trennen). Empfehlung: für Rev K akzeptieren, Hinweis am Dock. **Braucht Traums OK.**
+- Magnete (2 mm dick) in der 2 mm starken Bodenwand: Tasche und Restwand im Gehäuse festlegen, im Modell noch nicht enthalten. Der rechte Magnet kommt dem Motor im heutigen Modell auf rund 10 mm nahe statt der angesetzten 15 mm [R, Magnetmitte 9,5 mm neben der Mitte]: Motor höher setzen oder am Muster prüfen.
 - Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
 - Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
 - Typ und Maße des Lautsprechers sind nirgends dokumentiert. Im Modell steht ein Platzhalter von 15 × 11 × 3,5 mm.
@@ -242,6 +243,7 @@ Mit Strom:
 | `cad/bauraum.py` | Bauraumstudie. Exit-Code 1 bei Kollision in einer nicht verworfenen Variante. `--export` schreibt STEP nach `cad/out/` (nicht im Repository) und die Bilder |
 | `zusatzplatine/` | KiCad-Projekt, Schaltplan als PDF, Bilder, Stückliste, STEP. `fertigung/`: Gerber und Bestückungsliste |
 | `fussplatine/` | dasselbe für die Fußplatine, ohne Bestückungsliste (alles von Hand) |
+| `dock/` | Dock-Platine: KiCad-Projekt, Fertigungsdaten, Begründungen |
 | `bilder/` | Vorderansicht und Schnitt der Varianten A und C |
 
 ```
