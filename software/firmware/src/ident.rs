@@ -3,6 +3,9 @@
 //! 50, 20 und 2 ms und sichert das MTP rein lesend (0x92 RMTP, 0xA3, 0xA4).
 //! Nur mit dem Feature `display-ident`.
 //!
+//! **Fällt mit Rev K weg, sobald das neue Panel am Board läuft.** Nur für das alte
+//! Farbpanel (SSD2681): `main.rs` startet es nur, wenn dieses in den Einstellungen gewählt ist.
+//!
 //! Gesendet werden ausschließlich die Lesebefehle aus [`READ_ONLY`]; es gibt
 //! keinen Weg, einen anderen Befehl zu senden. Es wird kein Bild gezeichnet.
 //! Die Leitungen werden von Hand bewegt (Bit-Banging, rund 100 kHz), weil
@@ -143,6 +146,10 @@ impl Bus<'_> {
 
     fn power_off(&mut self) {
         let _ = self.power.set_high();
+        // Kein Pegel am stromlosen Panel (SCLK und SDI liegen schon LOW).
+        let _ = self.rst.set_low();
+        let _ = self.dc.set_low();
+        let _ = self.cs.set_low();
     }
 }
 

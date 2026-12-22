@@ -1,22 +1,24 @@
-//! Framebuffer mit 1 Bit je Pixel für das 200 × 200 große Panel.
+//! Framebuffer mit 1 Bit je Pixel für das Panel GDEY029T94, hochkant.
 //!
-//! Gespeichert wird in Panel-Ausrichtung: Zeile für Zeile, je Zeile 25 Byte,
-//! höchstwertiges Bit links. Ein gesetztes Bit ist schwarz
+//! [`WIDTH`] und [`HEIGHT`] sind die einzige Stelle mit den Panelmaßen; Oberfläche,
+//! Treiber und Vorschau leiten alles andere davon ab.
+//!
+//! Gespeichert wird in Panel-Ausrichtung: Zeile für Zeile, je Zeile
+//! [`ROW_BYTES`] Byte, höchstwertiges Bit links. Ein gesetztes Bit ist schwarz
 //! ([`BinaryColor::On`]), wie bei PBM. Die Drehung um 180° wirkt beim
 //! Zeichnen; der Treiber sendet den Puffer immer unverändert.
-//! Der Treiber des G-Panels wandelt beim Senden in 2 Bit je Pixel um.
 
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::{Dimensions, DrawTarget, OriginDimensions, Pixel, Size};
 use embedded_graphics::primitives::Rectangle;
 
 /// Breite des Panels in Pixel.
-pub const WIDTH: u32 = 200;
+pub const WIDTH: u32 = 128;
 /// Höhe des Panels in Pixel.
-pub const HEIGHT: u32 = 200;
+pub const HEIGHT: u32 = 296;
 /// Bytes je Zeile.
 pub const ROW_BYTES: usize = (WIDTH as usize).div_ceil(8);
-/// Größe des Puffers in Byte (5000).
+/// Größe des Puffers in Byte.
 pub const BYTES: usize = ROW_BYTES * HEIGHT as usize;
 
 /// Fehler beim Lesen eines PBM-Bildes.
@@ -24,7 +26,7 @@ pub const BYTES: usize = ROW_BYTES * HEIGHT as usize;
 pub enum PbmError {
     /// Kein gültiger Kopf (erwartet: `P4`, Breite, Höhe).
     Header,
-    /// Das Bild ist nicht 200 × 200.
+    /// Das Bild ist nicht [`WIDTH`] × [`HEIGHT`].
     Size(u32, u32),
     /// Weniger Pixeldaten als im Kopf angegeben.
     Short,
@@ -60,7 +62,7 @@ impl Area {
     }
 }
 
-/// 1-Bit-Puffer, 200 × 200.
+/// 1-Bit-Puffer, [`WIDTH`] × [`HEIGHT`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct Framebuffer {
     bits: [u8; BYTES],
@@ -139,7 +141,7 @@ impl Framebuffer {
         }
     }
 
-    /// Liest ein Bild im Format PBM P4 (binär, 1 = schwarz), genau 200 × 200.
+    /// Liest ein Bild im Format PBM P4 (binär, 1 = schwarz), genau [`WIDTH`] × [`HEIGHT`].
     ///
     /// Das Bild wird wie beim Zeichnen gedreht, wenn `rotate_180` gesetzt ist.
     ///
@@ -241,7 +243,7 @@ impl DrawTarget for Framebuffer {
         let bounds: Rectangle = self.bounding_box();
         for Pixel(point, color) in pixels {
             if bounds.contains(point) {
-                // contains() stellt sicher, dass beide Koordinaten in 0..200 liegen.
+                // contains() stellt sicher, dass beide Koordinaten im Bild liegen.
                 self.set(point.x as u32, point.y as u32, color.is_on());
             }
         }
@@ -263,27 +265,41 @@ mod tests {
 
     #[test]
     fn pbm_black_and_white() {
-        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0xFF, BYTES), false).unwrap();
-        assert!(fb.is_black(0, 0) && fb.is_black(199, 199));
-        let fb = Framebuffer::from_pbm(&pbm(200, 200, 0x00, BYTES), false).unwrap();
+        let fb = Framebuffer::from_pbm(&pbm(WIDTH, HEIGHT, 0xFF, BYTES), false).unwrap();
+        assert!(fb.is_black(0, 0) && fb.is_black(WIDTH - 1, HEIGHT - 1));
+        let fb = Framebuffer::from_pbm(&pbm(WIDTH, HEIGHT, 0x00, BYTES), false).unwrap();
         assert!(!fb.is_black(0, 0));
     }
 
     #[test]
     fn pbm_first_pixel_and_rotation() {
-        let mut data = pbm(200, 200, 0, BYTES);
+        let mut data = pbm(WIDTH, HEIGHT, 0, BYTES);
         let first = data.len() - BYTES;
         data[first] = 0x80; // Pixel (0,0) schwarz
         let fb = Framebuffer::from_pbm(&data, false).unwrap();
         assert!(fb.is_black(0, 0) && !fb.is_black(1, 0));
         let fb = Framebuffer::from_pbm(&data, true).unwrap();
-        assert!(fb.is_black(199, 199) && !fb.is_black(0, 0));
+        assert!(fb.is_black(WIDTH - 1, HEIGHT - 1) && !fb.is_black(0, 0));
+    }
+
+    #[test]
+    fn rotation_twice_is_the_original() {
+        // Ein Pixel abseits der Diagonale deckt vertauschte Breite und Höhe auf.
+        let mut data = pbm(WIDTH, HEIGHT, 0, BYTES);
+        let first = data.len() - BYTES;
+        data[first + 200 * ROW_BYTES + 1] = 0x40; // Pixel (9, 200)
+        let fb = Framebuffer::from_pbm(&data, true).unwrap();
+        assert!(fb.is_black(WIDTH - 1 - 9, HEIGHT - 1 - 200));
+        let mut back = format!("P4 {WIDTH} {HEIGHT}\n").into_bytes();
+        back.extend_from_slice(fb.as_bytes());
+        let twice = Framebuffer::from_pbm(&back, true).unwrap();
+        assert_eq!(twice.as_bytes()[..], data[first..]);
     }
 
     #[test]
     fn pbm_rejects_wrong_input() {
         assert_eq!(
-            Framebuffer::from_pbm(b"P5\n200 200\n", false),
+            Framebuffer::from_pbm(b"P5\n128 296\n", false),
             Err(PbmError::Header)
         );
         assert_eq!(Framebuffer::from_pbm(b"", false), Err(PbmError::Header));
@@ -292,14 +308,9 @@ mod tests {
             Err(PbmError::Size(100, 100))
         );
         assert_eq!(
-            Framebuffer::from_pbm(&pbm(200, 200, 0, BYTES - 1), false),
+            Framebuffer::from_pbm(&pbm(WIDTH, HEIGHT, 0, BYTES - 1), false),
             Err(PbmError::Short)
         );
-    }
-
-    #[test]
-    fn size_is_5000_bytes() {
-        assert_eq!(BYTES, 5000);
     }
 
     #[test]
@@ -322,7 +333,7 @@ mod tests {
         Pixel(Point::new(0, 0), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
-        assert!(fb.is_black(199, 199));
+        assert!(fb.is_black(WIDTH - 1, HEIGHT - 1));
         assert!(!fb.is_black(0, 0));
     }
 
@@ -332,7 +343,7 @@ mod tests {
         Pixel(Point::new(-1, 5), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
-        Pixel(Point::new(200, 5), BinaryColor::On)
+        Pixel(Point::new(WIDTH as i32, 5), BinaryColor::On)
             .draw(&mut fb)
             .unwrap();
         assert_eq!(fb, Framebuffer::new(false));

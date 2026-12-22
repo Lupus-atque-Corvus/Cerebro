@@ -90,7 +90,8 @@ pub fn ellipsize<const N: usize>(s: &str, max_chars: usize) -> TextBuf<N> {
     out
 }
 
-/// Zeilen von höchstens `max_chars` Zeichen, umbrochen an Leerzeichen.
+/// Zeilen von höchstens `max_chars` Zeichen, umbrochen an Leerzeichen, sonst
+/// nach „-“ oder „.“ (Adressen, zusammengesetzte Wörter).
 /// Wörter, die allein zu lang sind, werden hart getrennt.
 pub struct Wrap<'a> {
     rest: &'a str,
@@ -132,8 +133,11 @@ impl<'a> Iterator for Wrap<'a> {
                 Some(candidate[..i].trim_end())
             }
             None => {
-                self.rest = &rest[limit..];
-                Some(&candidate[..limit])
+                let cut = candidate[..limit]
+                    .rfind(['-', '.'])
+                    .map_or(limit, |i| i + 1);
+                self.rest = &rest[cut..];
+                Some(&candidate[..cut])
             }
         }
     }
@@ -199,6 +203,18 @@ mod tests {
     fn wrap_splits_long_words_and_keeps_newlines() {
         let lines: Vec<&str> = wrap("Donaudampfschifffahrt\nkurz", 8).collect();
         assert_eq!(lines, ["Donaudam", "pfschiff", "fahrt", "kurz"]);
+    }
+
+    #[test]
+    fn wrap_breaks_after_hyphen_and_dot_only_without_a_space() {
+        let lines = |s, n| wrap(s, n).collect::<Vec<_>>();
+        assert_eq!(lines("Cerebro-0D25", 10), ["Cerebro-", "0D25"]);
+        assert_eq!(lines("cerebro.local", 10), ["cerebro.", "local"]);
+        assert_eq!(
+            lines("192.168.178.20:8080", 15),
+            ["192.168.178.", "20:8080"]
+        );
+        assert_eq!(lines("Die SD-Karte", 10), ["Die", "SD-Karte"]);
     }
 
     #[test]

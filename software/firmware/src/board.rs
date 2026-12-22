@@ -37,7 +37,7 @@ pub const MOTOR: gpio_num_t = 44;
 /// E-Paper-Versorgung: LOW = Panel an (Waveshare `board_power_bsp.cpp`, am Board zu bestätigen).
 pub const EPD_POWER: gpio_num_t = 6;
 
-/// E-Paper BUSY: LOW = beschäftigt (SSD2681).
+/// E-Paper BUSY: HIGH = beschäftigt (SSD1680); beim alten Panel (SSD2681) LOW.
 pub const EPD_BUSY: gpio_num_t = 8;
 
 /// E-Paper Reset, aktiv LOW.

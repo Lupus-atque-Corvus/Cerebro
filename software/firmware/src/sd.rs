@@ -12,7 +12,7 @@ use crate::{board, expect_pin};
 /// Einhängepunkt der Karte.
 pub const MOUNT_POINT: &str = "/sdcard";
 
-/// Bild für „Bild aus Datei“: PBM P4, 200 × 200, 1 = schwarz.
+/// Bild für „Bild aus Datei“: PBM P4, 128 × 296, 1 = schwarz.
 pub const IMAGE_PATH: &str = "/sdcard/bild.pbm";
 
 type Card = MountedFatfs<Fatfs<SdCardDriver<SdMmcHostDriver<'static>>>>;

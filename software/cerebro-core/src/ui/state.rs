@@ -8,12 +8,12 @@
 use super::data::{Time, UiData};
 use super::input::{Button, Gesture, Press};
 
-/// Einträge je Listenseite.
-pub const ROWS_PER_PAGE: usize = 7;
+/// Einträge je Menüseite: zwei Blöcke zu vier Zeilen.
+pub const ROWS_PER_PAGE: usize = 8;
 /// Menü und Unterseiten schließen nach so langer Zeit ohne Eingabe.
 pub const MENU_TIMEOUT_MS: u64 = 30_000;
 /// Meldungen (gespeichert, Fehler) stehen so lange, dann folgt der Start.
-/// Großzügig, weil das G-Panel selbst 15 bis 20 s für ein Bild braucht.
+/// Großzügig, weil das alte Farbpanel selbst 15 bis 20 s für ein Bild braucht.
 pub const MESSAGE_MS: u64 = 30_000;
 /// WLAN-Einrichtung und Web-Ansicht stehen so lange, wie der Dienst höchstens läuft (10 min
 /// plus Reserve); sonst endet der Dienst, wenn der Bildschirm nach [`MESSAGE_MS`] schließt.

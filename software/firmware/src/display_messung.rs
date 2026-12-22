@@ -2,6 +2,9 @@
 //! für Voll-Refresh mit vier Farben, Voll-Refresh Schwarz/Weiß und den
 //! schnellen Modus. Nur mit dem Feature `display-messung`.
 //!
+//! **Fällt mit Rev K weg, sobald das neue Panel am Board läuft.** Nur für das alte
+//! Farbpanel (SSD2681): `main.rs` startet es nur, wenn dieses in den Einstellungen gewählt ist.
+//!
 //! Jede Messung startet auf Druck der BOOT-Taste. Zwischen zwei Refreshs
 //! liegen mindestens 180 s, gemessen wird nur zwischen 15 und 35 °C (SHTC3).
 //! Jede Messung steht als Zeile `MESSUNG ...` im Log.

@@ -56,33 +56,34 @@ Manifest (Vorschlag):
 }
 ```
 
-### 2.3 Grafische Oberfläche trotz langsamem Display (Entschieden 11.12.2026, Gestaltung Vorschlag)
+### 2.3 Grafische Oberfläche (Entschieden 11.12.2026, Display seit 21.12.2026 GDEY029T94)
 
-Das G-Panel braucht laut Waveshare 15 bis 20 s pro Refresh. Entscheidung von Traum (Auftrag Display, `archiv/software/auftrag-display.md`): Menüs und Bildschirme laufen trotzdem grafisch über das Display, lange Wartezeiten bis zum nächsten Bild sind akzeptiert.
+Das Display ist das Good Display GDEY029T94: 2,9 Zoll, 128 × 296 Pixel **hochkant**, Schwarz/Weiß, SSD1680. Laut Datenblatt braucht es 3 s je Voll-Refresh und 0,3 s je Teil-Refresh (`docs/software/display-gdey029t94.md`, am Panel noch nicht geprüft). Die Regeln unten stammen vom langsamen Farbpanel (Entscheidung Traum, `archiv/software/auftrag-display.md`) und gelten weiter.
 
-- **Nur Schwarz und Weiß.** Rot und Gelb bleiben vorerst ungenutzt. Kein Dithering, keine Grauflächen; Hervorhebung nur durch Invertieren und Linien.
+- **Nur Schwarz und Weiß.** Kein Dithering, keine Grauflächen; Hervorhebung nur durch Invertieren und Linien.
 - **Refresh-Regeln.** Während aktiver Bedienung (Menü oder Unterseite offen, oder letzte Taste vor weniger als 30 s) dürfen Refreshs direkt aufeinander folgen, jeweils erst nach BUSY frei und Panel-Sleep. Schließt ein Bildschirm, der während der Bedienung geöffnet wurde, von selbst (Menü-Timeout, Meldung), gilt das als Teil der Bedienung: Der Start-Bildschirm folgt sofort, statt bis zu 180 s das alte Bild stehen zu lassen. Meldungen aus dem Hintergrund (etwa ein Sync-Fehler ohne Tastendruck) zählen nicht als Bedienung. Im Ruhezustand höchstens ein Refresh je 180 s und mindestens einer in 24 h. Jeder Refresh wird in NVS mitgezählt.
 - **Nur das neueste Bild.** Ein eigener Anzeige-Task zeichnet nach jedem Refresh den aktuellen Zustand. Zwischenstände werden verworfen, es gibt keine Warteschlange von Bildern. Tasten werden sofort verarbeitet, auch während ein Refresh läuft.
 - **Sofortige Rückmeldung** auf jeden Tastendruck, weil das Bild nachläuft: Klick-Ton oder 20 ms Vibration (3.3).
-- **Wenige Bildwechsel.** Jeder Bildschirm zeigt viel auf einmal. Listen mit 7 nummerierten Einträgen je Seite, Auswahl als invertierte Zeile, Blättern über das Seitenende wechselt die Seite.
-- **Kopfzeile** auf jedem Bildschirm: Akku, WLAN (durchgestrichen ohne Verbindung), Zahl wartender Aufnahmen, „Stand HH:MM“ statt laufender Uhr. Stand ist die Uhrzeit des letzten Refreshs mit geändertem Inhalt; sie ändert sich nicht allein durch Zeitablauf (kein Refresh nur wegen der Uhr). Die Uhr (PCF85063) braucht Control_1 ohne EXT_TEST und STOP. Bis zum Host-Sync (F5) wird sie auf den Bauzeitpunkt gestellt.
+- **Wenige Bildwechsel.** Jeder Bildschirm zeigt viel auf einmal. Menü mit 8 Einträgen je Seite, Aufgaben mit 4 zu je bis zu drei Zeilen, Auswahl als invertierte Zeile, Blättern über das Seitenende wechselt die Seite.
+- **Tastenhinweise** stehen am rechten Rand auf Höhe der Tasten: HOCH 17 mm, RUNTER 30 mm, REC 55 mm unter der Geräteoberkante. Die sichtbare Fläche beginnt bei 15,5 mm; mit 0,226 mm je Pixel sind das die Zeilen 7, 64 und 175 (Konstanten `KEY_UP_Y`, `KEY_DOWN_Y`, `KEY_REC_Y` in `render.rs`).
+- **Rahmen** auf jedem Bildschirm: oben links der Akku, unten WLAN (Kreuz ohne Verbindung), Zahl wartender Aufnahmen und „Stand HH:MM“ statt laufender Uhr. Stand ist die Uhrzeit des letzten Refreshs mit geändertem Inhalt; sie ändert sich nicht allein durch Zeitablauf (kein Refresh nur wegen der Uhr). Die Uhr (PCF85063) braucht Control_1 ohne EXT_TEST und STOP. Bis zum Host-Sync (F5) wird sie auf den Bauzeitpunkt gestellt.
 - **Ansagen** beim Blättern (WAV vom Host) bleiben als Einstellung, Standard aus.
-- **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer.
-- **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Ein Schwarz/Weiß-Panel mit 0,3 s Teil-Refresh läuft ohne Änderung der Oberfläche schneller; dann wird nur der geänderte Bereich neu gezeichnet, nach 5 Teil-Refreshs folgt ein Voll-Refresh. Verbaut ist laut Aufdruck das Panel GDEM0154F61H mit Controller SSD2681 (bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt. Ein zweiter Controller (JD79660 für ein F51H-Panel) wird bei Bedarf per Einstellung gewählt, nicht automatisch erkannt. Das G-Panel zeigt immer das ganze Bild: Der erste Refresh ist voll, danach folgen bis zu 5 schnelle (12,3 s, nur bei 15 bis 35 °C), dann wieder ein Voll-Refresh (Messung `docs/software/pruefprotokolle/display-messung.md`, Entscheidung Traum 17.12.2026). Das Teilfenster PTLW spart keine Zeit.
+- **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer. 90° und 270° gibt es nicht. Sie gleicht ein kopfstehend eingebautes Panel aus; bei gedreht gehaltenem Gerät passen die Tastenhinweise nicht mehr zu den Tasten.
+- **Anzeige-Trait mit Fähigkeiten** (Dauer eines Refreshs, Teil-Refresh ja oder nein). Am GDEY029T94 ist jede Änderung ein Teil-Refresh, nach 5 in Folge kommt ein voller, ebenso nach dem Start und nach einem Fehler. Das alte Farbpanel GDEM0154F61H (SSD2681) ist bis zum Umbau per Einstellung wählbar, erkannt wird es nicht. Es zeigt nur den oberen Teil der Oberfläche. Der erste Refresh ist dort voll, danach folgen bis zu 5 schnelle (12,3 s, nur bei 15 bis 35 °C), dann wieder ein Voll-Refresh (Messung `docs/software/pruefprotokolle/display-messung.md`, Entscheidung Traum 17.12.2026). Das Teilfenster PTLW spart keine Zeit.
 
 Bildschirme (Vorschlag, Vorschau in `docs/software/ui/`):
 
 | Bildschirm | Inhalt |
 |---|---|
 | Start | Wochentag und Datum, nächste Aufgabe oder nächster Termin, Kurzfassung des Tagesbriefings |
-| Menü | Plugins aus dem Manifest (Standard-Plugin mit „Std“ markiert), danach Aufgaben, Synchronisieren, WLAN einrichten, Einstellungen, Info |
+| Menü | Plugins aus dem Manifest (Standard-Plugin mit Stern markiert), danach Aufgaben, Synchronisieren, WLAN einrichten, Einstellungen, Info |
 | Aufnahme | einmal beim Start gezeichnet: REC oder PAUSE, Plugin, Startzeit, Tastenbelegung; kein laufender Zähler |
 | Meldung | Gespeichert, Fehler, Synchronisierung oder WLAN-Einrichtung; nach 30 s oder bei jeder Taste zurück zum Start |
 | Aufgaben | Liste vom Host mit Fälligkeit |
 | Einstellungen | Drehung, Einschalter Taster/Schieber, Ansagen an/aus, Display-Controller, Zurück |
 | Info | Firmware-Version, freier Speicher, IP-Adresse, Host-Adresse |
 
-Gestaltung seit 20.12.2026: Entwurf 1 „Etikett auf Perforation“ (nur Schwarz-Weiß, Raster 4 px, Perforationslinien oben und unten, Etiketten für Gruppen, Tastensymbole statt „HOCH:“ in der Fußzeile). Die Maße stehen im Maßblatt des Designers (`docs/design/oberflaeche/MASSBLATT.md`, Soll-Bilder in `soll/`); `render.rs` setzt sie pixelgenau um, die Vorschau stimmt Bild für Bild mit den Soll-Bildern überein. Schriften: Bitmap-Atlanten aus `software/cerebro-core/fonts/`, erzeugt von `software/tools/schriften/bdf_zu_monofont.py`; feste Texte (derzeit nur Deutsch) in `ui/strings.rs`.
+Gestaltung seit 20.12.2026: Entwurf 1 „Etikett auf Perforation“ (nur Schwarz-Weiß, Perforationslinien oben und unten, Etiketten für Gruppen, Tastensymbole). Seit 22.12.2026 neu aufgeteilt für 128 × 296 hochkant; die Maße stehen in `docs/design/oberflaeche/MASSBLATT.md`, umgesetzt in `render.rs`. Die Soll-Bilder in `soll/` zeigen noch den Entwurf für 200 × 200 und gelten nur für den Stil. Schriften: Bitmap-Atlanten aus `software/cerebro-core/fonts/`, erzeugt von `software/tools/schriften/bdf_zu_monofont.py`; feste Texte (derzeit nur Deutsch) in `ui/strings.rs`.
 
 Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff. Das Werkzeug `software/tools/ui-vorschau` rendert alle Bildschirme mit Beispieldaten als PNG. Ob ein Refresh während einer Aufnahme im Mikrofon hörbar ist (Aufnahme-Bildschirm beim Start, Wechsel auf PAUSE), wird am Board geprüft, sobald die Aufnahme läuft (F3; Auftrag Display, Teil 2, Bildschirm Aufnahme).
 
@@ -177,7 +178,9 @@ Lösung (Vorschlag):
 4. **Einschaltlogik als Einstellung.** `einschalter = taster | schieber`, gespeichert in NVS, umschaltbar über die Konsole:
    - `taster` (unmodifiziertes Board): PWR ist ein Taster. Einschalten per PWR, Ausschalten durch PWR 2 s halten.
    - `schieber` (Rev H): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
+   - Ohne gespeicherte Wahl gilt `taster`, mit erkannter Zusatzplatine `schieber` (Punkt 6).
 5. **Konsole nur über USB-Serial-JTAG.** GPIO43 und GPIO44 sind UART0. Die Konsole darf UART0 nicht benutzen.
+6. **Zusatzplatine erkennen.** Ist keine Einschaltlogik gespeichert, liest die Firmware beim Start das Statusregister des Haptik-Treibers DRV2605L (I²C 0x5A). Meldet er die Geräte-ID 7, steckt die Zusatzplatine und es gilt `schieber`. Antwortet niemand, läuft alles wie auf dem unmodifizierten Board. Eine gespeicherte Wahl geht immer vor.
 
 Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
 - GPIO3 teilt die Leitung mit der grünen Onboard-LED und ist ein Strapping-Pin. Gemessen: Mit internem Pull-up liest die Firmware beim Start (rund 3,6 s nach dem Reset) und im Betrieb sauber HIGH; den Strapping-Pegel im Moment des Resets belegt das nicht. Ob die LED beim Drücken leuchtet, lässt sich erst mit eingelötetem REC-Taster prüfen.
@@ -209,7 +212,7 @@ Stand 21.12.2026. Bis 18.12.2026 lag die Auswertung auf dem PC (whisper.cpp, Cla
 | `cerebro-core` | Gestenerkennung, Zustandsautomat, Oberfläche (Bildschirme, Zeichnen mit `embedded-graphics` auf einen 1-Bit-Puffer, Refresh-Planung), Plugin-Manifest, Dateinamen, Metadaten, Rückmeldemuster; kein Hardwarezugriff; `no_std` mit `alloc` | Gerät und PC, `cargo test` |
 | `cerebro-proto` | Typen und Serialisierung für Upload, Manifest, Status | Gerät und Host |
 | `cerebro-fw` | Firmware auf `esp-idf-svc`: Treiber, Aufnahme, SD, WLAN, Sync, Energie, OTA | Gerät |
-| `cerebro-epd` | Treiber für das G-Panel (SSD2681, Panel F61H), bei Bedarf JD79660 (F51H) oder Schwarz/Weiß | Gerät |
+| `cerebro-epd` | Treiber für das Panel GDEY029T94 (SSD1680) und bis zum Umbau das alte Farbpanel (SSD2681) | Gerät |
 | `cerebro-host` | Server, Pipeline, Web-Oberfläche, Plugin-Verwaltung | PC |
 | `cerebro-ui-preview` (`software/tools/ui-vorschau`) | rendert die Bildschirme mit Beispieldaten als PNG nach `docs/software/ui/`; Snapshot-Tests | PC |
 
@@ -291,7 +294,7 @@ Fehler beim Hochladen (22.12.2026): Ohne Verbindung, bei `401` und bei `5xx` end
 
 Host-Adresse zuerst fest eingestellt (IP des PCs im Heimnetz), später per mDNS `_cerebro._tcp`.
 
-Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-graphics` aus den Daten vom Host (Manifest, Aufgaben, Briefing-Kurzfassung, nächster Termin). Fertige Bilder vom Host (200 × 200, 2 Bit je Pixel, 10 000 Byte) bleiben als Option für Inhalte, die das Gerät nicht selbst zeichnen kann; das Gerät überträgt sie dann nur ins Panel.
+Alle Bildschirme der Oberfläche (2.3) zeichnet das Gerät selbst mit `embedded-graphics` aus den Daten vom Host (Manifest, Aufgaben, Briefing-Kurzfassung, nächster Termin). Fertige Bilder vom Host (128 × 296, 1 Bit je Pixel, 4736 Byte) bleiben als Option für Inhalte, die das Gerät nicht selbst zeichnen kann; das Gerät überträgt sie dann nur ins Panel.
 
 ## 8. Host auf dem PC (optional)
 
@@ -343,7 +346,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend | **Entschieden 18.12.2026: OpenAI-API** für alle KI-Funktionen. **Geändert 18.12.2026: Das Gerät spricht selbst mit OpenAI** (wie Pala Note 2.0), ohne PC. Schlüssel kommt über die Einrichtungsseite des Geräts in das NVS, unverschlüsselt (Entscheidung Traum; Abhilfe Kostenlimit im OpenAI-Konto). Verarbeitung direkt nach jeder Aufnahme, ohne WLAN später nachgeholt |
-| Display: G-Panel oder Schwarz/Weiß | **Entschieden 18.12.2026: Wechsel auf das Waveshare ESP32-S3-ePaper-1.54 Schwarz/Weiß, SKU 32298 (ohne Touch, mit Akkuanschluss), Version V2.** Bestellt. Treiber `cerebro_epd::bw` vorbereitet (ungetestet), Vergleich in `docs/software/display-bw.md`; Firmware-Verdrahtung und erster Test am Panel nach Lieferung |
+| Display: G-Panel oder Schwarz/Weiß | **Entschieden 21.12.2026: Good Display GDEY029T94, 2,9 Zoll, 128 × 296, Schwarz/Weiß, hochkant, am vorhandenen 1.54G.** Ersetzt die Entscheidung vom 18.12.2026 für das S/W-Board von Waveshare (abbestellt). Treiber `cerebro_epd::bw` ist Standard, aber ungetestet am Panel; Unterlagen und Checkliste in `docs/software/display-gdey029t94.md` |
 | Host-Server (PC) | axum mit tokio (H1 bis H6). **Ab 18.12.2026 optional als Sicherung**: Ist ein PC eingerichtet, lädt das Gerät Aufnahmen zusätzlich dorthin; die KI-Teile des Hosts bleiben, werden aber nicht weiterentwickelt |
 | ES8311-Treiber | **Geändert 18.12.2026: Init-Sequenz aus dem Waveshare-Beispiel** für dieses Board (Espressif-Treiber, Apache-2.0), Herkunft in Kommentar und `NOTICE.md`. Das öffentliche Datenblatt enthält keine Registertabelle |
 | Aufnahmeformat | WAV, Opus nach Messung |

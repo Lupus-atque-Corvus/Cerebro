@@ -25,6 +25,7 @@ mod sd;
 mod uhr;
 mod web;
 mod wiederherstellung;
+mod zusatzplatine;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -153,6 +154,14 @@ fn secure_outputs() {
     }
 }
 
+/// Ob ausdrücklich das alte Farbpanel (SSD2681) gewählt ist: `controller` = 0.
+/// Ohne Eintrag gilt das neue Panel (SSD1680).
+fn old_panel_selected(
+    settings: &EspNvs<esp_idf_svc::nvs::NvsDefault>,
+) -> Result<bool, sys::EspError> {
+    Ok(settings.get_u8("controller")? == Some(0))
+}
+
 fn run(
     previous: Option<RunRecord>,
     reset_reason: sys::esp_reset_reason_t,
@@ -175,11 +184,23 @@ fn run(
 
     let p = Peripherals::take()?;
 
-    // Messreihe statt F0-Protokoll: Die Pins gehören dann dem Display-Treiber.
-    if cfg!(feature = "display-ident") {
-        return ident::run(p);
-    }
-    if cfg!(feature = "display-messung") {
+    // Messreihe statt F0-Protokoll: Die Pins gehören dann dem Display-Treiber. Beide
+    // Werkzeuge sprechen nur den Befehlssatz des alten Farbpanels (SSD2681).
+    if cfg!(any(feature = "display-ident", feature = "display-messung")) {
+        let settings = EspNvs::new(EspDefaultNvsPartition::take()?, "cerebro", true)?;
+        if !old_panel_selected(&settings)? {
+            log::error!(
+                "Messbefehl abgelehnt: In den Einstellungen ist nicht das alte Panel (SSD2681) gewählt"
+            );
+            return Err(sys::EspError::from_infallible::<
+                { sys::ESP_ERR_INVALID_STATE },
+            >());
+        }
+        // Die Werkzeuge öffnen die NVS-Partition selbst.
+        drop(settings);
+        if cfg!(feature = "display-ident") {
+            return ident::run(p);
+        }
         return display_messung::run(p);
     }
 
@@ -213,17 +234,17 @@ fn run(
     let nvs_partition = EspDefaultNvsPartition::take()?;
     let settings = EspNvs::new(nvs_partition.clone(), "cerebro", true)?;
     let rotate_180 = settings.get_u8("rotate_180")?.unwrap_or(0) != 0;
-    let power_switch = if settings.get_u8("einschalter")?.unwrap_or(0) == 1 {
-        PowerSwitch::Slider
-    } else {
-        PowerSwitch::Button
+    // Ohne gespeicherte Wahl gilt mit Zusatzplatine der Schieber (Spezifikation 4).
+    let power_switch = match settings.get_u8("einschalter")? {
+        Some(1) => PowerSwitch::Slider,
+        None if zusatzplatine::detect(&bus) => PowerSwitch::Slider,
+        _ => PowerSwitch::Button,
     };
     let announcements = settings.get_u8("ansagen")?.unwrap_or(0) != 0;
-    // Standard ist das verbaute G-Panel; das S/W-Panel nur nach ausdrücklicher Wahl im Menü.
-    let controller = if settings.get_u8("controller")?.unwrap_or(0) == 1 {
-        Controller::Ssd1681
-    } else {
+    let controller = if old_panel_selected(&settings)? {
         Controller::Ssd2681
+    } else {
+        Controller::Ssd1680
     };
     info!(
         "Einstellungen: Drehung {}, Einschalter {power_switch:?}, Ansagen {}, Display {controller:?}",
@@ -788,15 +809,15 @@ fn apply_action(
                 u8::from(request.power_switch == PowerSwitch::Slider),
             )
         }
-        // Wirkt nach dem Neustart; das S/W-Panel nur wählen, wenn es verbaut ist (Befehlssatz des G-Panels ist ein anderer).
+        // Wirkt nach dem Neustart; muss zum verbauten Panel passen (anderer Befehlssatz).
         Action::ToggleController => {
             request.controller = match request.controller {
-                Controller::Ssd1681 => Controller::Ssd2681,
-                Controller::Ssd2681 | Controller::Jd79660 => Controller::Ssd1681,
+                Controller::Ssd1680 => Controller::Ssd2681,
+                Controller::Ssd2681 | Controller::Jd79660 => Controller::Ssd1680,
             };
             settings.set_u8(
                 "controller",
-                u8::from(request.controller == Controller::Ssd1681),
+                u8::from(request.controller == Controller::Ssd1680),
             )
         }
         Action::ToggleAnnouncements => {

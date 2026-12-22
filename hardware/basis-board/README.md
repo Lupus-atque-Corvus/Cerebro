@@ -1,6 +1,6 @@
 # Basis-Board: Waveshare ESP32-S3-ePaper-1.54 (Schwarz/Weiß) und 1.54G
 
-Cerebro baut auf einem fertigen Board von Waveshare auf. Seit 18.12.2026 ist das Ziel das **Schwarz/Weiß-Board ESP32-S3-ePaper-1.54, SKU 32298, Version V2** (ohne Touch, mit Akkuanschluss, ESP32-S3-PICO-1-N8R8). Das vorhandene **1.54G** (Vierfarb-Panel GDEM0154F61H, Controller SSD2681) läuft weiter, bis das S/W-Board in Betrieb ist. Beide Platinen haben dieselben Außenmaße und dieselbe Pinbelegung (Vergleich in `docs/software/display-bw.md`).
+Cerebro baut auf einem fertigen Board von Waveshare auf. Seit 18.12.2026 ist das Ziel das **Schwarz/Weiß-Board ESP32-S3-ePaper-1.54, SKU 32298, Version V2** (ohne Touch, mit Akkuanschluss, ESP32-S3-PICO-1-N8R8). Das vorhandene **1.54G** (Vierfarb-Panel GDEM0154F61H, Controller SSD2681) läuft weiter, bis das S/W-Board in Betrieb ist. Beide Platinen haben dieselben Außenmaße und dieselbe Pinbelegung.
 
 | Datei | Im Repo | Inhalt |
 |---|---|---|
@@ -32,7 +32,7 @@ curl -L -o ESP32-S3-ePaper-1.54-Dimensions.zip https://github.com/waveshareteam/
 - **Laden:** ETA6098, Ladestrom über R35 (820 kΩ = 0,2 A; 360 kΩ = 0,5 A; 220 kΩ = 0,8 A). Eingang ist VBUS der USB-C-Buchse, nicht an J1.
 - **Akku** an J6 (2-polig), **Lautsprecher** an J2 (2-polig, Ausgang NS4150B), **Mikrofon** MIC2 auf der Platine.
 - **Status-LED** L2: rot = Laden (STAT des ETA6098), grün = GPIO3.
-- E-Paper-Signale EPD_CS, SCLK, SDI, BUSY, RST wie in `docs/software/display-bw.md`; die Touch-Leitungen (EPD_TP_*) sind nur bei der Touch-Variante bestückt.
+- E-Paper-Signale EPD_CS, SCLK, SDI, BUSY, RST wie in der Pinbelegung in `CLAUDE.md`; die Touch-Leitungen (EPD_TP_*) sind nur bei der Touch-Variante bestückt.
 
 ## Offen (am gelieferten S/W-Board messen)
 

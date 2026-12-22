@@ -3,7 +3,8 @@
 //! Der Task gehört dem Panel. Andere Tasks geben nur den neuesten Stand ab
 //! ([`Anzeige::submit`]); der Task zeichnet ihn selbst. Zwischenstände werden
 //! überschrieben, es gibt keine Warteschlange. Ob und wie aufgefrischt wird, entscheidet der `RefreshPlanner`
-//! aus `cerebro-core`, den Modus (voll oder schnell) der `GPanel`-Treiber.
+//! aus `cerebro-core`. Standard ist das Panel GDEY029T94 (`BwPanel`); das alte Farbpanel
+//! (`GPanel`) fällt mit Rev K weg, sobald das neue Panel am Board läuft.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -15,10 +16,10 @@ use cerebro_core::ui::data::{
 use cerebro_core::ui::display::{
     Capabilities, Display, IDLE_MIN_INTERVAL_MS, Plan, RefreshPlanner,
 };
-use cerebro_core::ui::framebuffer::{Area, Framebuffer};
+use cerebro_core::ui::framebuffer::{Area, BYTES, Framebuffer};
 use cerebro_core::ui::render::render_screen;
 use cerebro_core::ui::state::Screen;
-use cerebro_epd::bw::{BW_FRAME_BYTES, BwPanel};
+use cerebro_epd::bw::BwPanel;
 use cerebro_epd::{Epd, FRAME_BYTES, GPanel};
 use esp_idf_svc::hal::gpio::{Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13};
 use esp_idf_svc::hal::spi::SPI2;
@@ -209,14 +210,15 @@ fn task(
     let mut stand: Option<Time> = None;
     let mut last_today: Option<Date> = None;
     let mut buf = vec![0u8; FRAME_BYTES];
-    let mut bw_new = vec![0u8; BW_FRAME_BYTES];
-    let mut bw_old = vec![0u8; BW_FRAME_BYTES];
+    let mut bw_new = vec![0u8; BYTES];
+    let mut bw_old = vec![0u8; BYTES];
     let mut panel = match controller {
-        Controller::Ssd1681 => {
-            info!("Anzeige: Schwarz/Weiß-Panel (SSD1681, Treiber ungetestet am Board)");
+        Controller::Ssd1680 => {
+            info!("Anzeige: GDEY029T94 (SSD1680, Treiber ungetestet am Panel)");
             Panel::Bw(BwPanel::new(port, &mut bw_new, &mut bw_old))
         }
         Controller::Ssd2681 | Controller::Jd79660 => {
+            info!("Anzeige: altes Farbpanel (SSD2681), zeigt nur einen Ausschnitt");
             Panel::G(GPanel::new(Epd::new(port), &mut buf))
         }
     };

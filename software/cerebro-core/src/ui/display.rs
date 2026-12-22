@@ -1,8 +1,7 @@
 //! Anzeige-Trait und Refresh-Planer.
 //!
-//! Der Trait beschreibt ein Panel mit seinen Fähigkeiten. Der Treiber für das
-//! verbaute G-Panel (SSD2681, Aufdruck F61H), bei Bedarf ein zweiter
-//! Controller (JD79660, Panel F51H) oder ein Schwarz/Weiß-Panel
+//! Der Trait beschreibt ein Panel mit seinen Fähigkeiten. Die Treiber für das
+//! Schwarz/Weiß-Panel (GDEY029T94, SSD1680) und das alte Farbpanel (SSD2681)
 //! implementieren ihn; die Oberfläche bleibt gleich.
 //!
 //! Der [`RefreshPlanner`] entscheidet, ob und wie ein neuer Puffer gezeigt
@@ -201,7 +200,7 @@ mod tests {
             assert!(matches!(plan, Plan::Partial(_)), "{i}: {plan:?}");
             p.mark_shown(&next, plan, 1 + u64::from(i));
         }
-        let plan = p.plan(&frame_with_dot(150), 100, true, BW_PANEL);
+        let plan = p.plan(&frame_with_dot(100), 100, true, BW_PANEL);
         assert_eq!(plan, Plan::Full);
     }
 

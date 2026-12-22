@@ -5,9 +5,7 @@
 
 /// Feste Texte eines Bildschirms oder Elements, nach Sprache gebündelt.
 pub struct Texts {
-    /// Kopfzeile: Wort neben dem WLAN-Symbol.
-    pub wlan: &'static str,
-    /// Kopfzeile: Präfix vor der Uhrzeit.
+    /// Statuszeile: Präfix vor der Uhrzeit.
     pub stand: &'static str,
     /// Start: Uhr nicht gestellt.
     pub clock_unset: &'static str,
@@ -19,15 +17,13 @@ pub struct Texts {
     pub tag_task: &'static str,
     /// Etikett ohne nächsten Eintrag.
     pub tag_next_none: &'static str,
-    /// Zusatz hinter der Uhrzeit im Etikett.
-    pub clock_suffix: &'static str,
     /// Etikett Briefing.
     pub tag_briefing: &'static str,
     /// Start: kein Briefing.
     pub no_briefing: &'static str,
     /// Taste: Briefing.
     pub key_briefing: &'static str,
-    /// Taste: Menü.
+    /// Taste und Listentitel: Menü.
     pub key_menu: &'static str,
     /// Taste: Aufnahme.
     pub key_record: &'static str,
@@ -43,10 +39,8 @@ pub struct Texts {
     pub key_end: &'static str,
     /// Taste: zum Start.
     pub key_to_start: &'static str,
-    /// Wort vor „n/m“ in der Fußzeile.
+    /// Wort vor „n/m“ in Listen.
     pub page: &'static str,
-    /// Markierung des Standard-Plugins.
-    pub default_mark: &'static str,
     /// Menü: Aufgaben.
     pub menu_tasks: &'static str,
     /// Menü: Synchronisieren.
@@ -61,17 +55,13 @@ pub struct Texts {
     pub menu_info: &'static str,
     /// Aufnahme: Wort vor der Uhrzeit.
     pub since: &'static str,
-    /// Aufnahme: Wort hinter der Uhrzeit.
-    pub since_suffix: &'static str,
-    /// Aufnahme: Etikett der Tastenliste.
-    pub tag_keys: &'static str,
     /// Aufnahme: REC.
     pub rec: &'static str,
     /// Aufnahme: PAUSE.
     pub pause: &'static str,
-    /// Aufnahme: beenden und speichern.
+    /// Aufnahme, REC: beenden und speichern.
     pub rec_stop: &'static str,
-    /// Aufnahme: Marker setzen.
+    /// Aufnahme, HOCH: Marker setzen.
     pub rec_mark: &'static str,
     /// Aufnahme: Pause.
     pub rec_pause: &'static str,
@@ -147,14 +137,12 @@ pub struct Texts {
 
 /// Deutsche Texte.
 pub const DE: Texts = Texts {
-    wlan: "WLAN",
     stand: "Stand",
     clock_unset: "Uhr nicht gestellt",
     nothing_planned: "Nichts geplant",
     tag_appointment: "TERMIN",
     tag_task: "AUFGABE",
     tag_next_none: "ALS NÄCHSTES",
-    clock_suffix: "UHR",
     tag_briefing: "BRIEFING",
     no_briefing: "Noch kein Briefing",
     key_briefing: "Briefing",
@@ -167,7 +155,6 @@ pub const DE: Texts = Texts {
     key_end: "beenden",
     key_to_start: "zum Start",
     page: "Seite",
-    default_mark: "Std",
     menu_tasks: "Aufgaben",
     menu_sync: "Synchronisieren",
     menu_wifi: "WLAN einrichten",
@@ -175,24 +162,22 @@ pub const DE: Texts = Texts {
     menu_settings: "Einstellungen",
     menu_info: "Info",
     since: "seit",
-    since_suffix: "Uhr",
-    tag_keys: "TASTEN",
     rec: "REC",
     pause: "PAUSE",
-    rec_stop: "beenden und speichern",
-    rec_mark: "Marker setzen",
+    rec_stop: "speichern",
+    rec_mark: "Marker",
     rec_pause: "Pause",
     rec_resume: "fortsetzen",
-    saved: "Gespeichert",
+    saved: "Gesichert",
     saved_text: "Die Aufnahme liegt auf der Karte und geht beim nächsten Sync an den Host.",
     error: "Fehler",
     error_no_card: "Keine microSD-Karte gefunden.",
     error_card_full: "Die microSD-Karte ist voll.",
     error_no_wifi: "Kein WLAN verbunden.",
     error_other: "Unbekannter Fehler, Details im Log.",
-    sync: "Synchronisiere",
+    sync: "Sync läuft",
     sync_text: "Wartende Aufnahmen gehen jetzt an den Host.",
-    wifi_setup: "WLAN-Einrichtung",
+    wifi_setup: "WLAN einrichten",
     wifi_setup_text: "Am Handy mit dem WLAN des Geräts verbinden und dort einrichten.",
     web_view: "Web-Ansicht",
     web_view_text: "Verbinde mit dem WLAN, einen Moment.",
