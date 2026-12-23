@@ -116,7 +116,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 
 ## 4. Zusatzplatine
 
-Gezeichnet in [`zusatzplatine/`](zusatzplatine/zusatzplatine-schaltplan.pdf) (Stand K1, nicht gebaut). Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern, dazu ein zweites GND. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
+Gezeichnet in [`zusatzplatine/`](zusatzplatine/zusatzplatine-schaltplan.pdf) (Stand K2, nicht gebaut). K2 ergänzt gegenüber K1 nur den leeren Platz für den Bewegungssensor. Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern, dazu ein zweites GND. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
 
 ```
 J1  1 GPIO1  ── HOCH gegen GND
@@ -127,6 +127,7 @@ J1 11 GPIO43 ◀─ Teiler 100 kΩ / 180 kΩ ◀─ VBUS, dazu 10 kΩ von VBUS n
 J1  8 SCL, 10 SDA ── DRV2605L (0x5A) ── LRA
 J1  4 3V3, 6 GND ── Versorgung
 J1  2 VSYS, 7/9 USB D−/D+  nicht angeschlossen
+            └── LIS2DW12 (0x19), INT1 ── Diode ── Gate des AO3400A   nicht bestückt
 Litze Key2 Pin 2 ◀── Schieber gegen GND (EIN = geschlossen)
 Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀── Ladekontakt +
 ```
@@ -161,6 +162,17 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | Antenne | kein Kupfer in der Sperrzone, beide Lagen nachgerechnet: 0 mm² | im Steg liegen alle Leitungen außerhalb |
 | Fußplatine | [`fussplatine/`](fussplatine/fussplatine-schaltplan.pdf), Lötflächen für die Litzen am rechten Rand | dahinter liegt keine Zelle, nur dort passen die Litzen durch |
 
+**Platz für einen Bewegungssensor (nicht bestückt, Entscheidung Traum 23.12.2026)**
+
+| Punkt | Festlegung | Grund |
+|---|---|---|
+| Teil | ST LIS2DW12TR (LCSC C189624), 2 × 2 × 0,7 mm, dazu C6 100 nF und D4 1N4148WS. Alle drei nur gemeinsam bestücken | 0,38 µA bei 1,6 Hz, 50 nA abgeschaltet [D] |
+| I²C-Adresse | 0x19, SA0 an 3V3 | 0x18 belegt der Codec ES8311 |
+| Wecken | INT1 über D4 auf das Gate des AO3400A, der GPIO2 auf LOW zieht | kein weiterer Pin frei. INT1 treibt nach dem Einschalten fest LOW [D] und würde ohne Diode das Gate festhalten, das Wecken im Dock fiele aus |
+| Gate bei INT1 HIGH | rund 2,6 bis 2,9 V, der AO3400A braucht höchstens 1,45 V [D] | Diode zieht 0,4 bis 0,7 V ab [R] |
+| Firmware | Unterbrechung nicht verriegeln, sonst bleibt RUNTER gedrückt. Ob Bewegung oder RUNTER geweckt hat, steht im Statusregister des Sensors | noch nicht geschrieben |
+| Bestücken | nur mit Lötpaste und Heißluft oder bei JLCPCB | die Kontakte liegen unter dem Gehäuse |
+
 **Nachgerechnet [R]**
 
 | Wert | Ergebnis |
@@ -175,7 +187,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 
 **Fertigung:** JLCPCB Standard, 2 Lagen, **0,8 mm**, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,15 mm, Bohrung 0,3 mm. MAX40200 und die drei Mill-Max 1944 führt LCSC nicht im Original, sie kommen von DigiKey und werden von Hand gelötet. EVQ-P7A01P war bei LCSC nicht auf Lager. Die Bestückungsliste enthält die Drehung für die Nulllage der LCSC-Footprints: gegenüber KiCad D1 und Q1 +180°, U1 +270°. Trotzdem U1, Q1, D1 bis D3, J1 und SW4 in der Vorschau prüfen.
 
-| Prüfung (22.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
+| Prüfung (23.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
 |---|---|---|
 | ERC | 0 Fehler, 0 Warnungen | 0 Fehler, 0 Warnungen |
 | DRC mit `--schematic-parity --refill-zones` | 0 Fehler, 0 Warnungen, 0 offene Verbindungen, 0 Abweichungen | gleich |
@@ -209,6 +221,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 | Zusatz | MAX40200AUK+T | DigiKey | 1,06 € |
 | Zusatz | SMF5.0A, AO3400A | LCSC C193402, C20917 | 0,03 $, 0,08 $ |
 | Zusatz | 3 × Mill-Max 1944-0-00-15-00-00-03-0 | DigiKey | 0,22 £ |
+| Zusatz, nicht bestückt | ST LIS2DW12TR, 100 nF, 1N4148WS | LCSC C189624, C14663, C2128 | nicht abgefragt |
 | Dock | TPS25200DRVR | LCSC C128401 | 1,11 $ |
 | Dock | USB-C TYPE-C-31-M-12 | LCSC C165948 | 0,19 $ |
 | Dock | 3 × Mill-Max 0907-0-15-20-75-14-11-0 | DigiKey | 1,02 € |

@@ -18,3 +18,6 @@
 "SW4","SSSS811101","cerebro:SW_Alps_SSSS811101","1","SSSS811101","C109335","","EIN = Kontakt 2-3 = Hebel zur USB-C-Buchse"
 "U1","DRV2605LDGSR","Package_SO:TSSOP-10_3x3mm_P0.5mm","1","DRV2605LDGSR","C527464","","REG 1 uF; IN/TRIG an GND, wenn unbenutzt (Datenblatt S. 4)"
 "U2","MAX40200AUK+T","Package_TO_SOT_SMD:SOT-23-5","1","MAX40200AUK+T","","DigiKey","Original beistellen. LCSC führt nur TPMAX40200AUK+T (C47118006), nicht geprüft"
+"C6","100n 50V","Capacitor_SMD:C_0603_1608Metric","1","CC0603KRX7R9BB104","C14663","","Option, nicht bestücken. Nur mit U3 und D4"
+"D4","1N4148WS","Diode_SMD:D_SOD-323","1","1N4148WS","C2128","","Option, nicht bestücken. Nur mit U3 und C6"
+"U3","LIS2DW12TR","Package_LGA:LGA-12_2x2mm_P0.5mm","1","LIS2DW12TR","C189624","","Option, nicht bestücken. Bewegungssensor, I2C 0x19"
