@@ -81,7 +81,7 @@ Die Typnummer nennt nur die nackte Zelle. Mit Schutzplatine kommen bis zu 2,5 mm
 | A Ersatz | Ampul 102535 | 37,5 × 26 × 10,5 mm [A] | 1000 [H] | 7,61 € |
 | C | Ampul 803035 | 37,5 × 31 × 8,5 mm [A] | 900 [H] | 8,54 € |
 
-Der Stecker der Zellen passt nicht auf J6. Fertiges Kabel: Molex PicoBlade 2181120200 (DigiKey, 2,23 €). Vorher J6 ansehen: Waveshare nennt an einer Stelle MX1.25, an anderer GH1.25.
+Der Stecker der Zellen passt nicht auf J6. Fertiges Kabel: Molex PicoBlade 2181120200 (DigiKey, 2,23 €). Waveshare nennt an einer Stelle MX1.25, an anderer GH1.25. Auf den Fotos vom 23.12.2026 hat der Stecker keinen Rasthaken, das spricht für MX1.25 (PicoBlade) und gegen GH1.25; das Rastermaß ist nicht nachgemessen. An J6 liegt die schwarze Litze zur Buchse J1 hin, die rote zur USB-Seite (Foto der alten Zelle, nicht mit dem Messgerät geprüft). **J2 (Lautsprecher, „SPK“) und J6 (Akku, „BAT“) sehen gleich aus: Akku nie an SPK stecken.**
 
 **Akkusicherheit:** nur Zellen mit Schutzschaltung. Polarität vor dem ersten Anstecken messen (J6 Pin 1 = VBAT, Pin 2 = GND). Bei Lötarbeiten Akku abziehen. Der Lader hat keinen Temperaturfühler: nicht unter 0 °C und nicht über 45 °C laden. Der Ladestrom bleibt bei 0,2 A (rund 5 h für 900 mAh, 6 h für 1050 mAh [R]).
 
@@ -218,7 +218,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 - Magnete und Motor sind im Gehäuse gelöst: 0,85 mm Wand vor dem Magneten, 15,3 mm bis zum Motor [R].
 - Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
 - Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
-- Typ und Maße des Lautsprechers sind nirgends dokumentiert. Im Modell steht ein Platzhalter von 15 × 11 × 3,5 mm.
+- Lautsprecher: gemessen 14,45 × 10,49 mm (23.12.2026), das passt in den Platzhalter von 15 × 11 × 3,5 mm. Dicke und Typ sind offen.
 
 ## 8. Messlisten
 
@@ -245,11 +245,11 @@ Mit Strom:
 
 | Nr. | Messen | Modell | Parameter |
 |---|---|---|---|
-| 1 | Lautsprecher: Länge, Breite, Dicke, Kabel | 15 × 11 × 3,5 mm, **nur Platzhalter** | `LAUTSPRECHER` |
+| 1 | Lautsprecher: Dicke | 15 × 11 × 3,5 mm; gemessen 14,45 × 10,49 mm, **Dicke offen** | `LAUTSPRECHER` |
 | 2 | Zelle mit Schutzplatine, Lage der Kabel | 37,5 × 31 × 8,5 mm | `ZELLE`, dazu `cell` in `bauraum.py` |
 | 3 | Panel: Breite, Höhe, Dicke, Länge und Faltung der Flexleitung, Einstecktiefe in J10 | 14,4 mm lang [D], Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius. Spitze im ungünstigsten Fall 0,4 mm auf den Kontakten [R] | `PANEL_Y0` in `bauraum.py`, `FLEX_L`, `FLEX_R` |
 | 4 | Hauptplatine: Höhe aller Teile auf der Displayseite und an der Unterkante | Träger liegt dort an | `traeger()` |
-| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell. Über der Buchse sind 1,2 mm frei | `deckel()` |
+| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell. Litzen gehen nach oben heraus und knicken zur Seite (Foto 23.12.2026), ebenso an J2. Über beiden Buchsen sind 1,2 mm frei; reicht das nicht, Taschen in den Deckel | `deckel()` |
 | 6 | Schallöffnung des Mikrofons | x 26,3, Oberseite des Teils „MIC“. Quelle: STEP von Waveshare, nicht im Repository | `MIKRO` |
 | 7 | Löcher der Hauptplatine: Lage und Durchmesser | 4 × 2,1 mm | `LOECHER` |
 | 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | Stößel x 36,5; Hebel y −5,1 und x 28,1; LED y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |
