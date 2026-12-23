@@ -17,13 +17,14 @@ import cadquery as cq
 # --- Hauptplatine: Hüllquader aus dem STEP (x0, x1, y0, y1, z0, z1), nicht nachgemessen ---
 BOARD = {
     "platine": (0, 34, -4, 43.8, -1.0, 0),
-    "fpc_buchse": (8.9, 25.1, 9.93, 15.18, -3.0, -1.0),
-    "touch_buchse": (26.42, 33.62, 13.8, 19.05, -3.0, -1.0),
+    "fpc_buchse": (8.9, 25.1, 9.93, 15.93, -3.0, -1.0),        # mit Lötfüßen
+    "touch_buchse": (26.42, 33.62, 13.8, 19.8, -3.0, -1.0),
     "j1_buchse": (26.35, 33.45, 10.5, 26.24, 0, 9.0),
     "taster_boot": (-0.55, 3.45, 13.7, 18.3, -0.5, 3.3),
     "taster_pwr": (-0.55, 3.45, 3.2, 7.8, -0.5, 3.3),
-    "j6_akku": (30, 34, 0.7, 8.3, 0, 5.5),
-    "j2_lautsprecher": (30, 34, 27.6, 35.2, 0, 5.5),
+    # 6,0 mit gestecktem Akkukabel, rund gemessen am 23.12.2026 (Buchse allein 5,5); für J2 angenommen
+    "j6_akku": (30, 34, 0.7, 8.3, 0, 6.0),
+    "j2_lautsprecher": (30, 34, 27.6, 35.2, 0, 6.0),
     "microsd": (0.18, 15.18, 20.61, 36.71, 0, 1.85),
     "usb_c": (11.21, 22.75, -4.0, 3.2, -1.62, 1.56),
     "mikrofon": (25, 27.6, -3.7, -0.3, 0, 1.0),
@@ -37,7 +38,7 @@ PANEL_L, PANEL_H, PANEL_T = 79.0, 36.7, 1.2
 ACTIVE_L, ACTIVE_H = 66.896, 29.056
 # Mitte der Flexleitung 11,50 + 6,25 über der Unterkante, muss auf die Buchsenmitte x = 17,0 treffen
 PANEL_X0 = 17.0 - 17.75
-PANEL_Y0 = 0.9                      # Glaskante, wenn die Flexleitung wie heute gefaltet ist
+PANEL_Y0 = 1.4                      # Glaskante. 0,5 tiefer als beim alten Panel: Die Flexleitung ist nur 14,4 lang
 PANEL_Z1 = -3.2                     # Rückseite: 0,2 über der FPC-Buchse
 PANEL_Z0 = PANEL_Z1 - PANEL_T
 DISPLAY = {
