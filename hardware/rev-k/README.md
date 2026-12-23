@@ -1,6 +1,6 @@
 # Cerebro Hardware Rev K: Konzept
 
-Stand 22.12.2026. Gewählt ist Variante C (Abschnitt 2). Nichts davon ist gebaut, bestellt oder nachgemessen.
+Stand 23.12.2026. Gewählt ist Variante C (Abschnitt 2). Nichts davon ist gebaut oder bestellt. Nachgemessen sind nur der Lautsprecher und die Höhe an J6.
 
 Belegart: **[D]** Datenblatt oder Schaltplan, **[S]** STEP-Modell oder Zeichnung, **[H]** Händlerangabe, **[R]** gerechnet, **[A]** angenommen, **[M]** am Board gemessen.
 
@@ -11,7 +11,7 @@ Basis bleibt das vorhandene Waveshare ESP32-S3-ePaper-1.54G. Neu ist das Display
 | Punkt | Entscheidung |
 |---|---|
 | Lage | **hochkant**, nicht quer. Ersetzt das Querformat aus dem Auftrag und aus Rev J, auch im Dock |
-| Anordnung | **Variante C**: Akku neben der Platine, J1 entfernt, Zusatzplatine mit Kabel verbunden, 14,4 mm dick |
+| Anordnung | **Variante C**: Akku neben der Platine, J1 entfernt, Zusatzplatine mit Kabel verbunden, 14,4 mm dick im Konzept, 15,05 mm im gezeichneten Gehäuse (Abschnitt 10) |
 | GPIO17 im Deep-Sleep | darf LOW, **nachdem** eine Messung am Board zeigt, dass der Schieber allein hält |
 | Dock | nur laden, kein USB |
 | REC im Ruhezustand | halten, bis das Gerät vibriert, dann läuft die Aufnahme |
@@ -67,7 +67,7 @@ Bild: [Variante A](bilder/bauraum_a_stecken.png).
 **J1 entfernen, ohne Heißluft:** Akku und USB ab. Kunststoff der Buchse vorsichtig wegschneiden, dann jeden der zwölf Kontakte einzeln mit dem Lötkolben abheben. Nie ziehen, solange das Lot fest ist: Sonst reißen Lötflächen ab. Danach Durchgang jeder Lötfläche und Kurzschluss zu den Nachbarn prüfen. Der Schritt lässt sich nur mit einer neuen Buchse rückgängig machen. Vorher mit gesteckter Verdrahtung alle Signale prüfen.
 
 **Was für beide gilt**
-- Sichtbare Fläche 29,1 × 66,9 mm. Oben bleibt ein breiterer Rand (rund 16 mm), unten rund 10 mm.
+- Sichtbare Fläche 29,1 × 66,9 mm. Am gezeichneten Gehäuse bleibt oben ein Rand von 17,7 mm, unten 11,15 mm (Abschnitt 10).
 - Das Panel liegt vor der Antenne. Vor dem Gehäuse den Empfang mit und ohne Panel und Akku messen.
 - Weiter gerechnet und nicht verfolgt: Stiftleiste ohne Kunststoffträger (17,8 mm dick, fummelig) und eine Verlängerung der Flexleitung (zusätzliche Steckstelle an der Ladungspumpe).
 
@@ -108,15 +108,15 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 
 - Alle drei Tasten sitzen in der Mitte der Gehäusedicke. In der Länge folgen sie den Tastern der Zusatzplatine.
 - **microSD, PWR und BOOT sind nur bei offenem Gerät erreichbar** (eine Schraube). Geflasht wird über USB-C ohne BOOT. Reagiert USB nicht mehr, muss das Gerät auf.
-- Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (40 mm über der Unterkante).
+- Abstand HOCH zu RUNTER 13,3 mm, knapp unter dem Vorzugswert von 14 mm für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (40 mm über der Unterkante).
 - Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
-- **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
+- **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 66 mm vom Mikrofon entfernt [R].
 - **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 97 mm Höhe über dem Tisch braucht das 92 mm breite Dock zusammen mit dem Gerät rund 375 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 515 g [R], also 37 % Reserve. Von vorn kippt es in derselben Höhe erst ab rund 2,0 N; dafür ist es 86 mm tief [R]. Fertiges Dock wiegen und ausprobieren.
 - **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
 
-Gezeichnet in [`zusatzplatine/`](zusatzplatine/zusatzplatine-schaltplan.pdf) (Stand K1, nicht gebaut). Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern, dazu ein zweites GND. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
+Gezeichnet in [`zusatzplatine/`](zusatzplatine/zusatzplatine-schaltplan.pdf) (Stand K2, nicht gebaut). K2 ergänzt gegenüber K1 nur den leeren Platz für den Bewegungssensor. Variante C: Die Signale von J1 gehen über ein Kabel zur Zusatzplatine, zusammen mit Key2 und VBUS elf Adern, dazu ein zweites GND. Das Kabel bleibt außerhalb der Antennen-Sperrzone.
 
 ```
 J1  1 GPIO1  ── HOCH gegen GND
@@ -127,6 +127,7 @@ J1 11 GPIO43 ◀─ Teiler 100 kΩ / 180 kΩ ◀─ VBUS, dazu 10 kΩ von VBUS n
 J1  8 SCL, 10 SDA ── DRV2605L (0x5A) ── LRA
 J1  4 3V3, 6 GND ── Versorgung
 J1  2 VSYS, 7/9 USB D−/D+  nicht angeschlossen
+            └── LIS2DW12 (0x19), INT1 ── Diode ── Gate des AO3400A   nicht bestückt
 Litze Key2 Pin 2 ◀── Schieber gegen GND (EIN = geschlossen)
 Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀── Ladekontakt +
 ```
@@ -159,7 +160,18 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | LED | Kathode oben (Seite von REC), Licht nach rechts | folgt aus der Gurtzeichnung [D S. 7] und dem LCSC-Footprint. Die LED lässt sich nicht andersherum bestücken, ohne nach innen zu leuchten |
 | Bestückung | alles auf der Seite zur Hauptplatine, Lötflächen für Litzen und Testpunkte auf der Rückseite | kleinste Luft zur Hauptplatine 0,65 mm (Haptiktreiber über der microSD) [R]. Vom STEP der Platine gegen `bauraum.py` geprüft, keine Kollision |
 | Antenne | kein Kupfer in der Sperrzone, beide Lagen nachgerechnet: 0 mm² | im Steg liegen alle Leitungen außerhalb |
-| Fußplatine | [`fussplatine/`](fussplatine/fussplatine-schaltplan.pdf), Lötflächen für die Litzen am rechten Rand | dahinter liegt keine Zelle, nur dort passen die Litzen durch |
+| Fußplatine | [`fussplatine/`](fussplatine/fussplatine-schaltplan.pdf), Lötflächen für die Litzen am rechten Rand | dahinter liegt keine Zelle, nur dort passen die Litzen durch. Um den Pluskontakt sind 0,6 mm frei: Sein Flansch (Ø 3,18 mm [D]) ist breiter als die Lötfläche und läge sonst beim kleinsten Versatz über der Massefläche |
+
+**Platz für einen Bewegungssensor (nicht bestückt, Entscheidung Traum 23.12.2026)**
+
+| Punkt | Festlegung | Grund |
+|---|---|---|
+| Teil | ST LIS2DW12TR (LCSC C189624), 2 × 2 × 0,7 mm, dazu C6 100 nF und D4 1N4148WS. Alle drei nur gemeinsam bestücken | 0,38 µA bei 1,6 Hz, 50 nA abgeschaltet [D] |
+| I²C-Adresse | 0x19, SA0 an 3V3 | 0x18 belegt der Codec ES8311 |
+| Wecken | INT1 über D4 auf das Gate des AO3400A, der GPIO2 auf LOW zieht | kein weiterer Pin frei. INT1 treibt nach dem Einschalten fest LOW [D] und würde ohne Diode das Gate festhalten, das Wecken im Dock fiele aus |
+| Gate bei INT1 HIGH | rund 2,6 bis 2,9 V, der AO3400A braucht höchstens 1,45 V [D] | Diode zieht 0,4 bis 0,7 V ab [R] |
+| Firmware | Unterbrechung nicht verriegeln, sonst bleibt RUNTER gedrückt. Ob Bewegung oder RUNTER geweckt hat, steht im Statusregister des Sensors | noch nicht geschrieben |
+| Bestücken | nur mit Lötpaste und Heißluft oder bei JLCPCB | die Kontakte liegen unter dem Gehäuse |
 
 **Nachgerechnet [R]**
 
@@ -170,12 +182,12 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | GPIO43 beim Booten HIGH | hebt VBUS nur auf 0,30 V |
 | Weckimpuls an GPIO2 | 0,12 bis 0,20 s LOW, je nach Schwelle des AO3400A |
 | Gate beim Wegfall von VBUS | höchstens −0,7 V |
-| Ladepfad bei 0,5 A | 4,75 V am Kontakt ergeben mindestens 4,57 V an VBUS |
+| Ladepfad bei 0,5 A | 4,75 V am Kontakt ergeben rund 4,57 V an VBUS. Angesetzt sind 175 mV am MAX40200; für das Gehäuse SOT-23 nennt das Datenblatt nur typische Werte (rund 90 mV bei 25 °C, 108 mV bei 85 °C), keine Obergrenze |
 | Verpolung am Kontakt | **nicht abgesichert:** Die TVS begrenzt auf rund −0,8 V, der MAX40200 verträgt −0,3 V. Schutz nur durch Magnete und Erkennung im Dock |
 
 **Fertigung:** JLCPCB Standard, 2 Lagen, **0,8 mm**, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,15 mm, Bohrung 0,3 mm. MAX40200 und die drei Mill-Max 1944 führt LCSC nicht im Original, sie kommen von DigiKey und werden von Hand gelötet. EVQ-P7A01P war bei LCSC nicht auf Lager. Die Bestückungsliste enthält die Drehung für die Nulllage der LCSC-Footprints: gegenüber KiCad D1 und Q1 +180°, U1 +270°. Trotzdem U1, Q1, D1 bis D3, J1 und SW4 in der Vorschau prüfen.
 
-| Prüfung (22.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
+| Prüfung (23.12.2026, `kicad-cli` 10.0.9) | Zusatzplatine | Fußplatine |
 |---|---|---|
 | ERC | 0 Fehler, 0 Warnungen | 0 Fehler, 0 Warnungen |
 | DRC mit `--schematic-parity --refill-zones` | 0 Fehler, 0 Warnungen, 0 offene Verbindungen, 0 Abweichungen | gleich |
@@ -187,7 +199,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 - **2-polig laden, kein USB über das Dock.** Vier Pole brächten Flashen im Dock, legen aber zwei USB-Buchsen parallel auf dieselben Datenleitungen und führen bei offenem Kontakt Spannung. Geflasht wird über USB-C.
 - **Kontakte:** Im Dock drei Federstifte Mill-Max 0907 (Plus, GND, Erkennung), im Gerät drei flache Gegenstücke Mill-Max 1944 in der Unterkante auf einer kleinen stehenden Platine, Raster 4,5 mm. Erst wenn das Gerät liegt, schaltet das Dock die Spannung ein.
 - **Lage:** Das Gerät steht hochkant und lehnt rund 15° nach hinten.
-- **Magnete:** in der Unterkante links und rechts der Kontakte, zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Mit dem Display nach hinten eingesetzt stoßen sie sich ab. Auf dem Kopf stehend liegen Kontakte und Magnete oben: kein Halt, kein Strom. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
+- **Magnete:** in der Unterkante links und rechts der Kontakte, zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Mit dem Display nach hinten eingesetzt stoßen sie sich ab. Auf dem Kopf stehend liegen Kontakte und Magnete oben: kein Halt, kein Strom. Bei 1,45 mm Abstand ziehen beide Paare zusammen mit rund 4,6 N, die Federstifte drücken mit rund 1,8 N dagegen [R]. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
 - **Dock-Platine:** gezeichnet, siehe [`dock/README.md`](dock/README.md). USB-C nur für Strom (je 5,1 kΩ an CC1 und CC2), TPS25200 mit R_ILIM 169 kΩ (504 / 573 / 648 mA [R]), TVS, 40 × 34 mm.
 - **Reihenfolge der Kontakte:** mit Blick auf das Display links Plus, Mitte GND, rechts Erkennung. Von unten auf das Gerät gesehen gespiegelt.
 - **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Empfehlung: bewusst akzeptieren, USB-Kabel nur ohne Dock (Abschnitt 7).
@@ -209,6 +221,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 | Zusatz | MAX40200AUK+T | DigiKey | 1,06 € |
 | Zusatz | SMF5.0A, AO3400A | LCSC C193402, C20917 | 0,03 $, 0,08 $ |
 | Zusatz | 3 × Mill-Max 1944-0-00-15-00-00-03-0 | DigiKey | 0,22 £ |
+| Zusatz, nicht bestückt | ST LIS2DW12TR, 100 nF, 1N4148WS | LCSC C189624, C14663, C2128 | nicht abgefragt |
 | Dock | TPS25200DRVR | LCSC C128401 | 1,11 $ |
 | Dock | USB-C TYPE-C-31-M-12 | LCSC C165948 | 0,19 $ |
 | Dock | 3 × Mill-Max 0907-0-15-20-75-14-11-0 | DigiKey | 1,02 € |

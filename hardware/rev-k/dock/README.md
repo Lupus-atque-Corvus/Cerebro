@@ -1,6 +1,6 @@
 # Dock-Platine K1
 
-Stand 22.12.2026. KiCad 10. Gezeichnet und gerechnet, **nicht gebaut, nicht bestellt, nicht gemessen**. Belegarten wie in [`../README.md`](../README.md).
+Stand 23.12.2026. KiCad 10. Gezeichnet und gerechnet, **nicht gebaut, nicht bestellt, nicht gemessen**. Belegarten wie in [`../README.md`](../README.md).
 
 Die Platine nimmt 5 V aus USB-C, begrenzt den Strom und gibt sie erst an die Federstifte, wenn das Gerät liegt. Daten laufen nicht über das Dock.
 
@@ -63,8 +63,8 @@ Maße ab der hinteren linken Ecke, Blick von oben (x nach rechts, y nach vorn):
 
 | Punkt | Maß (mm) | Grund |
 |---|---|---|
-| Umriss | 40 × 34, Eckradius 2, 1,6 dick | schmaler als das Gerät (41,3). Die Tiefe reicht für die Gerätefläche plus USB-Buchse |
-| Federstifte | x = 15,5 / 20 / 24,5, y = 25 | im Gerät liegt die Kontaktachse 7,6 hinter der Vorderseite und 6,8 vor der Rückseite [R aus `bauraum.py`]. Das Gerät steht damit über y = 18,2 bis 32,6 |
+| Umriss | 40 × 34, Eckradius 2, 1,6 dick | schmaler als das Gerät (42,9). Die Tiefe reicht für die Gerätefläche plus USB-Buchse |
+| Federstifte | x = 15,5 / 20 / 24,5, y = 25 | im Gerät liegt die Kontaktachse 8,3 hinter der Vorderseite und 6,75 vor der Rückseite [R aus `gehaeuse.py`]. Das Gerät steht damit über y = 18,25 bis 33,3 |
 | USB-C | Mitte x = 20, Öffnung 0,5 über der hinteren Kante | Kabel geht nach hinten weg. Die Buchse (3,3 hoch) liegt hinter dem Gerät, nicht darunter |
 | Löcher | 4 × 2,2 für M2, je 3 von den Kanten | alle Stifte liegen innerhalb des Lochvierecks, die Federkraft (rund 1,8 N) kippt die Platine nicht |
 | Auflage des Geräts | 5,8 über der Platinenoberseite | Stift 6,48 hoch, Arbeitshub 0,70 [D] |
@@ -82,7 +82,7 @@ Steckt zusätzlich ein USB-Kabel oben im Gerät, liegen beide Quellen an VBUS de
 |---|---|---|---|
 | Schaltung im Dock | keine: Das Dock sieht nur die eigene Leitung und kann ein Kabel am Gerät nicht erkennen | – | geht nicht |
 | Firmware | erkennt nur einen laufenden PC, gerade der ausgeschaltete fällt durch | – | geht nicht zuverlässig |
-| Kappe am Dock über der USB-Öffnung | sperrt mechanisch | Bügel bis 93 mm Höhe, das Gerät lässt sich nicht mehr von oben einsetzen | verworfen |
+| Kappe am Dock über der USB-Öffnung | sperrt mechanisch | Bügel bis rund 96 mm Höhe, das Gerät lässt sich nicht mehr von oben einsetzen | verworfen |
 | Zweite ideale Diode zwischen USB-Buchse und VBUS des Boards | löst das Problem vollständig | rund 1 €, dazu eine Leiterbahn am Waveshare-Board trennen. Ob sie erreichbar ist, ist nicht geprüft | erst bei einer eigenen Hauptplatine |
 | **Bewusst akzeptieren** | Strom ist auf 0,65 A begrenzt | 0 €, Hinweis am Dock: „USB-Kabel nur ohne Dock“ | **Empfehlung für K1** |
 
@@ -91,7 +91,7 @@ Flashen und Konsole laufen also außerhalb des Docks. Die Freigabe durch Traum s
 ## Fertigung
 
 - JLCPCB Standard: 2 Lagen, 1,6 mm, 1 oz, ENIG. Kleinste Leiterbahn 0,2 mm, Abstand 0,2 mm, Bohrung 0,3 mm.
-- `fertigung/dock-gerber.zip` hochladen, dazu `dock-stueckliste.csv` und `fertigung/dock-bestueckung.csv`. Drehung von U1, Q1, D1 und J1 in der Vorschau prüfen.
+- `fertigung/dock-gerber.zip` hochladen, dazu `dock-stueckliste.csv` und `fertigung/dock-bestueckung.csv`. Die Liste enthält die Drehung für die Nulllage der LCSC-Footprints: gegenüber KiCad Q1 und J1 +180°, U1 +270°. **Q1 ist belegt, J1 wahrscheinlich, U1 nur vermutet: alle drei und D1 in der Vorschau an Pin 1 prüfen, vorher nicht bestellen.**
 - Die drei Federstifte führt LCSC nicht. Sie fehlen deshalb in der Bestückungsliste und werden von Hand gelötet: senkrecht, am besten in der gedruckten Dockdecke als Lehre.
 
 | Prüfung (22.12.2026, `kicad-cli` 10.0.9) | Ergebnis |

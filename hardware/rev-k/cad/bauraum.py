@@ -5,7 +5,7 @@ Koordinaten in mm, Ursprung wie im STEP der Hauptplatine. Gerät hochkant, Blick
   y  Höhe:  -4 oben (USB-C, Mikrofon) .. 43,8 Ende der Hauptplatine .. 79,9 Ende des Displays unten
   z  Tiefe: 0 = Rückseite der Hauptplatine, + nach hinten, - zum Betrachter
 
-Alle Maße stammen aus STEP, Zeichnung oder Datenblatt. NICHTS davon ist nachgemessen.
+Alle Maße stammen aus STEP, Zeichnung oder Datenblatt. Nachgemessen ist nur die Höhe an J6.
 Aufruf: python bauraum.py [--export]   (mit --export: STEP nach out/, Bilder nach ../bilder/)
 """
 
