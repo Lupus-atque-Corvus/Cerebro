@@ -60,7 +60,7 @@ Am Gerät dazu ein Testschlüssel über die Einrichtungsseite (`sk-` und 40-mal 
 | A3 | wie A1 nach 20 s, aber USB und Akku gleichzeitig trennen | wie A1; fehlende Zeit am Ende notieren (höchstens rund 5 s plus Puffer) | |
 | A4 | Nach A1 `web`, Liste der Aufnahmen öffnen | Aufnahme steht mit Dauer in der Liste und lässt sich abspielen | |
 | A5 | Nach A1 mit eingerichtetem Host warten | `Netz: <id> hochgeladen` | |
-| A6 | `test quelle zaehler`, `rec kurz`, 20 min warten, `rec kurz`, `pruefe` | Sprünge 0, keine Warnung `Puffer voll`. `längster Schreibvorgang` enthält jetzt das Sichern: Wert notieren, er muss deutlich unter 8 s liegen | **nicht bestanden** (16 Blöcke Puffer): 1210,7 s aufgenommen, ab 795 s fünfmal `Puffer voll`, längster Schreibvorgang 3191 ms. `pruefe` nicht ausgewertet. Puffer auf 64 Blöcke (32 s) vergrößert, Wiederholung offen |
+| A6 | `test quelle zaehler`, `rec kurz`, 20 min warten, `rec kurz`, `pruefe` | Sprünge 0, keine Warnung `Puffer voll`. `längster Schreibvorgang` enthält jetzt das Sichern: Wert notieren, er muss deutlich unter 8 s liegen | **bestanden mit 64 Blöcken Puffer** (`8c88c87`): 1205,9 s, `pruefe` meldet Sprünge 0 und Kopf ok, kein `Puffer voll`, längster Schreibvorgang 3158 ms. Erster Lauf mit 16 Blöcken nicht bestanden: 1210,7 s aufgenommen, ab 795 s fünfmal `Puffer voll`, längster Schreibvorgang 3191 ms. |
 | A7 | Reset direkt neu starten (A1 ohne neue Aufnahme) | `0 abgebrochene Aufnahmen`, vorhandene Dateien unverändert | bestanden: `0 abgebrochene Aufnahmen` |
 | A8 | Start mit mehr als 20 Aufnahmen auf der Karte, eine davon wie A1 abgebrochen; danach eine Aufnahme. Zeit zwischen `Karte: ... MB frei` und `Wiederherstellung: ...` sowie `Stapelreserve Haupttask` notieren | Zeit je 100 Aufnahmen notieren (so lange reagiert das Gerät beim Start nicht). Stapelreserve deutlich über 0, kein Neustart | teilweise: rund 24 Aufnahmen, 271 ms zwischen `Karte` und `Wiederherstellung`; Stapelreserve Haupttask 2744 B, kein Neustart. Die Kombination mit einer abgebrochenen Aufnahme lief nur mit rund 20 |
 | A9 | Zeit zwischen `Motor aus` nach dem Startmuster und `Aufnahme gestartet` notieren, fünf Aufnahmen | Kopf und JSON werden davor gesichert; erst danach läuft der Ton. Die LED leuchtet ab dem Startmuster ohne Lücke | 211 bis 218 ms bei vier Aufnahmen, LED ohne Lücke laut Log |
@@ -133,6 +133,9 @@ I (4344) Wiederherstellung: 1 abgebrochene Aufnahmen fertiggestellt
 I (4321) Wiederherstellung: 0 abgebrochene Aufnahmen fertiggestellt               (A2)
 W (795173) Aufnahme: Puffer voll, Ton kann verloren gehen                         (A6)
 I (1245336) Aufnahme gespeichert: 20261223-005415-b857 (1210721 ms, 38744914 Byte Ton, längster Schreibvorgang 3191 ms)
+
+I (1215492) Aufnahme gespeichert: 20261223-012014-54cd (1205879 ms, 38590834 Byte Ton, längster Schreibvorgang 3158 ms)   (A6, 64 Blöcke)
+I (1249226) Aufnahme prüfen: Datei 38590878 Byte, Kopf ok (Länge 38590834), 19295417 Proben = 1205963 ms, Sprünge im Zähler: 0
 ```
 
 Dazu 172 s mit Zählerquelle über einen vollen Bildaufbau (Treiber fürs alte Panel): Sprünge 0, längster Schreibvorgang 81 ms. Mikrofon 14,9 s: 238592 Proben, Pegel Spitze 269, Kopf ok.
