@@ -289,6 +289,15 @@ def dock_pruefen(druck, dock):
     braucht = 1.6 * hebel / (halb * 9.81e-3)
     melde(masse + md >= braucht, f"Stand: Gerät {masse:.0f} g + Dock {md:.0f} g, nötig {braucht:.0f} g bei 1,6 N auf HOCH in {hebel:.0f} mm Höhe")
 
+    # Stand: Druck von vorn oben, Kippkante ist der hintere Rand der Füße
+    hinten = max(y for _, y in g.FUESSE) + 5
+    stahl = [dock_einbau[f"stahl_{i}"][0][0] for i in (0, 1)]
+    mitte = g.ins_dock(cq.Workplane(obj=cq.Vertex.makeVertex(*((a + b) / 2 for a, b in ((g.X0, g.X1), (g.Y0, g.Y1), (g.Z0, g.Z1)))))).val().toTuple()[1]
+    teile = [(masse, mitte)] + [(DICHTE["druck"] * k.Volume(), k.Center().y) for t in dock.values() for k, _ in t]
+    teile += [(DICHTE["stahl"] * k.Volume(), k.Center().y) for k in stahl]
+    kraft = sum(m * (hinten - y) for m, y in teile) * 9.81e-3 / hebel
+    melde(kraft >= 1.6, f"Stand von vorn: kippt ab {kraft:.1f} N in {hebel:.0f} mm Höhe (mindestens 1,6), Gerät mittig bei y = {mitte:.0f}, Kippkante {hinten:.0f}")
+
 
 def einlegen(druck, dockschale):
     """Gerade von oben: richtig herum frei, sonst schon weit über den Stiften blockiert."""

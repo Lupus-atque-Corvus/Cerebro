@@ -108,7 +108,7 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 - Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (38 mm über der Unterkante).
 - Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
 - **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
-- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 95 mm Höhe über dem Tisch braucht das 90 mm breite Dock zusammen mit dem Gerät 378 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 400 g [R]. Das sind nur 6 % Reserve, und von vorn oben kippt es schon bei rund 1 N: Fertiges Dock wiegen und ausprobieren.
+- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 95 mm Höhe über dem Tisch braucht das 90 mm breite Dock zusammen mit dem Gerät 378 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 530 g [R], also 40 % Reserve. Von vorn kippt es in derselben Höhe erst ab rund 2,1 N; dafür ist es 86 mm tief [R]. Fertiges Dock wiegen und ausprobieren.
 - **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
@@ -189,7 +189,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 - **Reihenfolge der Kontakte:** mit Blick auf das Display links Plus, Mitte GND, rechts Erkennung. Von unten auf das Gerät gesehen gespiegelt.
 - **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Empfehlung: bewusst akzeptieren, USB-Kabel nur ohne Dock (Abschnitt 7).
 - **Nie an J1 Pin 2 (VSYS) laden:** Der Strom ginge ungeregelt in den Akku.
-- **Gehäuse:** 90 × 66 × 31 mm. Eine Rippe in der Tasche greift in die Nut hinten rechts am Gerät. In den drei falschen Lagen bleibt das Gerät 10 mm über der Auflage stehen [R]. Beschwert mit zwei Stücken Flachstahl 25 × 15 × 47 mm, darunter vier Gummifüße 10 × 2 mm.
+- **Gehäuse:** 90 × 86 × 31 mm. Eine Rippe in der Tasche greift in die Nut hinten rechts am Gerät. In den drei falschen Lagen bleibt das Gerät 10 mm über der Auflage stehen [R]. Beschwert mit zwei Stücken Flachstahl 25 × 15 × 67 mm, darunter vier Gummifüße 10 × 2 mm.
 
 ## 6. Stückliste (Vorauswahl)
 

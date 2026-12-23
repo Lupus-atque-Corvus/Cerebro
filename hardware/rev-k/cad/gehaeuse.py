@@ -90,12 +90,13 @@ SCHRAUBE = (NUT_X, 82.35)                    # [F] M2 x 8 Senkkopf, A2
 # --- Dock ---
 NEIGUNG = 15.0
 DOCK_H = 22.0                                # Höhe der Kontaktmitte über dem Tisch, aus dock/README.md
-DOCK_B, DOCK_T, DOCK_Y0, DOCK_TOP = 90.0, 66.0, -20.0, 31.0   # [F] Breite gegen Kippen, siehe pruefen.py
+DOCK_B, DOCK_T, DOCK_Y0, DOCK_TOP = 90.0, 86.0, -20.0, 31.0   # [F] Breite und Tiefe gegen Kippen, siehe pruefen.py
 DOCK_WAND, DOCK_R = 2.4, 12.0
 TASCHE_LUFT = 0.35                           # [F] Gerät zu Tasche je Seite
 AUFLAGE = 5.8                                # dock/README.md: Gerät über Platinenoberseite
 DOCK_HAUT = 0.6                              # [F] Wand über den Dockmagneten
-STAHL = (15.0, 47.0, 25.0)                   # [F] Flachstahl 25 x 15, zwei Stücke zu 47 mm
+STAHL = (15.0, 67.0, 25.0)                   # [F] Flachstahl 25 x 15, zwei Stücke zu 67 mm
+STAHL_Y = 23.0                               # [F] Mitte der Stahlstücke
 STAHL_X = 31.4                               # [F] Abstand der Stahlstücke von der Mitte
 
 
@@ -464,9 +465,9 @@ def dockplatine():
 
 
 PLATTE_LOECHER = [(17.5 + sx * 17, KONTAKT_Z + z) for sx in (-1, 1) for z in (22.0, -6.0)]
-BODEN_SCHRAUBEN = ((-11.5, -15.0), (46.5, -15.0), (2.0, 39.0), (33.0, 39.0))   # vorn neben der Platine, vor dem Stahl
+BODEN_SCHRAUBEN = ((-11.5, -15.0), (46.5, -15.0), (2.0, 59.0), (33.0, 59.0))   # vorn neben der Platine, vor dem Stahl
 FUSS_X = DOCK_B / 2 - 8.9
-FUESSE = tuple((17.5 + sx * FUSS_X, y) for y in (-9.0, 35.0) for sx in (-1, 1))
+FUESSE = tuple((17.5 + sx * FUSS_X, y) for y in (-9.0, 55.0) for sx in (-1, 1))
 
 
 def kabelkanal(x, h, z0):
@@ -504,19 +505,19 @@ def dockboden():
     for s in (-1, 1):                                     # Rahmen für den Stahl
         x = 17.5 + s * STAHL_X
         w, l = STAHL[0] / 2 + 0.2, STAHL[1] / 2 + 0.2
-        r = box(x - w - 1, x + w + 1, 13 - l - 1, 13 + l + 1, 2.9, 6).cut(box(x - w, x + w, 13 - l, 13 + l, 0, 9))
+        r = box(x - w - 1, x + w + 1, STAHL_Y - l - 1, STAHL_Y + l + 1, 2.9, 6).cut(box(x - w, x + w, STAHL_Y - l, STAHL_Y + l, 0, 9))
         b = b.union(r.intersect(dock_form(DOCK_WAND + 0.2, 8)))
     return fertig(cut(b, *(cyl(x, y, -1, 1.6, 9) for x, y in BODEN_SCHRAUBEN),
                       *(cone((x, y, -0.01), (0, 0, 1), 3.1, 1.6, 1.6) for x, y in BODEN_SCHRAUBEN),
                       *(cyl(x, y, -1, 5.25, 1.8) for x, y in FUESSE),
-                      kabelkanal(6.8, 4.0, 28), box(10.7, 24.3, 34, 60, -1, 9)))
+                      kabelkanal(6.8, 4.0, 28), box(10.7, 24.3, 34, DOCK_Y0 + DOCK_T + 14, -1, 9)))
 
 
 def dockeinbau():
     """Alles im Dock, was nicht gedruckt wird, in Dockkoordinaten."""
     b, t, h = STAHL
     return {"dockplatine": ins_dock(dockplatine()),
-            **{f"stahl_{i}": box(17.5 + s * STAHL_X - b / 2, 17.5 + s * STAHL_X + b / 2, 13 - t / 2, 13 + t / 2, 3.05, 3.05 + h)
+            **{f"stahl_{i}": box(17.5 + s * STAHL_X - b / 2, 17.5 + s * STAHL_X + b / 2, STAHL_Y - t / 2, STAHL_Y + t / 2, 3.05, 3.05 + h)
                for i, s in enumerate((-1, 1))},
             **{f"dockmagnet_{i}": ins_dock(cyl(x, Y1 + DOCK_HAUT, KONTAKT_Z, MAGNET_D / 2, MAGNET_T, "Y"))
                for i, x in enumerate(MAGNETE)},
