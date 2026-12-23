@@ -118,7 +118,7 @@ def gewinde(druck, dock):
     def ring(x, y, z, kern, h, achse="Z"):
         return g.cut(g.cyl(x, y, z, kern + 0.55, h, achse), g.cyl(x, y, z, kern + 0.05, h, achse))
 
-    stellen = [(f"Deckelschraube {i}", druck["frontschale"], ring(*p, g.NUT_Z - 7.9, 0.8, 5.3)) for i, p in enumerate(g.SCHRAUBEN)]
+    stellen = [("Deckelschraube", druck["frontschale"], ring(*g.SCHRAUBE, g.NUT_Z - 7.9, 0.8, 5.3))]
     stellen += [(f"Platinenschraube {i}", druck["traeger"], ring(x, y, -2.9, 0.8, 1.8)) for i, (x, y) in enumerate(g.LOECHER[:2])]
     stellen += [(f"Bodenschraube {i}", dock["dockschale"], ring(x, y, 3.3, 1.25, 7)) for i, (x, y) in enumerate(g.BODEN_SCHRAUBEN)]
     stellen += [(f"Dockplatinenschraube {i}", dock["dockschale"], g.ins_dock(ring(x, g.Y1 + g.AUFLAGE - 4.2, z, 0.8, 4.1, "Y")))
@@ -206,10 +206,10 @@ def druckbar(name, teil):
 def geraet_pruefen(druck):
     alle = {k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}
     h = (g.X1 - g.X0, g.Y1 - g.Y0, g.Z1 - g.Z0)
-    melde(h[0] <= 42.95 and h[1] <= 102.4 and h[2] <= 15.1, "Außenmaß {:.2f} x {:.2f} x {:.2f} mm (höchstens 42,9 x 102,4 x 15,1)".format(*h))
+    melde(h[0] <= 42.95 and h[1] <= 95.9 and h[2] <= 15.1, "Außenmaß {:.2f} x {:.2f} x {:.2f} mm (höchstens 42,9 x 95,9 x 15,1)".format(*h))
     x0, x1, y0, y1 = br.ACTIVE
     r = (x0 - g.X0, g.X1 - x1, y0 - g.Y0, g.Y1 - y1)
-    melde(abs(r[0] - r[1]) < 0.05 and abs(r[2] - r[3]) < 0.05, "Rand um die Anzeige: links {:.2f}, rechts {:.2f}, oben {:.2f}, unten {:.2f} mm".format(*r))
+    melde(abs(r[0] - r[1]) < 0.05, "Rand um die Anzeige: links {:.2f}, rechts {:.2f}, oben {:.2f}, unten {:.2f} mm".format(*r))
     for n in g.TASTEN:
         melde(abs(g.TASTEN[n][2] - g.MITTE_Z) < 0.01, f"Taste {n} sitzt in der Mitte der Gehäusedicke")
     # Dichtnut: ringsum Boden und äußere Flanke, nirgends unterbrochen
@@ -274,7 +274,7 @@ def geraet_pruefen(druck):
           f"Fenster {w.xlen + 2 * g.FENSTER_LUFT:.1f} x {w.ylen + 2 * g.FENSTER_LUFT:.1f} mm um die aktive Fläche {w.xlen:.2f} x {w.ylen:.2f}")
 
     # Antenne und Magnete
-    for n, soll in (("akku", 4), ("deckelschraube_0", 4), ("platinenschraube_0", 4), ("platinenschraube_1", 4), ("fussplatine", 4),
+    for n, soll in (("akku", 4), ("deckelschraube", 4), ("platinenschraube_0", 4), ("platinenschraube_1", 4), ("fussplatine", 4),
                     ("motor", 10), ("magnet_0", 10), ("magnet_1", 10), ("lautsprecher", 10)):
         d = abstand(alle[n], alle["antenne"])
         melde(d >= soll, f"Antenne / {n}: {d:.1f} mm (mindestens {soll})")
@@ -295,7 +295,7 @@ def dock_pruefen(druck, dock):
     platte = dock_einbau["dockplatine"]
     stifte = [q for q in platte if q[1].zlen > 6 and q[1].xlen < 2]
     kontakte = [q for q in koerper(g.ins_dock(einbau["fussplatine"])) if q[1].xlen < 4]
-    teile = {**dock, **dock_einbau, **rein, "geraet_deckelschraube": [q for i in (0, 1) for q in koerper(g.ins_dock(einbau[f"deckelschraube_{i}"]))],
+    teile = {**dock, **dock_einbau, **rein, "geraet_deckelschraube": koerper(g.ins_dock(einbau["deckelschraube"])),
              "geraet_kontakte": kontakte}
     kollisionen({**teile, "dockplatine": [q for q in platte if q not in stifte]}, "Dock mit Gerät", set())
     melde(len(stifte) == 3 and volumen(stifte, dock["dockschale"]) < 0.01, "Federstifte gehen frei durch die Auflage")

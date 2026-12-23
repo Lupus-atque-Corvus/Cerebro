@@ -210,7 +210,7 @@ def main():
     print(f"Rasten: Überdeckung 0,3 mm, Seitenwand federt auf {g.NAHT - g.ZI0:.1f} mm Höhe, Dehnung "
           f"{100 * 1.5 * 1.85 * 0.3 / (g.NAHT - g.ZI0) ** 2:.1f} % (dauerhaft bis rund 3 %)")
     lang = 2 * (g.X1 - g.X0 + g.Y1 - g.Y0 - 4 * g.NUT_AUSSEN)
-    print(f"Dichtung: {lang:.0f} mm, bei weichem Schaum mit 20 kPa rund {lang * g.DICHT_B * 0.02:.0f} N Anpresskraft, verteilt auf 2 Schrauben, 6 Rasten, 2 Zungen")
+    print(f"Dichtung: {lang:.0f} mm, bei weichem Schaum mit 20 kPa rund {lang * g.DICHT_B * 0.02:.0f} N Anpresskraft, verteilt auf 1 Schraube, 6 Rasten, 2 Zungen")
 
 
 if __name__ == "__main__":

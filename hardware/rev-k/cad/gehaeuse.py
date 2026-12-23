@@ -51,7 +51,7 @@ YI0 = -4.3
 ZI0, ZI1 = br.PANEL_Z0 - br.FRONT_GAP, br.envelope(br.build(V))[2][1] - br.WALL_BACK
 X0, X1 = XI0 - WAND, XI1 + WAND
 Y0 = YI0 - 2.9                               # [F] Dichtnut läuft außen am Schieberhebel vorbei
-Y1 = br.ACTIVE[2] + br.ACTIVE[3] - Y0        # Rand unter dem Display so breit wie darüber
+Y1 = br.cell_box(V)[2] + 37.5 + 0.3 + 1.3 + 3.85   # [F] so kurz wie möglich: Akku, Stütze, Fußplatine mit Kontakten
 Z0, Z1 = ZI0 - WAND_VORN, ZI1 + WAND_HINTEN
 YI1 = Y1 - WAND
 MITTE_Z = (Z0 + Z1) / 2
@@ -87,8 +87,8 @@ MAGNETE = (8.0, 27.0)                        # [F] symmetrisch zur Mitte 17,5
 MAGNET_HAUT = 0.85                           # [F] Wand zwischen Magnet und Unterkante
 FUSS_Y = Y1 - 3.85                           # [S] Kontakte enden bündig mit der Unterkante
 EINBAU_Y = 3.3                               # [F] so weit rückt die Fußplatine nach unten, bis die Kontakte im Loch sitzen
-NUT_X, NUT_B, NUT_Y, NUT_Z = 34.3, 3.8, Y1 - 15.25, 7.5   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
-SCHRAUBEN = tuple((x, FUSS_Y - 5.2) for x in (NUT_X, XI0 + XI1 - NUT_X))   # [F] M2 x 8 Senkkopf, A2, mit Dichtring
+NUT_X, NUT_B, NUT_Y, NUT_Z = 34.9, 3.8, Y1 - 15.25, 7.5   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
+SCHRAUBE = (NUT_X, FUSS_Y - 2.25)            # [F] M2 x 8 Senkkopf, A2, mit Dichtring. Links unten liegt der Akku im Weg
 
 # --- Dock ---
 NEIGUNG = 15.0
@@ -222,15 +222,14 @@ def frontschale():
     # Unterkante: Magnettaschen, Schraubdome, Ösenkanal, Löcher für die Mill-Max 1944
     my = Y1 - MAGNET_HAUT - MAGNET_T
     s = fuse(s, *(cyl(x, my, KONTAKT_Z, MAGNET_D / 2 + 0.85, YI1 - my + 0.1, "Y") for x in MAGNETE),
-             *(cyl(*p, ZI0 - 0.1, 1.75, 5.0 - ZI0 + 0.1) for p in SCHRAUBEN),
-             *(box(min(p[0], q), max(p[0], q), p[1] - 0.6, p[1] + 0.6, ZI0 - 0.1, 4.0)
-               for p, q in zip(SCHRAUBEN, (XI1 + 0.1, XI0 - 0.1))),
+             cyl(*SCHRAUBE, ZI0 - 0.1, 1.75, 5.0 - ZI0 + 0.1),
+             box(SCHRAUBE[0], XI1 + 0.1, SCHRAUBE[1] - 0.6, SCHRAUBE[1] + 0.6, ZI0 - 0.1, 4.0),
              oese(OESE_D / 2 + 0.6).intersect(box(X0 + 1, 5, Y0 + 1, 5, -9, 9)))
     weg = []
     weg += [cyl(x, YI1 - 1, KONTAKT_Z, 1.75, 5, "Y") for x in KONTAKTE]      # runde Löcher, mit Silikon abgedichtet
     weg += [oese(OESE_D / 2)]
     weg += [cyl(x, my - 1, KONTAKT_Z, MAGNET_D / 2 + 0.1, MAGNET_T + 1, "Y") for x in MAGNETE]
-    weg += [cyl(*p, ZI0 + 0.7, 0.8, 10) for p in SCHRAUBEN]
+    weg.append(cyl(*SCHRAUBE, ZI0 + 0.7, 0.8, 10))
 
     # Fenster mit Klebetasche für die Scheibe
     weg += [fenster(FENSTER_LUFT, Z0 - 1, ZI0 + 1, 0.8),
@@ -289,21 +288,16 @@ def deckel():
     zu += [box(1, 9, 44.2, 45.3, 1.6, o), box(12, 19, 44.2, 45.3, 1.6, o),
              box(30.35, 31.15, 58, 80, 2.5, o), box(3, 12, FUSS_Y - 0.1, FUSS_Y + 0.9, 5.7, o),
              box(20, 30, FUSS_Y - 0.1, FUSS_Y + 0.9, 5.7, o)]
-    ende = ZELLE_Y + ZELLE[1] + 0.3
-    zu += [box(a, b, ende, ende + 1.1, 1.6, o) for a, b in ((4, 12), (20, 28))]
-    # Stützen hinter der Fußplatine: nehmen den Druck der Federstifte auf, nicht die Lötstellen
-    zu += [box(a, b, FUSS_Y - 1.4, FUSS_Y - SP, 1.0, o) for a, b in STUETZEN]
+    # Stützen zwischen Akku und Fußplatine: nehmen den Druck der Federstifte auf, nicht die Lötstellen
+    zu += [box(a, b, FUSS_Y - 1.3, FUSS_Y - SP, 1.0, o) for a, b in STUETZEN]
 
     # Kodiernut: greift nur in richtiger Lage über die Rippe im Dock
     n = NUT_B / 2
     ecke = rbox(XI0 + SP, XI1 - SP, YI0 + SP, YI1 - SP, 0, 20, 0.9)    # Innenecke der Frontschale ist gerundet
-    zu += [q.intersect(ecke) for q in (box(31.2, 50, NUT_Y - 1.1, 199, NAHT - 0.45, o), box(-9, 3.4, SCHRAUBEN[1][1] - 2.6, SCHRAUBEN[1][1] + 2.6, NAHT - 0.45, o),
-                                      *(cyl(*p, 5.15, 1.9, 2) for p in SCHRAUBEN))]
-    zu += [box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o),
-           box(XI0 - 0.1, 3.4, SCHRAUBEN[1][1] - 2.6, SCHRAUBEN[1][1] + 2.6, NAHT + 0.05, o)]
+    zu += [q.intersect(ecke) for q in (box(31.2, 50, NUT_Y - 1.1, 199, NAHT - 0.45, o), cyl(*SCHRAUBE, 5.15, 1.9, 2))]
+    zu.append(box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o))
     weg = [rbox(NUT_X - n, NUT_X + n, NUT_Y, Y1 + 5, NUT_Z, 20, 1.5)]
-    for p in SCHRAUBEN:
-        weg += [cyl(*p, 0, 1.1, 20), cyl(*p, NUT_Z, 2.0, 5), cone((*p, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
+    weg += [cyl(*SCHRAUBE, 0, 1.1, 20), cyl(*SCHRAUBE, NUT_Z, 2.0, 5), cone((*SCHRAUBE, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
 
     # Punktraster für den Lautsprecher
     weg += [cyl(x, y, 5, PUNKT_D / 2, 9) for x, y in lochbild()]
@@ -461,7 +455,7 @@ def innenteile():
         "akku": rbox(ZELLE_X, ZELLE_X + b, ZELLE_Y, ZELLE_Y + h, ZELLE_Z1 - d, ZELLE_Z1, 1.0, "Y"),
         "motor": box(XI1 - LRA[0], XI1, LRA_Y, LRA_Y + LRA[1], 0.0, LRA[2]),
         "lautsprecher": box(lx - l / 2, lx + l / 2, ly - w / 2, ly + w / 2, lz - n, lz),
-        **{f"deckelschraube_{i}": senkschraube(*p, NUT_Z, 8.0) for i, p in enumerate(SCHRAUBEN)},
+        "deckelschraube": senkschraube(*SCHRAUBE, NUT_Z, 8.0),
         **{f"magnet_{i}": cyl(x, Y1 - MAGNET_HAUT - MAGNET_T, KONTAKT_Z, MAGNET_D / 2, MAGNET_T, "Y")
            for i, x in enumerate(MAGNETE)},
         **{f"platinenschraube_{i}": cyl(x, y, 0, 1.9, 1.3).union(cyl(x, y, -3.0, 0.78, 3.1))

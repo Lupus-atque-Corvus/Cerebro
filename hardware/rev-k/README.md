@@ -107,11 +107,11 @@ Alle Tasten liegen an der **rechten Kante** unter dem Daumen der rechten Hand. M
 | Ein/Aus | Schieber Alps SSSS811101 | 1,5 N, 1,5 mm | 0,5 bis 1 mm versenkt | nur mit Fingernagel |
 
 - Alle drei Tasten sitzen in der Mitte der Gehäusedicke. In der Länge folgen sie den Tastern der Zusatzplatine.
-- **microSD, PWR und BOOT sind nur bei offenem Gerät erreichbar** (zwei Schrauben). Geflasht wird über USB-C ohne BOOT. Reagiert USB nicht mehr, muss das Gerät auf.
-- Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (38 mm über der Unterkante).
+- **microSD, PWR und BOOT sind nur bei offenem Gerät erreichbar** (eine Schraube). Geflasht wird über USB-C ohne BOOT. Reagiert USB nicht mehr, muss das Gerät auf.
+- Abstand HOCH zu RUNTER 14 mm: Vorzugswert für Handgeräte nach MIL-STD-1472H, 5.19.3. Ein Steg liegt dazwischen. REC liegt 24 mm tiefer auf halber Höhe, wo der Daumen ruht (40 mm über der Unterkante).
 - Taster mit 1,35 mm Höhe passen in beide Varianten. Kappenmaße sind Vorschlag [A], Prüfung am gedruckten Muster.
 - **Motor:** Vybronics VLV041235L, 12 × 4 × 3,5 mm, rechts neben dem Akku direkt am Gehäuse, rund 70 mm vom Mikrofon entfernt [R].
-- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 103 mm Höhe über dem Tisch braucht das 92 mm breite Dock zusammen mit dem Gerät rund 400 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 520 g [R], also 30 % Reserve. Von vorn kippt es in derselben Höhe erst ab rund 1,9 N; dafür ist es 86 mm tief [R]. Fertiges Dock wiegen und ausprobieren.
+- **Dock:** Die Tasten drücken seitlich. Bei 1,6 N auf HOCH in 97 mm Höhe über dem Tisch braucht das 92 mm breite Dock zusammen mit dem Gerät rund 375 g, damit es nicht kippt. Mit zwei Stahlstücken sind es rund 515 g [R], also 37 % Reserve. Von vorn kippt es in derselben Höhe erst ab rund 2,0 N; dafür ist es 86 mm tief [R]. Fertiges Dock wiegen und ausprobieren.
 - **REC im Ruhezustand:** Taste halten, bis das Gerät nach rund 0,6 s kurz vibriert, dann beginnt die Aufnahme. Die Vibration endet vor dem ersten Ton. „REC halten = Frage stellen“ gilt nur im wachen Zustand.
 
 ## 4. Zusatzplatine
@@ -297,15 +297,15 @@ python -m venv .venv && .venv/Scripts/pip install cadquery matplotlib
 
 Bild: [Schnitt durch das Dock](bilder/dock_schnitt.png). Weiße Stellen in den Schnitten sind freier Raum: Man sieht durch USB-Öffnung, Mikrofonloch und Schieberschlitz nach außen.
 
-Zwei Schalen aus MJF PA12, 42,9 × 102,3 × 15,05 mm, über den Rand um REC 43,7 mm breit. Der Rand um die Anzeige ist links und rechts 6,9 mm, oben und unten 17,7 mm breit. Ringsum gleich ginge nur mit einem 22 mm breiteren Gerät, denn oben liegen USB-Buchse und Flexleitung. Innen hält ein gedruckter Träger Display und Platinen.
+Zwei Schalen aus MJF PA12, 42,9 × 95,75 × 15,05 mm, über den Rand um REC 43,7 mm breit. Der Rand um die Anzeige ist links und rechts 6,9 mm, oben 17,7 mm und unten 11,15 mm breit (Entscheidung Traum 23.12.2026: unten so kurz wie möglich). Oben geht nicht weniger: 9,1 mm toter Rand des Panels, darüber Faltung der Flexleitung und USB-Buchse. Höher rücken kann das Display nicht, die Flexleitung hat nur 0,4 mm Reserve. Innen hält ein gedruckter Träger Display und Platinen.
 
 | Punkt | Lösung | Grund |
 |---|---|---|
-| Größe | 1,6 × 9,6 × 0,65 mm mehr als im Konzept | gleicher Rand oben und unten, Platz für die umlaufende Dichtnut, vertiefte Scheibe |
+| Größe | 1,6 × 3,05 × 0,65 mm mehr als im Konzept | Platz für die umlaufende Dichtnut, vertiefte Scheibe |
 | Scheibe | 0,3 mm unter der Vorderkante | beim Sturz auf die Fläche trifft der Rahmen zuerst |
 | Dichtung | Silikonschaum 0,8 × 1,0 mm in einer Nut des Deckels, ohne Unterbrechung außen um alle Öffnungen | Staub und Spritzwasser |
 | Lautsprecher | 31 Löcher Ø 1,1 mm im Raster 1,8 mm, dahinter Schutzmembran aus ePTFE | rund 29 mm² offene Fläche |
-| Öffnen | zwei Schrauben M2 × 8 unten, oben Zungen, seitlich Rasten | Akku tauschbar |
+| Öffnen | eine Schraube M2 × 8 unten rechts, oben Zungen, seitlich Rasten | Akku tauschbar |
 | Akku | klebt mit ablösbaren Streifen am Deckel, nach vorn 1,3 mm Luft | quillt frei, ohne auf das Display zu drücken |
 | LED | Lichtleiter Ø 1,5 mm in der REC-Kappe | die LED der Zusatzplatine liegt hinter der 15 mm langen Kappe, nicht darunter |
 | Tasten | Bund innen hält die Kappe, Silikon 0,2 mm dahinter dichtet | der Bund ist zu groß für die Öffnung. Gegen Spritzwasser gedacht, nicht geprüft |
@@ -315,24 +315,24 @@ Zwei Schalen aus MJF PA12, 42,9 × 102,3 × 15,05 mm, über den Rand um REC 43,7
 
 ### Sturz und Festigkeit
 
-Gerechnet mit `cad/festigkeit.py` [R], **kein Nachweis**: linear elastisch, Boden starr, Schalen und Träger gelten als verklebt, die ganze Energie verformt das Gehäuse. Werkstoff MJF PA12 mit 48 MPa und 1700 MPa Steifigkeit. Masse 69 g (Einbauten 48 g angenommen), Fallhöhe 2 m, 6,3 m/s, 1,4 J.
+Gerechnet mit `cad/festigkeit.py` [R], **kein Nachweis**: linear elastisch, Boden starr, Schalen und Träger gelten als verklebt, die ganze Energie verformt das Gehäuse. Werkstoff MJF PA12 mit 48 MPa und 1700 MPa Steifigkeit. Masse 68 g (Einbauten 48 g angenommen), Fallhöhe 2 m, 6,3 m/s, 1,3 J.
 
 | Aufprall | Verzögerung | 99 % des Gehäuses unter | Anteil über 48 MPa |
 |---|---|---|---|
-| Ecke oben rechts | 710 g | 32 MPa | 1,6 % |
-| Ecke mit Öse | 650 g | 26 MPa | 1,4 % |
-| Ecke unten, schräg | 160 g | 14 MPa | 0,4 % |
-| lange Kante | 3000 g | 43 MPa | 1,6 % |
-| Oberkante | 6900 g | 32 MPa | 0,4 % |
-| flach auf das Display | 6900 g | 52 MPa | 1,2 % |
-| flach auf den Rücken | 11 800 g | 74 MPa | 2,3 % |
+| Ecke oben rechts | 830 g | 33 MPa | 1,7 % |
+| Ecke mit Öse | 760 g | 27 MPa | 1,4 % |
+| Ecke unten, schräg | 170 g | 14 MPa | 0,4 % |
+| lange Kante | 3300 g | 41 MPa | 1,6 % |
+| Oberkante | 7300 g | 33 MPa | 0,5 % |
+| flach auf das Display | 6700 g | 54 MPa | 1,3 % |
+| flach auf den Rücken | 11 400 g | 77 MPa | 2,6 % |
 
 Die Spalte „99 %“ und die letzte Spalte zählen verschieden: Die 99 % gelten erst ab 5 mm neben der Aufprallstelle.
 
 - **Gehäuse:** Auf Ecken und Kanten bleiben Druckstellen, ein Bruch ist nicht zu erwarten. Flach auf dem Rücken liegt die Spannung stellenweise über der Festigkeit, höchste Stelle an der Wand neben REC (y 40).
 - **Schwachstelle ist das Displayglas.** Flach aufprallend ergibt die Abschätzung 140 bis 240 MPa, angenommen erträgt es rund 50. Das ist der ungünstigste Fall (starrer Boden, exakt plan, Glas nur am Rand gehalten), aber **2 m flach auf Beton übersteht das Display nach dieser Rechnung nicht sicher**. Abhilfe wäre eine weiche Hülle mit rund 2 mm Federweg.
 - **Öse:** Steg 1,2 mm, bei 100 N Zug 25 MPa. Der Sicherheitsverschluss der Kordel muss vorher aufgehen.
-- **Schrauben:** rund 350 N Ausreißkraft je Schraube. Rasten 0,7 % Dehnung. Die Dichtung drückt mit rund 5 N dagegen.
+- **Deckel:** Schraube rund 350 N Ausreißkraft. Links unten halten nur Rasten, das Aufspringen beim Sturz ist nicht gerechnet. Rasten 0,7 % Dehnung. Die Dichtung drückt mit rund 4 N dagegen.
 - Vor einer Serie: ein Muster je zweimal aus 1 m und 2 m auf alle Ecken, Kanten und Flächen fallen lassen.
 
 ### Dichtheit
@@ -380,6 +380,6 @@ Scheibe: PMMA oder Polycarbonat gelasert, kein Druckteil. Polycarbonat bricht be
 5. Kabel stecken, dann die Zusatzplatine auf den Träger legen, der Stecker liegt innen. Bis an die Anschläge links schieben, Spiel dort mit Klebeband ausgleichen. Alles gerade von hinten in die Frontschale setzen, der Schieberhebel greift in die Kappe. Erst danach den Motor rechts an die Wand kleben, sonst passt das Display nicht hinein.
 6. Fußplatine 3 mm höher einlegen, dann mit den Kontakten nach unten in die Löcher schieben und rundum mit Silikon abdichten. Schallmembran, Schaumrahmen und Lautsprecher in den Deckel setzen.
 7. Polarität an J6 messen (Pin 1 = VBAT, Pin 2 = GND). Zelle auf den Deckel kleben, zuletzt anstecken. Keine Litze zwischen Zelle und Display.
-8. Dichtung in die Nut des Deckels legen, Stoß unten mittig verkleben. Deckel oben einhängen, zuschwenken, einrasten. Beide Schrauben mit O-Ring 2 × 0,5 unter dem Kopf handfest anziehen. USB-Stopfen einsetzen. Lässt er sich nicht leicht schließen, wieder öffnen.
+8. Dichtung in die Nut des Deckels legen, Stoß unten mittig verkleben. Deckel oben einhängen, zuschwenken, einrasten. Schraube mit O-Ring 2 × 0,5 unter dem Kopf handfest anziehen. USB-Stopfen einsetzen. Lässt er sich nicht leicht schließen, wieder öffnen.
 
 Dock: Magnete einkleben, Platine mit vier Schrauben M2 × 6 von unten festschrauben, Stahl in den Rahmen der Bodenplatte legen, Boden mit vier Schrauben M3 × 10 schließen, Füße aufkleben.
