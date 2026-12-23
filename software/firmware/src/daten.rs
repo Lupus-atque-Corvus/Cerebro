@@ -67,7 +67,7 @@ pub fn load_done() -> HashSet<String> {
     }
 }
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use cerebro_core::ui::data::{Date, NextItem, NextKind, Task, Time};
 
@@ -101,9 +101,13 @@ impl Snapshot {
 }
 
 static SNAPSHOT: Mutex<Option<Arc<Snapshot>>> = Mutex::new(None);
+/// Ein Schreiber zur Zeit: Gerät und Web-Ansicht haken ab, die Einordnung lädt neu. Ohne
+/// Sperre ersetzt der eine Stand den anderen, und ein Haken verschwindet aus der Anzeige.
+static WRITER: Mutex<()> = Mutex::new(());
 
 /// Liest die Karte neu. Nicht während einer Aufnahme aufrufen (Kartenzugriff).
 pub fn refresh() {
+    let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
     let snap = Arc::new(Snapshot {
         entries: load_entries(),
         done: load_done(),
@@ -176,6 +180,7 @@ pub fn view<'a>(snap: &'a Snapshot, today: Option<Date>, now: Option<Time>) -> V
 ///
 /// Wenn die Kennung unbekannt oder nicht abhakbar ist, oder die Karte nicht schreibbar.
 pub fn mark_done(id: &str) -> std::io::Result<()> {
+    let _writer = WRITER.lock().unwrap_or_else(PoisonError::into_inner);
     let snap = snapshot();
     if !snap.entries.iter().any(|e| e.id == id && e.can_be_done()) {
         return Err(std::io::Error::other("unbekannter Eintrag"));

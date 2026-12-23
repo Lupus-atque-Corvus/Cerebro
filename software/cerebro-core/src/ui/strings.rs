@@ -61,6 +61,10 @@ pub struct Texts {
     pub pause: &'static str,
     /// Aufnahme, REC: beenden und speichern.
     pub rec_stop: &'static str,
+    /// Aufnahme: Zahl der gesetzten Marker, steht hinter der Zahl.
+    pub tag_markers: &'static str,
+    /// Aufgaben, REC halten: abhaken.
+    pub tag_hold_done: &'static str,
     /// Aufnahme, HOCH: Marker setzen.
     pub rec_mark: &'static str,
     /// Aufnahme: Pause.
@@ -165,6 +169,8 @@ pub const DE: Texts = Texts {
     rec: "REC",
     pause: "PAUSE",
     rec_stop: "speichern",
+    tag_markers: "MARKER",
+    tag_hold_done: "LANG: OK",
     rec_mark: "Marker",
     rec_pause: "Pause",
     rec_resume: "fortsetzen",

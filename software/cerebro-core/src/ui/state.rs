@@ -7,6 +7,7 @@
 
 use super::data::{Time, UiData};
 use super::input::{Button, Gesture, Press};
+use crate::recording::MAX_MARKERS;
 
 /// Einträge je Menüseite: zwei Blöcke zu vier Zeilen.
 pub const ROWS_PER_PAGE: usize = 8;
@@ -155,6 +156,8 @@ pub enum Screen {
         started: Time,
         /// Pausiert.
         paused: bool,
+        /// Gesetzte Marker, als Quittung auf dem Display (Klick und Motor stören das Mikrofon).
+        markers: usize,
     },
     /// Kurze Meldung, danach Start.
     Message(MessageKind),
@@ -195,6 +198,8 @@ pub enum Action {
     StopRecording,
     /// Marker setzen.
     SetMarker,
+    /// Aufgabe mit diesem Index in [`UiData::tasks`] abhaken.
+    CompleteTask(usize),
     /// Pause umschalten.
     TogglePause,
     /// Plugin als Standard setzen.
@@ -389,6 +394,7 @@ impl Ui {
                         plugin,
                         started,
                         paused: false,
+                        markers: 0,
                     },
                     now_ms,
                 );
@@ -441,7 +447,8 @@ impl Ui {
                 plugin,
                 started,
                 paused,
-            } => self.on_recording(gesture, plugin, started, paused, now_ms),
+                markers,
+            } => self.on_recording(gesture, plugin, started, paused, markers, now_ms),
             Screen::Message(_) => {
                 self.enter(Screen::Start, now_ms);
                 Output::click(None)
@@ -451,6 +458,11 @@ impl Ui {
                     let next = step(selected, data.tasks.len(), gesture.button == Button::Down);
                     self.enter(Screen::Tasks { selected: next }, now_ms);
                     Output::click(None)
+                }
+                Button::Rec if gesture.press == Press::Long && !data.tasks.is_empty() => {
+                    Output::click(Some(Action::CompleteTask(
+                        selected.min(data.tasks.len() - 1),
+                    )))
                 }
                 Button::Rec => {
                     self.back_to_menu(MenuItem::Tasks, now_ms, data);
@@ -562,17 +574,31 @@ impl Ui {
         plugin: usize,
         started: Time,
         paused: bool,
+        markers: usize,
         now_ms: u64,
     ) -> Output {
         let action = match (gesture.button, gesture.press) {
             (Button::Rec, Press::Short) => Some(Action::StopRecording),
-            (Button::Up, Press::Short) => Some(Action::SetMarker),
+            // Nur quittieren, was `recording::Session::mark` auch speichert.
+            (Button::Up, Press::Short) if !paused && markers < MAX_MARKERS => {
+                self.enter(
+                    Screen::Recording {
+                        plugin,
+                        started,
+                        paused,
+                        markers: markers + 1,
+                    },
+                    now_ms,
+                );
+                Some(Action::SetMarker)
+            }
             (Button::Down, Press::Short) => {
                 self.enter(
                     Screen::Recording {
                         plugin,
                         started,
                         paused: !paused,
+                        markers,
                     },
                     now_ms,
                 );
@@ -824,6 +850,25 @@ mod tests {
     }
 
     #[test]
+    fn rec_long_completes_the_selected_task() {
+        let long = Event::Gesture(Gesture {
+            button: Button::Rec,
+            press: Press::Long,
+        });
+        let mut ui = Ui::new();
+        // Liste ist seit der Auswahl geschrumpft: Es gilt der letzte Eintrag, wie in der Anzeige.
+        ui.enter(Screen::Tasks { selected: 5 }, 0);
+        let out = ui.handle(long, 1, &data(false));
+        assert_eq!(out.action, Some(Action::CompleteTask(1)));
+        assert!(matches!(ui.screen(), Screen::Tasks { .. }));
+        // Leere Liste: zurück ins Menü.
+        let mut empty = data(false);
+        empty.tasks = &[];
+        assert_eq!(ui.handle(long, 2, &empty).action, None);
+        assert!(matches!(ui.screen(), Screen::Menu { .. }));
+    }
+
+    #[test]
     fn recording_has_no_click_and_pause_redraws() {
         let mut ui = Ui::new();
         ui.handle(
@@ -839,9 +884,15 @@ mod tests {
         assert_eq!(out.action, Some(Action::SetMarker));
         let out = press(&mut ui, Button::Down, 2);
         assert_eq!(out.action, Some(Action::TogglePause));
+        // In der Pause wird kein Marker gespeichert, also auch keiner gezählt.
+        assert_eq!(press(&mut ui, Button::Up, 2).action, None);
         assert!(matches!(
             ui.screen(),
-            Screen::Recording { paused: true, .. }
+            Screen::Recording {
+                paused: true,
+                markers: 1,
+                ..
+            }
         ));
         assert_eq!(
             press(&mut ui, Button::Rec, 3).action,
