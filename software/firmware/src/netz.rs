@@ -89,11 +89,20 @@ pub struct Status {
     pub web_failed: AtomicBool,
 }
 
+impl Status {
+    /// Jemand wartet am Gerät auf Einrichtung oder Web-Ansicht.
+    pub fn service_wanted(&self) -> bool {
+        self.setup_active.load(Ordering::SeqCst) || self.web_active.load(Ordering::SeqCst)
+    }
+}
+
 /// Auftrag an den Netz-Thread.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cmd {
     /// Aufnahmen hochladen und Manifest holen.
     Wake,
+    /// Wie `Wake` von Hand: Wartezeiten nach Fehlern und bis zum Zeitabgleich entfallen.
+    Sync,
     /// Einrichtungs-WLAN öffnen.
     Setup,
     /// Web-Ansicht im Heimnetz öffnen.
@@ -140,6 +149,11 @@ impl Netz {
     /// Weckt den Thread, etwa nach einer gespeicherten Aufnahme.
     pub fn wake(&self) {
         let _ = self.tx.send(Cmd::Wake);
+    }
+
+    /// Jetzt synchronisieren (Menü, HOCH lang oder Konsole `ki`).
+    pub fn sync(&self) {
+        let _ = self.tx.send(Cmd::Sync);
     }
 
     /// Öffnet das Einrichtungs-WLAN (Menü „WLAN“ oder Konsole `einrichtung`).
@@ -192,32 +206,40 @@ fn run(
     // Einzelne Aufnahmen, die beim Hochladen oder bei der KI gescheitert sind.
     let (mut upload_retries, mut ki_retries) = (Retries::default(), Retries::default());
     loop {
-        let (mut setup, mut web, mut wake) = match rx.recv_timeout(PERIOD) {
-            Ok(cmd) => (cmd == Cmd::Setup, cmd == Cmd::Web, cmd == Cmd::Wake),
-            Err(RecvTimeoutError::Timeout) => (false, false, true),
+        let first = match rx.recv_timeout(PERIOD) {
+            Ok(cmd) => cmd,
+            Err(RecvTimeoutError::Timeout) => Cmd::Wake,
             Err(RecvTimeoutError::Disconnected) => return,
         };
+        let (mut setup, mut web, mut wake, mut sync) = (false, false, false, false);
         // Mehrere Weckrufe auf einmal zählen als einer.
-        while let Ok(cmd) = rx.try_recv() {
-            setup |= cmd == Cmd::Setup;
-            web |= cmd == Cmd::Web;
-            wake |= cmd == Cmd::Wake;
+        for cmd in std::iter::once(first).chain(rx.try_iter()) {
+            match cmd {
+                Cmd::Wake => wake = true,
+                Cmd::Sync => sync = true,
+                Cmd::Setup => setup = true,
+                Cmd::Web => web = true,
+            }
         }
         if setup {
+            // Erneut setzen: Wer sofort noch einmal öffnet, dem hat der alte Lauf das Flag gelöscht.
+            status.setup_active.store(true, Ordering::SeqCst);
             if recording.load(Ordering::SeqCst) {
                 warn!("Einrichtung: Aufnahme läuft, kein Funk");
-            } else if let Err(err) = crate::einrichtung::run(&mut wifi, nvs, status, recording) {
-                warn!("Einrichtung gescheitert: {err}");
+            } else {
+                match crate::einrichtung::run(&mut wifi, nvs, status, recording) {
+                    // Neues WLAN oder neuer Schlüssel: gleich benutzen.
+                    Ok(()) => sync = true,
+                    Err(err) => warn!("Einrichtung gescheitert: {err}"),
+                }
             }
             // Auch nach einem Fehler: Das Einrichtungs-WLAN darf nicht stehen bleiben.
             let _ = wifi.stop();
             status.setup_ready.store(false, Ordering::SeqCst);
             status.setup_active.store(false, Ordering::SeqCst);
-            if !wake && !web {
-                continue;
-            }
         }
         if web {
+            status.web_active.store(true, Ordering::SeqCst);
             if recording.load(Ordering::SeqCst) {
                 warn!("Web-Ansicht: Aufnahme läuft, kein Funk");
             } else if let Err(err) = crate::web::run(&mut wifi, settings, status, recording) {
@@ -229,9 +251,12 @@ fn run(
             status.connected.store(false, Ordering::Relaxed);
             status.web_ready.store(false, Ordering::SeqCst);
             status.web_active.store(false, Ordering::SeqCst);
-            if !wake {
-                continue;
-            }
+        }
+        if sync {
+            time_next = Instant::now();
+            ki_pause = None;
+        } else if !wake {
+            continue;
         }
         let pending = pending_recordings();
         status.pending.store(
@@ -277,6 +302,10 @@ fn run(
                     info!("Netz: Aufnahme läuft, Upload unterbrochen");
                     break;
                 }
+                if status.service_wanted() {
+                    info!("Netz: Einrichtung oder Web-Ansicht angefordert, Upload unterbrochen");
+                    break;
+                }
                 match upload(host, &json) {
                     Ok(id) => {
                         left -= 1;
@@ -311,7 +340,8 @@ fn run(
                 .store(u16::try_from(left).unwrap_or(u16::MAX), Ordering::Relaxed);
             if !recording.load(Ordering::SeqCst) {
                 match load_manifest(host) {
-                    Ok(()) => status.manifest_loaded.store(true, Ordering::SeqCst),
+                    Ok(true) => status.manifest_loaded.store(true, Ordering::SeqCst),
+                    Ok(false) => {}
                     Err(err) => warn!("Netz: Manifest nicht geladen: {err}"),
                 }
             }
@@ -320,7 +350,7 @@ fn run(
             && !ki_todo.is_empty()
             && !recording.load(Ordering::SeqCst)
         {
-            ki_pause = crate::ki::run(cfg, settings, &ki_todo, recording, &mut ki_retries)
+            ki_pause = crate::ki::run(cfg, settings, &ki_todo, recording, status, &mut ki_retries)
                 .map(|w| Instant::now() + w);
             // shortcut: Neue Einträge erscheinen erst beim nächsten Refresh; aufrüsten, wenn
             // das Gerät nach der Auswertung selbst neu zeichnen soll.
@@ -555,6 +585,7 @@ fn put(
     let lost = |e| Failure::Retry(format!("Verbindung: {e}"));
     let mut conn = EspHttpConnection::new(&HttpConfig {
         timeout: Some(Duration::from_secs(30)),
+        crt_bundle_attach: Some(esp_idf_svc::sys::esp_crt_bundle_attach),
         ..Default::default()
     })
     .map_err(net)?;
@@ -610,18 +641,21 @@ fn upload(host: &Host, json_path: &str) -> Result<String, Failure> {
         },
     )?;
     // Der Host legt das WAV erst nach vollständigem Empfang ab: 201 ist die Bestätigung.
-    fs::write(
+    crate::sd::replace(
         json_path,
-        json.replace("\"sync\": \"wartet\"", "\"sync\": \"bestaetigt\""),
+        json.replace("\"sync\": \"wartet\"", "\"sync\": \"bestaetigt\"")
+            .as_bytes(),
     )
     .map_err(card)?;
     Ok(id)
 }
 
-/// Holt `GET /v1/manifest` und legt es auf die Karte, wenn es gültig ist.
-fn load_manifest(host: &Host) -> Res<()> {
+/// Holt `GET /v1/manifest` und legt es auf die Karte, wenn es gültig ist. `false`, wenn dort
+/// schon dasselbe steht: Jedes Neuladen kostet dauerhaft Speicher ([`crate::plugins::load`]).
+fn load_manifest(host: &Host) -> Res<bool> {
     let mut conn = EspHttpConnection::new(&HttpConfig {
         timeout: Some(Duration::from_secs(15)),
+        crt_bundle_attach: Some(esp_idf_svc::sys::esp_crt_bundle_attach),
         ..Default::default()
     })?;
     let auth = format!("Bearer {}", host.token);
@@ -646,9 +680,13 @@ fn load_manifest(host: &Host) -> Res<()> {
     let text = std::str::from_utf8(&body)?;
     let manifest = Manifest::parse(text).map_err(|e| format!("Manifest ungültig: {e:?}"))?;
     let count = manifest.plugins().len();
-    fs::write(format!("{MOUNT_POINT}{ROOT}/manifest.json"), text)?;
+    let path = format!("{MOUNT_POINT}{ROOT}/manifest.json");
+    if fs::read_to_string(&path).is_ok_and(|old| old == text) {
+        return Ok(false);
+    }
+    crate::sd::replace(&path, text.as_bytes())?;
     info!("Netz: Manifest mit {count} Plugins geladen");
-    Ok(())
+    Ok(true)
 }
 
 /// Konsolenbefehle `wlan` und `host`; `true`, wenn die Zeile einer davon war.

@@ -178,6 +178,17 @@ fn serve(store: &Store, saved: &Arc<AtomicBool>) -> Res<EspHttpServer<'static>> 
         "/speichern",
         Method::Post,
         move |mut req| -> Result<(), EspIOError> {
+            // Eine fremde Seite im selben Browser darf keine Host-Adresse unterschieben.
+            let foreign = req.header("Origin").is_some_and(|origin| {
+                origin.strip_prefix("http://") != Some(req.header("Host").unwrap_or(""))
+            });
+            if foreign {
+                return respond(
+                    req,
+                    403,
+                    &message_page("Bitte die Seite des Geräts benutzen."),
+                );
+            }
             let mut body = Vec::new();
             let mut buf = [0u8; 512];
             loop {

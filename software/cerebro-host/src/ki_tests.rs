@@ -90,11 +90,14 @@ fn entries_are_sanitized() {
 fn entries_reject_non_json_and_cap_count() {
     assert!(antwort::entries("Ich kann das nicht.", true).is_none());
     assert!(antwort::entries(r#"{"andere":1}"#, true).is_none());
-    let many: Vec<_> = (0..50)
+    let many: Vec<_> = (0..=antwort::MAX_ENTRIES)
         .map(|i| json!({"art":"notiz","text":format!("n{i}")}))
         .collect();
     let content = json!({"eintraege": many}).to_string();
-    assert_eq!(antwort::entries(&content, true).unwrap().len(), 20);
+    assert_eq!(
+        antwort::entries(&content, true).unwrap().len(),
+        antwort::MAX_ENTRIES
+    );
     // Leere Liste ist gültig: Aufnahme ohne Inhalt.
     assert_eq!(
         antwort::entries(r#"{"eintraege":[]}"#, true).unwrap().len(),

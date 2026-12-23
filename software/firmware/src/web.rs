@@ -268,10 +268,11 @@ fn route(
 ) -> Res<()> {
     let shared = Arc::clone(shared);
     server.fn_handler(path, method, move |req| -> Result<(), EspIOError> {
-        shared.touch();
         if !shared.authorized(req.header("Authorization")) {
             return error(req, 401, "Bitte anmelden.");
         }
+        // Erst jetzt: Fremde Zugriffe sollen Funk und Ansicht nicht offen halten.
+        shared.touch();
         handler(req, &shared)
     })?;
     Ok(())
@@ -283,9 +284,7 @@ fn serve(shared: &Arc<Shared>) -> Res<EspHttpServer<'static>> {
         uri_match_wildcard: true,
         ..Default::default()
     })?;
-    let touch = Arc::clone(shared);
-    server.fn_handler("/", Method::Get, move |req| -> Result<(), EspIOError> {
-        touch.touch();
+    server.fn_handler("/", Method::Get, |req| -> Result<(), EspIOError> {
         reply(req, 200, "text/html; charset=utf-8", PAGE.as_bytes())
     })?;
     let login = Arc::clone(shared);
@@ -293,7 +292,6 @@ fn serve(shared: &Arc<Shared>) -> Res<EspHttpServer<'static>> {
         "/api/login",
         Method::Post,
         move |mut req| -> Result<(), EspIOError> {
-            login.touch();
             if login.locked() {
                 return error(req, 429, "Zu viele Versuche.");
             }
@@ -316,6 +314,7 @@ fn serve(shared: &Arc<Shared>) -> Res<EspHttpServer<'static>> {
                 }
                 tokens.push(new);
             }
+            login.touch();
             info!("Web-Ansicht: angemeldet");
             reply_json(req, 200, &json!({ "token": String::from_utf8_lossy(&new) }))
         },
@@ -365,7 +364,7 @@ fn tasks(req: Request<'_, '_>, _: &Shared) -> Result<(), EspIOError> {
 fn appointments(req: Request<'_, '_>, _: &Shared) -> Result<(), EspIOError> {
     let snap = daten::snapshot();
     let list: Vec<Value> = snap
-        .appointments()
+        .appointments(&crate::uhr::system_date())
         .into_iter()
         .take(ENTRIES)
         .map(entry_json)

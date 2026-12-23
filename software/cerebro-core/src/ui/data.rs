@@ -150,6 +150,8 @@ pub enum NextKind {
 pub struct NextItem<'a> {
     /// Aufgabe oder Termin.
     pub kind: NextKind,
+    /// Tag der Fälligkeit; steht im Etikett, wenn er nicht heute ist.
+    pub date: Option<Date>,
     /// Uhrzeit, falls bekannt.
     pub time: Option<Time>,
     /// Text.

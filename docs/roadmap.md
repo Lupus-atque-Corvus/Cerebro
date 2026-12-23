@@ -1,6 +1,6 @@
 # Cerebro: Roadmap
 
-Stand 22.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; ersetzt `docs/software/fortschritt.md`. Was eine Funktion tun soll, steht in der [Spezifikation](software/spezifikation.md), hier steht, **wann** und **in welchem Schritt**.
+Stand 23.12.2026. Einzige Liste für Reihenfolge und Stand aller Arbeiten; ersetzt `docs/software/fortschritt.md`. Was eine Funktion tun soll, steht in der [Spezifikation](software/spezifikation.md), hier steht, **wann** und **in welchem Schritt**.
 
 ## Auftrag (Traum, 21.12.2026)
 
@@ -83,6 +83,8 @@ Firmware, Web-Oberfläche, PC-Host und Apps. Die Firmware muss weiter auf dem Bo
 | S9 | **Schlüssel schützen** (eigener Punkt): NVS-Verschlüsselung prüfen, damit der OpenAI-Schlüssel nicht im Klartext im Flash liegt; Folgen für Web-Flasher und Entwicklung bewerten | Entscheidungsvorlage, dann Umsetzung | – | offen |
 | S10 | **Echter OpenAI-Aufruf** mit Traums Schlüssel: Transkription und Einordnung einmal echt prüfen | Prüfprotokoll | – | braucht OK (Kosten, Schlüssel) |
 | S11 | **Opus statt WAV** (Spezifikation 6): nach Strommessung entscheiden | Messung, Entscheidung | S6 | offen |
+| S16 | **Gesamtprüfung der Software** (23.12.2026): Befunde aus drei Durchsichten beheben (Abhaken der falschen Aufgabe, wirkungsloser Sync, Marker und Pausen bei Kartenstau, Schreiben beim Ausschalten) | Tests, Prüfprotokoll | – | Code fertig (23.12.2026), am Board offen |
+| S17 | **Rest der Gesamtprüfung**: Ablaufdatum der Zertifikate prüfen (`CONFIG_MBEDTLS_HAVE_TIME_DATE`), gesperrte Aufnahmen am Gerät und im Web anzeigen, Sommerzeit der Uhr, Rückfrage beim Wechsel des Displaytyps, IP-Adresse auf der Info-Seite, Partitionspfad in `sdkconfig.defaults` unabhängig vom Ordner | Prüfprotokoll | – | offen |
 
 ### Web-Oberfläche am Gerät
 

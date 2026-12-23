@@ -139,6 +139,7 @@ pub fn run(
     settings: &EspNvs<NvsDefault>,
     todo: &[String],
     recording: &AtomicBool,
+    status: &crate::netz::Status,
     retries: &mut Retries,
 ) -> Option<Duration> {
     if clock_month().is_none() {
@@ -149,6 +150,10 @@ pub fn run(
     for json in todo {
         if recording.load(Ordering::SeqCst) {
             info!("KI: Aufnahme läuft, Verarbeitung unterbrochen");
+            return Some(Duration::ZERO);
+        }
+        if status.service_wanted() {
+            info!("KI: Einrichtung oder Web-Ansicht angefordert, Verarbeitung unterbrochen");
             return Some(Duration::ZERO);
         }
         match process(cfg, settings, json, recording) {
@@ -170,11 +175,17 @@ pub fn run(
                 failed_before = true;
             }
             Err(Failure::Skip(why)) => {
+                // Zwei Ablehnungen in Folge: eher eine Änderung der API als zwei unbrauchbare
+                // Aufnahmen. Die zweite bleibt ungesperrt, sonst sperrte ein Durchlauf alle.
+                if failed_before {
+                    warn!("KI: {json:?} abgelehnt: {why}; zwei Fehler in Folge, Durchlauf beendet");
+                    return Some(RETRY_WAIT);
+                }
                 warn!("KI: {json:?} übersprungen: {why}");
                 if let Some(stem) = json.strip_suffix(".json") {
-                    let _ = fs::write(format!("{stem}.ki-fehler"), why);
+                    let _ = crate::sd::replace(&format!("{stem}.ki-fehler"), why.as_bytes());
                 }
-                failed_before = false;
+                failed_before = true;
             }
         }
     }
@@ -191,7 +202,7 @@ fn process(
         .strip_suffix(".json")
         .ok_or_else(|| Failure::Skip("Dateiname".into()))?;
     let meta_text = fs::read_to_string(json_path)
-        .map_err(|e| Failure::Skip(format!("Metadaten nicht lesbar: {e}")))?;
+        .map_err(|e| Failure::Retry(format!("Metadaten nicht lesbar: {e}")))?;
     let (art, plugin, start, clock_ok) = antwort::meta(&meta_text);
     let txt = format!("{stem}.txt");
     let id = stem.rsplit('/').next().unwrap_or(stem);
@@ -222,20 +233,14 @@ fn process(
         antwort::einordnung_json(&plugin, list).as_bytes(),
     )?;
     info!("KI: {id} eingeordnet, {count} Einträge");
+    if count >= antwort::MAX_ENTRIES {
+        warn!("KI: {id}: Höchstzahl an Einträgen erreicht, weitere fehlen vielleicht");
+    }
     Ok(())
 }
 
-/// Schreibt über eine Hilfsdatei, damit eine abgebrochene Schreibung kein halbes Ergebnis
-/// hinterlässt, das später als fertig gilt.
 fn store(path: &str, data: &[u8]) -> Step<()> {
-    let tmp = format!("{path}.tmp");
-    // FatFS überschreibt beim Umbenennen nicht; ein altes, unlesbares Ergebnis muss weg.
-    fs::write(&tmp, data)
-        .and_then(|()| {
-            let _ = fs::remove_file(path);
-            fs::rename(&tmp, path)
-        })
-        .map_err(|e| Failure::Stop(format!("Karte: {e}"), RETRY_WAIT))
+    crate::sd::replace(path, data).map_err(|e| Failure::Stop(format!("Karte: {e}"), RETRY_WAIT))
 }
 
 /// Löscht die Zwischenergebnisse langer Aufnahmen.
@@ -252,7 +257,15 @@ fn transcribe(
     stem: &str,
     recording: &AtomicBool,
 ) -> Step<String> {
-    let broken = |e: &dyn std::fmt::Display| Failure::Skip(format!("WAV nicht lesbar: {e}"));
+    // Ein Lesefehler der Karte kann vorübergehen, eine fehlende Datei nicht.
+    let broken = |e: &std::io::Error| {
+        let why = format!("WAV nicht lesbar: {e}");
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Failure::Skip(why)
+        } else {
+            Failure::Retry(why)
+        }
+    };
     let mut wav = File::open(format!("{stem}.wav")).map_err(|e| broken(&e))?;
     let size = wav.metadata().map_err(|e| broken(&e))?.len();
     if size < WAV_HEADER_LEN as u64 {
@@ -306,7 +319,7 @@ fn transcribe_part(
     let tail = format!("\r\n--{boundary}--\r\n");
     let total = head.len() + WAV_HEADER_LEN + len as usize + tail.len();
     wav.seek(SeekFrom::Start(WAV_HEADER_LEN as u64 + u64::from(start)))
-        .map_err(|e| Failure::Skip(format!("WAV nicht lesbar: {e}")))?;
+        .map_err(|e| Failure::Retry(format!("WAV nicht lesbar: {e}")))?;
     let mut buf = vec![0u8; CHUNK];
     let (status, body) = request(
         cfg,
@@ -423,7 +436,7 @@ fn request(
     body(&mut conn).map_err(|e| {
         // Dateifehler kommen als `io::Error`, Netzfehler als `EspError`.
         if e.is::<std::io::Error>() {
-            Failure::Skip(format!("WAV nicht lesbar: {e}"))
+            Failure::Retry(format!("WAV nicht lesbar: {e}"))
         } else {
             lost(&e)
         }
@@ -554,10 +567,15 @@ pub fn console(line: &str, settings: &EspNvs<NvsDefault>, wake: &dyn Fn()) -> bo
     // noch einmal an OpenAI gesendet und bezahlt.
     if line == "ki-neu" {
         let n = remove_derived(&[".txt", ".einordnung.json", ".ki-fehler"]);
+        // Die Haken gelten für „Aufnahme und Nummer“; nach einer neuen Einordnung träfen sie
+        // andere Aufgaben.
+        let _ = fs::remove_file(format!("{}/erledigt.txt", root()));
         for key in ["k_monat", "k_stt", "k_in", "k_out"] {
             let _ = settings.remove(key);
         }
-        info!("KI: {n} Ergebnisdateien gelöscht, Kostenzähler auf null, die Aufnahmen bleiben");
+        info!(
+            "KI: {n} Ergebnisdateien und die Liste der erledigten Aufgaben gelöscht, Kostenzähler auf null, die Aufnahmen bleiben"
+        );
         return true;
     }
     let (key, value) = if let Some(v) = line.strip_prefix("ki-basis ") {

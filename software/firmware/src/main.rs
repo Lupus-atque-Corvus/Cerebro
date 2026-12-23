@@ -115,9 +115,10 @@ fn main() {
     if let Err(err) = run(previous, reset_reason) {
         // Power-Hold bleibt gesetzt, das Board bleibt an und das Log lesbar.
         log::error!("F0 abgebrochen: {err}");
-        loop {
-            esp_idf_svc::hal::delay::FreeRtos::delay_ms(1000);
-        }
+        // Lang genug zum Lesen, dann aus: Ohne Hauptschleife wirkt der Einschalter nicht, und
+        // der Akku liefe leer.
+        esp_idf_svc::hal::delay::FreeRtos::delay_ms(600_000);
+        energie::power_off("Start gescheitert", PowerSwitch::Slider);
     }
 }
 
@@ -388,12 +389,12 @@ fn run(
     let mut completing: Option<std::thread::JoinHandle<std::io::Result<()>>> = None;
     let mut console_setup = false;
     let mut console_web = false;
-    let mut setup_screen_before = false;
     let mut setup_active_before = false;
-    let mut web_screen_before = false;
     let mut web_active_before = false;
     let mut recognizer = Recognizer::new();
-    let mut power = PowerWatch::new(inputs[4].1.is_low(), now_ms());
+    // Mit Zusatzplatine von Anfang an scharf: Startet das Dock ein ausgeschaltetes Gerät (Schieber
+    // auf AUS), geht es gleich wieder aus, statt nach dem Abnehmen den Akku zu leeren.
+    let mut power = PowerWatch::new(board_present || inputs[4].1.is_low(), now_ms());
     let mut pwr_armed = false;
     let console = konsole::start()
         .inspect_err(|err| warn!("Konsole nicht verfügbar, keine virtuellen Tasten: {err}"))
@@ -498,7 +499,7 @@ fn run(
                 None if netz::console(&line, &settings) => {}
                 None if ki::console(&line, &settings, &|| {
                     if let Some(n) = &netz {
-                        n.wake();
+                        n.sync();
                     }
                 }) => {}
                 // Prüfung Einrichtungsseite ohne Menü; Zugang erscheint im Log.
@@ -599,17 +600,29 @@ fn run(
                 {
                     n.web();
                 }
-                if let Action::CompleteTask(index) = action
-                    && completing.is_none()
-                    && let Some(task) = snap.tasks().get(index)
+                if action == Action::Sync
+                    && let Some(n) = &netz
                 {
-                    let id = task.id.clone();
-                    // Eigener Thread: Die Karte stockt bis 3,6 s, und der Stapel hier ist knapp.
-                    completing = std::thread::Builder::new()
-                        .stack_size(8192)
-                        .spawn(move || daten::mark_done(&id))
-                        .map_err(|err| warn!("Abhaken nicht gestartet: {err}"))
-                        .ok();
+                    n.sync();
+                }
+                if let Action::CompleteTask(index) = action {
+                    // Nur, wenn das Display diesen Stand schon zeigt: Hat sich die Liste gerade
+                    // geändert, hakte der Index sonst eine andere Aufgabe ab, ohne Rückweg.
+                    if completing.is_none()
+                        && anzeige.shows(&snap)
+                        && let Some(task) = snap.tasks().get(index)
+                    {
+                        let id = task.id.clone();
+                        // Eigener Thread: Die Karte stockt bis 3,6 s, und der Stapel hier ist knapp.
+                        completing = std::thread::Builder::new()
+                            .stack_size(8192)
+                            .spawn(move || daten::mark_done(&id))
+                            .map_err(|err| warn!("Abhaken nicht gestartet: {err}"))
+                            .ok();
+                    } else {
+                        info!("Abhaken verworfen: Die Liste ist noch nicht gezeichnet");
+                        feedback.cue(Cue::Error, now);
+                    }
                 }
                 ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
@@ -645,6 +658,8 @@ fn run(
             ui.handle(event, now, &data);
             changed = true;
         }
+        // Zugangsdaten sofort zeigen, auch wenn der Dienst erst lange nach dem Tastendruck steht.
+        let mut access_shown = false;
         let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
         ui.handle(Event::Tick, now, &data);
         if toggle_image {
@@ -683,23 +698,22 @@ fn run(
             if access != request.setup {
                 request.setup = access;
                 changed = true;
+                access_shown |= access.is_some();
                 if let (Some(a), true) = (access, console_setup) {
                     // Nur für die Prüfung über die Konsole; auf dem Display steht es ohnehin.
                     info!(
                         "Einrichtung (Konsole): WLAN {} Passwort {}",
                         a.ssid, a.password
                     );
-                    console_setup = false;
                 }
             }
+            let setup_active = n.status.setup_active.load(Ordering::SeqCst);
             let on_setup_screen = ui.screen() == Screen::Message(MessageKind::WifiSetup);
-            if setup_screen_before
-                && !on_setup_screen
-                && n.status.setup_active.load(Ordering::SeqCst)
-            {
+            // Pegel statt Flanke: Auch ein verspätet beginnender Lauf endet, wenn niemand mehr
+            // hinsieht. Von der Konsole gestartet gibt es keinen Bildschirm.
+            if setup_active && !on_setup_screen && !console_setup {
                 n.cancel_setup();
             }
-            setup_screen_before = on_setup_screen;
             // Web-Ansicht: Zugang aufs Display, Ende, wenn der Bildschirm verlassen wird.
             let web_info = n
                 .status
@@ -715,21 +729,19 @@ fn run(
             if web_info != request.web {
                 request.web = web_info;
                 changed = true;
+                access_shown |= web_info.is_some();
                 if let (Some(w), true) = (web_info, console_web) {
                     // Nur für die Prüfung über die Konsole; auf dem Display steht sie ohnehin.
                     info!("Web-Ansicht (Konsole): {} PIN {}", w.host, w.pin);
-                    console_web = false;
                 }
             }
             let on_web_screen = ui.screen() == Screen::Message(MessageKind::WebView);
             let web_active = n.status.web_active.load(Ordering::SeqCst);
-            if web_screen_before && !on_web_screen && web_active {
+            if web_active && !on_web_screen && !console_web {
                 n.cancel_web();
             }
-            web_screen_before = on_web_screen;
             // Ein Dienst, der von selbst endet (Zeit, gespeichert, Aufnahme), schließt seinen Bildschirm;
             // gelang die Verbindung nicht, kommt stattdessen die Fehlermeldung.
-            let setup_active = n.status.setup_active.load(Ordering::SeqCst);
             let event = if web_active_before && !web_active {
                 Some(
                     if n.status.web_failed.load(Ordering::SeqCst) && on_web_screen {
@@ -748,6 +760,8 @@ fn run(
                 ui.handle(event, now, &data);
                 changed = true;
             }
+            console_web &= web_active || !web_active_before;
+            console_setup &= setup_active || !setup_active_before;
             web_active_before = web_active;
             setup_active_before = setup_active;
         }
@@ -755,7 +769,7 @@ fn run(
             request.screen = ui.screen();
             // SAFETY: Liest nur die Heap-Größe.
             request.free_heap_kb = unsafe { sys::esp_get_free_heap_size() } / 1024;
-            request.active = ui.is_active(now) || toggle_image;
+            request.active = ui.is_active(now) || toggle_image || access_shown;
             anzeige.submit(request);
             request.active = false;
         }
@@ -776,7 +790,8 @@ fn run(
         }
 
         if Instant::now() >= next_battery {
-            next_battery += BATTERY_INTERVAL;
+            // Nicht aufholen: Drei Messungen in einer Lastspitze schalteten sonst ab.
+            next_battery = Instant::now() + BATTERY_INTERVAL;
             let battery_text = match (adc.as_ref(), battery.as_mut()) {
                 (Some(adc), Some(channel)) => match measure_battery_mv(adc, channel) {
                     Ok(adc_mv) => {
@@ -787,6 +802,8 @@ fn run(
                                 warn!("Akku unter 15 % ({mv} mV)");
                                 feedback.cue(Cue::BatteryLow, now_ms());
                             }
+                            // Im Dock lädt der Akku gerade.
+                            Some(BatteryAlarm::Shutdown) if has_vbus => {}
                             Some(BatteryAlarm::Shutdown) => shutdown(
                                 "Akku leer",
                                 request.power_switch,
@@ -913,7 +930,8 @@ fn apply_action(
         | Action::TogglePause
         // Abhaken: Hauptschleife, `daten::mark_done`
         | Action::CompleteTask(_)
-        // Einrichtung: `netz::Netz::setup`
+        // Hauptschleife, `netz::Netz`
+        | Action::Sync
         | Action::StartWifiSetup
         | Action::StartWebView => return,
         other => {

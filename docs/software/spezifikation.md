@@ -65,7 +65,7 @@ Das Display ist das Good Display GDEY029T94: 2,9 Zoll, 128 × 296 Pixel **hochka
 - **Nur das neueste Bild.** Ein eigener Anzeige-Task zeichnet nach jedem Refresh den aktuellen Zustand. Zwischenstände werden verworfen, es gibt keine Warteschlange von Bildern. Tasten werden sofort verarbeitet, auch während ein Refresh läuft.
 - **Sofortige Rückmeldung** auf jeden Tastendruck, weil das Bild nachläuft: Klick-Ton oder 20 ms Vibration (3.3).
 - **Wenige Bildwechsel.** Jeder Bildschirm zeigt viel auf einmal. Menü mit 8 Einträgen je Seite, Aufgaben mit 4 zu je bis zu drei Zeilen, Auswahl als invertierte Zeile, Blättern über das Seitenende wechselt die Seite.
-- **Tastenhinweise** stehen am rechten Rand auf Höhe der Tasten: HOCH 17 mm, RUNTER 30 mm, REC 55 mm unter der Geräteoberkante. Die sichtbare Fläche beginnt bei 15,5 mm; mit 0,226 mm je Pixel sind das die Zeilen 7, 64 und 175 (Konstanten `KEY_UP_Y`, `KEY_DOWN_Y`, `KEY_REC_Y` in `render.rs`).
+- **Tastenhinweise** stehen am rechten Rand neben den Tasten, in den Zeilen 7, 64 und 175. Am gezeichneten Gehäuse (Stand 23.12.2026) liegen die Tasten 18,5, 31,8 und 55,9 mm unter der Geräteoberkante, die sichtbare Fläche beginnt bei 17,7 mm; ihre Mitten sind also die Zeilen 4, 62 und 169. Der Versatz ist höchstens 1,4 mm, alle Hinweise liegen innerhalb der 10 und 15 mm langen Kappen (Konstanten `KEY_UP_Y`, `KEY_DOWN_Y`, `KEY_REC_Y` in `render.rs`).
 - **Rahmen** auf jedem Bildschirm: oben links der Akku, unten WLAN (Kreuz ohne Verbindung), Zahl wartender Aufnahmen und „Stand HH:MM“ statt laufender Uhr. Stand ist die Uhrzeit des letzten Refreshs mit geändertem Inhalt; sie ändert sich nicht allein durch Zeitablauf (kein Refresh nur wegen der Uhr). Die Uhr (PCF85063) braucht Control_1 ohne EXT_TEST und STOP. Bis zum Host-Sync (F5) wird sie auf den Bauzeitpunkt gestellt.
 - **Ansagen** beim Blättern (WAV vom Host) bleiben als Einstellung, Standard aus.
 - **Drehung um 180°** als Einstellung; gedreht wird beim Zeichnen in den Puffer. 90° und 270° gibt es nicht. Sie gleicht ein kopfstehend eingebautes Panel aus; bei gedreht gehaltenem Gerät passen die Tastenhinweise nicht mehr zu den Tasten.
@@ -95,9 +95,9 @@ Belegung und Lage nach Rev K, Variante C (Gerät hochkant, USB-C oben, Zusatzpla
 
 | Element | GPIO | Lage |
 |---|---|---|
-| HOCH | GPIO1 | rechte Kante, 17 mm unter der Oberkante |
-| RUNTER | GPIO2 | rechte Kante, 30 mm |
-| REC | GPIO3 | rechte Kante, 55 mm, groß, gerillt |
+| HOCH | GPIO1 | rechte Kante, 18 mm unter der Oberkante |
+| RUNTER | GPIO2 | rechte Kante, 32 mm |
+| REC | GPIO3 | rechte Kante, 56 mm, groß, gerillt |
 | Status-LED | GPIO44, aktiv LOW | rechte Kante, unter REC |
 | Ein/Aus-Schieber | GPIO18 über Key2 Pin 2 (Litze) | Oberkante, rastend |
 | Haptik | DRV2605L an I²C (0x5A) mit LRA | innen |
@@ -115,7 +115,8 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 - „Doppelt“ gibt es nur bei HOCH. Dort kommt „kurz“ erst nach Ablauf des Fensters von 350 ms; bei REC und RUNTER sofort beim Loslassen.
 - BOOT (GPIO0) zählt als REC. Auf dem unmodifizierten Board ist PWR (GPIO18, fest verlötet) im Modus `taster` zugleich RUNTER (kurz: Menü und Blättern; lang ab 600 ms: Status ansagen; 2 s halten: ausschalten, F8). Wer PWR beim Einschalten hält, löst damit nichts aus; PWR zählt erst nach dem ersten Loslassen. HOCH gibt es nur per Konsole, im Menü genügt RUNTER wegen des Umlaufs. BOOT lang dreht nicht mehr (F4); die Drehung steht in den Einstellungen.
 - Konsole: `hoch`, `runter`, `rec`, jeweils mit `kurz`, `lang` oder `doppelt`; dazu `bild` (zeigt das Bild `/sdcard/bild.pbm` im Wechsel mit der Oberfläche).
-- Einschaltlogik: `cerebro_core::power`; das Herunterfahren selbst folgt mit F8, bis dahin steht nur eine Warnung im Log.
+- Einschaltlogik: `cerebro_core::power`, Herunterfahren in `energie.rs`. Mit Zusatzplatine gilt der Schieber von Anfang an: Steht er beim Start auf AUS (etwa weil das Dock ein ausgeschaltetes Gerät versorgt), schaltet das Gerät gleich wieder ab. **Zum Flashen also auf EIN stellen.**
+- Eine Aufgabe lässt sich nur abhaken, wenn das Display die aktuelle Liste schon zeigt; sonst kommt die Fehler-Rückmeldung.
 
 **Ruhezustand**
 
@@ -283,7 +284,7 @@ Zeiten (F3, `cerebro_core::recording`): Alle Zeiten zählen in Millisekunden ab 
 
 `uhr_sicher` (22.12.2026) ist `true`, wenn ein Zeitserver die Uhr gestellt hatte. `false` heißt, dass sie ab dem Bauzeitpunkt der Firmware lief oder nicht lesbar war; `start` und die Kennung sind dann nur geschätzt. Das Gerät merkt sich das im freien Byte der Uhr (PCF85063, Register 0x03), das seinen Inhalt zusammen mit der Zeit verliert. Nach dem Update auf diese Firmware gilt die Uhr bis zum ersten Zeitabgleich als unsicher. Fehlt das Feld (ältere Aufnahmen), gilt die Uhr als richtig.
 
-Sichern und Wiederherstellen (22.12.2026): Kopf und Metadaten stehen schon beim Aufnahmebeginn auf der Karte, das JSON mit `dauer_ms` 0. Alle 5 s setzt das Gerät die Länge im WAV-Kopf und sichert die Datei (`sync_all`); nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer (bis rund 8 s bei einem Kartenstau). Bricht eine Aufnahme durch einen Fehler ab, wird sie mit dem Ton bis dahin abgeschlossen. Beim Start stellt das Gerät Aufnahmen ohne gültiges JSON oder mit `dauer_ms` 0 aus der Dateigröße fertig (Plugin aus dem JSON, sonst `auto`; Marker und Pausen sind dann verloren), danach laufen Upload und KI wie gewohnt. Ein JSON mit `dauer_ms` 0 ohne Ton wird gelöscht. Ohne Codec (ES8311) lehnt das Gerät die Aufnahme mit einer Fehlermeldung ab; der Zähler statt Ton ist nur mit `test quelle zaehler` wählbar.
+Sichern und Wiederherstellen (22.12.2026): Kopf und Metadaten stehen schon beim Aufnahmebeginn auf der Karte, das JSON mit `dauer_ms` 0. Alle 5 s setzt das Gerät die Länge im WAV-Kopf und sichert die Datei (`sync_all`); nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer (bis rund 32 s bei einem Kartenstau). Marker, Pausen und Stopp gelten ab dem Tastendruck, auch wenn das Schreiben gerade wartet. Bricht eine Aufnahme durch einen Fehler ab, wird sie mit dem Ton bis dahin abgeschlossen. Beim Start stellt das Gerät Aufnahmen ohne gültiges JSON oder mit `dauer_ms` 0 aus der Dateigröße fertig (Plugin aus dem JSON, sonst `auto`; Marker und Pausen sind dann verloren), danach laufen Upload und KI wie gewohnt. Ein JSON mit `dauer_ms` 0 ohne Ton wird gelöscht. Ohne Codec (ES8311) lehnt das Gerät die Aufnahme mit einer Fehlermeldung ab; der Zähler statt Ton ist nur mit `test quelle zaehler` wählbar.
 
 Platz auf der Karte (22.12.2026, Schwellen als Vorschlag ohne Messung): Eine Aufnahme beginnt nur ab 8 MB freiem Platz. Während der Aufnahme prüft das Gerät alle 5 s und beendet sie unter 4 MB ordentlich; sie ist dann gespeichert, das Display zeigt „Die microSD-Karte ist voll.“. Unter 1 MB sendet das Gerät nichts an OpenAI, weil das bezahlte Ergebnis nicht auf die Karte passen könnte. Ist der freie Platz nicht lesbar, wird aufgenommen und gewarnt.
 
@@ -299,7 +300,7 @@ Vorbild open-plaud. Alle Anfragen tragen `Authorization: Bearer <token>`; das To
 |---|---|
 | `PUT /v1/recordings/<id>/meta` und `PUT /v1/recordings/<id>/audio` | Aufnahme hochladen: erst Metadaten-JSON, dann WAV (Content-Length Pflicht); Antwort `201`. Wiederholen überschreibt dieselbe Aufnahme. Ersetzt das frühere `POST /v1/recordings` (H1, 18.12.2026): zwei Anfragen lassen sich auf dem Gerät streamen und nach Abbruch einzeln wiederholen, ohne Multipart |
 | `POST /v1/questions` | Frage hochladen; Antwort enthält die Antwort-WAV oder `202` mit Abfrage-URL |
-| `GET /v1/device/state?manifest=<version>` | Manifest, Liste neuer Seiten und Audiodateien, aktuelle Zeit |
+| `GET /v1/manifest` | Manifest. Das Gerät schreibt und lädt es nur neu, wenn es sich geändert hat |
 | `GET /v1/files/<pfad>` | einzelne Datei aus dem Eingang laden |
 | `POST /v1/device/status` | Akku, freier Speicher, Firmware-Version |
 
@@ -326,7 +327,7 @@ Hinweis: Die README verspricht „Keine Cloud“. Mit der OpenAI-API verlassen A
 
 ## 9. Energie (Vorschlag)
 
-- GPIO17 sofort nach dem Start auf HIGH, im Deep-Sleep halten.
+- GPIO17 sofort nach dem Start auf HIGH, im Deep-Sleep halten. LOW im Deep-Sleep erst nach der Messung am Board (Entscheidung Traum 22.12.2026).
 - Ruhezustand: Deep-Sleep, Wecken per ext1 ANY_LOW auf GPIO1, 2, 3 und GPIO0; GPIO18 je nach Einschaltlogik; RTC-Interrupt (GPIO5) für Briefing-Zeit und Sync-Fenster.
 - WLAN nur für den Sync an, danach aus. Sync bei Aufnahmeende, auf Abruf und stündlich, wenn Aufnahmen warten.
 - Akkuspannung an GPIO4 über Teiler 200 kΩ / 200 kΩ, also Messwert mal 2.
@@ -394,7 +395,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 
 - **Ablauf:** Menü „Web-Ansicht“ (Konsole `web`) schaltet WLAN ein, verbindet sich mit einem gespeicherten Netz, startet den Webserver (Port 80) und meldet `cerebro.local` per mDNS (ESP-IDF-Komponente `espressif/mdns`). Das Display zeigt Adresse, IP-Adresse und eine 6-stellige PIN. Ohne mDNS zeigt es die IP-Adresse als Adresse.
 - **Ende:** 10 min ohne Zugriff, Taste am Gerät (Bildschirm verlassen), 5 falsche PIN-Eingaben insgesamt oder Beginn einer Aufnahme (kein Funk neben dem Mikrofon). Danach schaltet das Gerät den Funk ab. Kann kein Netz erreicht werden, erscheint die Meldung „Kein WLAN verbunden.“
-- **Anmeldung:** `POST /api/login` mit der PIN als Körper liefert eine Sitzungskennung (16 Zufallsbyte, hex); alle weiteren Aufrufe tragen `Authorization: Bearer <Kennung>`. Bis zu vier Sitzungen gleichzeitig (Browser, App). PIN und Kennungen stehen nie im Log.
+- **Anmeldung:** `POST /api/login` mit der PIN als Körper liefert eine Sitzungskennung (16 Zufallsbyte, hex); alle weiteren Aufrufe tragen `Authorization: Bearer <Kennung>`. Bis zu vier Sitzungen gleichzeitig (Browser, App). Die PIN steht nur im Log, wenn die Web-Ansicht über die Konsole gestartet wurde (Prüfhilfe), Kennungen nie. Die 10 min zählen nur ab angemeldeten Zugriffen.
 - **Schnittstelle** (dieselbe liest später die Android-App): `GET /` Seite, `GET /api/aufgaben`, `GET /api/termine`, `POST /api/erledigt` (Körper: Kennung des Eintrags, schreibt `erledigt.txt`), `GET /api/suche?q=`, `GET /api/aufnahmen`, `GET /api/aufnahme/<id>` (Text und Einträge), `GET /api/aufnahme/<id>/ton` (WAV). Aufnahme-Kennungen müssen dem Muster `JJJJMMTT-HHMMSS-xxxx` entsprechen, nur dann wird daraus ein Dateipfad.
 - **Bildschirm der Dienste:** Die Meldungen „WLAN-Einrichtung“ und „Web-Ansicht“ stehen bis zum Ende des Dienstes (höchstens 11 min), nicht mehr nur 30 s wie gewöhnliche Meldungen. Vorher beendete das Schließen der Einrichtungsmeldung nach 30 s die Einrichtung.
 - **Noch nicht enthalten:** Empfangsbestätigung und Löschen des Tons (kommt mit der App, Nr. 8), englische Texte der Seite (Nr. 7).
@@ -409,18 +410,19 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 
   | Fehler | Folge |
   |---|---|
-  | 401, 403, 404, Guthaben (429 `insufficient_quota`), falscher Modellname | trifft alle: Durchlauf endet, 6 h Pause |
+  | 401, 403, 404, Guthaben (`insufficient_quota` oder Abrechnung, 400 und 429), falscher Modellname | trifft alle: Durchlauf endet, 6 h Pause |
   | 429, keine Verbindung, Karte voll | trifft alle: Durchlauf endet, 30 min Pause |
   | Aufnahme beginnt | Durchlauf endet, danach sofort weiter |
   | 408, 409, 5xx, Verbindung bricht nach dem Aufbau ab | nur diese Aufnahme wartet: 30 min, bei jedem weiteren Fehler doppelt so lang, höchstens 24 h; Aufnahmen ohne Fehler kommen zuerst. Zwei solche Fehler in Folge beenden den Durchlauf für 30 min |
-  | andere 4xx, unbrauchbare Antwort, WAV nicht lesbar | `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf) |
+  | Lesefehler der Karte | wie eine abgebrochene Verbindung |
+  | andere 4xx, unbrauchbare Antwort, WAV fehlt oder ist zu kurz | `<id>.ki-fehler`, die Aufnahme wird nicht erneut gesendet (`ki-fehler-loeschen` hebt das auf). Trifft es zwei in Folge, bleibt die zweite ungesperrt und der Durchlauf endet für 30 min |
 
   Die Wartezeiten je Aufnahme stehen nur im RAM, ein Neustart versucht alles sofort wieder.
-- **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten).
+- **Konfiguration in NVS (nur Konsole):** `ki-modell stt|chat <name>`, `ki-basis <url>` (zum Testen gegen einen Nachbau, der Schlüssel geht an diese Adresse), `ki-kosten`, `ki` (jetzt verarbeiten), `ki-neu` (alle Ergebnisse und die Liste erledigter Aufgaben löschen).
 - **Kosten:** Zähler je Monat in NVS (Sekunden Ton, Token), geschätzt nach den Preisen vom 19.12.2026, angezeigt auf der Einrichtungsseite; kein Abschalten.
 - **Host und Gerät:** Hat das Gerät einen Schlüssel, darf der Host kein `OPENAI_API_KEY` haben, sonst wird jede Aufnahme zweimal transkribiert und bezahlt.
 - **Funk:** Beginnt eine Aufnahme, schaltet die Hauptschleife das WLAN sofort ab (`esp_wifi_stop`). Der Netz-Thread schaltet es bis zum Ende der Aufnahme nicht wieder ein: Er prüft vor jedem Versuch und noch einmal direkt nach dem Einschalten (22.12.2026).
-- **Zeit:** TLS prüft die Gültigkeit der Zertifikate. Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; Nach dem WLAN-Aufbau stellt SNTP (`pool.ntp.org`) Systemzeit und Uhr (ab 20.12.2026).
+- **Zeit:** TLS prüft Aussteller und Namen der Zertifikate, **aber nicht das Ablaufdatum** (`CONFIG_MBEDTLS_HAVE_TIME_DATE` ist nicht gesetzt; Einschalten braucht einen Test am Board). Das Gerät stellt vor jedem Durchlauf die Systemzeit aus der Uhr (PCF85063). Das Gerät stellt die Systemzeit beim Start aus der Uhr (vor dem ersten Refresh). Die Uhr geht nach dem Bauzeitpunkt, bis ein Zeitgeber sie stellt; Nach dem WLAN-Aufbau stellt SNTP (`pool.ntp.org`) Systemzeit und Uhr (ab 20.12.2026).
 
 ### OpenAI-Modelle (Stand 19.12.2026, aus der Preis- und Abkündigungsseite von OpenAI gelesen)
 

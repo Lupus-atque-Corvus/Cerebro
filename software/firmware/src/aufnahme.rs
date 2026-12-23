@@ -9,9 +9,11 @@
 //! bleibt aus. Beides erzwingt `rueckmeldung`; der Aufnahmebeginn folgt erst nach dem
 //! Startmuster, damit zwischen Startpuls und Aufnahme mindestens 150 ms liegen.
 
+use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TrySendError, channel, sync_channel};
@@ -23,7 +25,7 @@ use cerebro_core::feedback::{Cue, pattern_len_ms};
 use cerebro_core::manifest::ManifestPlugin;
 use cerebro_core::recording::{
     Kind, Metadata, SAMPLE_RATE, START_MIN_FREE, STOP_MIN_FREE, Session, Source, SyncState,
-    WAV_HEADER_LEN, choose_source, recording_id, recording_path,
+    WAV_HEADER_LEN, block_offset, choose_source, recording_id, recording_path,
 };
 use cerebro_core::rtc::DateTime;
 use cerebro_core::ui::data::{Date, Time};
@@ -141,7 +143,7 @@ fn spawn_reader(
                     }
                     if filled + CHUNK > BLOCK || stop.load(Ordering::Relaxed) {
                         block.truncate(filled);
-                        break Ok(block);
+                        break Ok((Instant::now(), block));
                     }
                 };
                 let last = result.is_err() || stop.load(Ordering::Relaxed);
@@ -166,13 +168,12 @@ fn spawn_reader(
     Ok((rx, handle))
 }
 
-/// Volle Blöcke vom Lese-Thread.
-type Blocks = Receiver<io::Result<Vec<i16>>>;
+/// Volle Blöcke vom Lese-Thread, dazu wann die letzte Probe ankam.
+type Blocks = Receiver<io::Result<(Instant, Vec<i16>)>>;
 
 enum Cmd {
     Marker,
     Pause,
-    Stop,
 }
 
 /// Ergebnis einer beendeten Aufnahme.
@@ -194,7 +195,10 @@ pub struct Finished {
 
 /// Laufende Aufnahme im eigenen Thread.
 pub struct Recorder {
-    tx: Sender<Cmd>,
+    /// Befehl und Zeitpunkt des Tastendrucks.
+    tx: Sender<(Instant, Cmd)>,
+    /// Beendet das Lesen sofort, auch während das Schreiben auf die Karte wartet.
+    stop: Arc<AtomicBool>,
     handle: JoinHandle<io::Result<Finished>>,
 }
 
@@ -213,14 +217,17 @@ impl Recorder {
         if let Some(dir) = Path::new(wav_path.as_str()).parent() {
             fs::create_dir_all(dir)?;
         }
-        let mut wav = File::create(wav_path.as_str())?;
+        // Nie eine vorhandene Aufnahme überschreiben (Ersatzdatum, gleiche Zufallszahl).
+        let mut wav = File::create_new(wav_path.as_str())?;
         write_header(&mut wav)?;
         // Schon jetzt, damit Plugin und Beginn einen Stromausfall überstehen.
         write_metadata(
             Path::new(json_path.as_str()),
             &metadata(id.as_str(), &start, clock_ok, plugin, None),
         )?;
-        let (tx, rx) = channel();
+        let (tx, rx) = channel::<(Instant, Cmd)>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&stop);
         let id = id.as_str().to_owned();
         let wav_path = wav_path.as_str().to_owned();
         let json_path = json_path.as_str().to_owned();
@@ -230,16 +237,21 @@ impl Recorder {
             .stack_size(16 * 1024)
             .spawn(move || {
                 let t0 = Instant::now();
-                let ms = || u32::try_from(t0.elapsed().as_millis()).unwrap_or(u32::MAX);
+                let ms = |at: Instant| {
+                    u32::try_from(at.saturating_duration_since(t0).as_millis()).unwrap_or(u32::MAX)
+                };
+                // Ende des letzten geschriebenen Blocks; die Nachschreibzeit gehört nicht zur Dauer.
+                let mut end_ms = 0;
                 let mut session = Session::new();
-                let stop = Arc::new(AtomicBool::new(false));
                 let (blocks, reader) = spawn_reader(source, Arc::clone(&stop))?;
                 let mut worst_write_ms = 0;
                 let mut card_full = false;
                 // Rumpf als Closure, damit der Lese-Thread auch nach einem Fehler beendet und
                 // gejoint und die Aufnahme abgeschlossen wird.
                 let result = (|| -> io::Result<()> {
-                    // shortcut: Befehle (Marker, Pause, Stopp) greifen je Block, also bis 0,5 s spät; genauer mit Zeitstempel je Befehl
+                    // Marker und Pausen warten hier auf den Block, in den sie fallen: Bei einem
+                    // Kartenstau liegen die Blöcke bis 32 s zurück.
+                    let mut waiting: VecDeque<(u32, Cmd)> = VecDeque::new();
                     let mut bytes = Vec::with_capacity(BLOCK * 2);
                     let mut timed = |write: &mut dyn FnMut() -> io::Result<()>| {
                         let t = Instant::now();
@@ -250,17 +262,6 @@ impl Recorder {
                     };
                     let mut header_at = Instant::now();
                     'run: loop {
-                        while let Ok(cmd) = rx.try_recv() {
-                            match cmd {
-                                Cmd::Marker => {
-                                    session.mark(ms());
-                                }
-                                Cmd::Pause => {
-                                    session.toggle_pause(ms());
-                                }
-                                Cmd::Stop => stop.store(true, Ordering::Relaxed),
-                            }
-                        }
                         // Nach dem Stopp bis zum letzten (gekürzten) Block weiterschreiben.
                         let Ok(samples) = blocks.recv() else {
                             if stop.load(Ordering::Relaxed) {
@@ -268,14 +269,31 @@ impl Recorder {
                             }
                             return Err(io::Error::other("Lese-Thread beendet"));
                         };
-                        let samples: Vec<i16> = samples?;
-                        let n = samples.len();
+                        let (block_end, samples) = samples?;
+                        end_ms = ms(block_end);
+                        // Nach dem Empfang des Blocks: Was in ihn fällt, ist dann schon da.
+                        for (at, cmd) in rx.try_iter() {
+                            waiting.push_back((ms(at), cmd));
+                        }
+                        bytes.clear();
+                        let mut from = 0;
                         // Pausierte Proben werden gelesen und verworfen, damit die Quelle nicht überläuft.
-                        if !session.is_paused() {
-                            bytes.clear();
-                            for sample in &samples[..n] {
-                                bytes.extend_from_slice(&sample.to_le_bytes());
+                        let mut keep = |paused: bool, range: Range<usize>| {
+                            if !paused {
+                                bytes.extend(samples[range].iter().flat_map(|s| s.to_le_bytes()));
                             }
+                        };
+                        while let Some((at, cmd)) = waiting.pop_front_if(|(at, _)| *at <= end_ms) {
+                            let to = block_offset(at, end_ms, samples.len()).max(from);
+                            keep(session.is_paused(), from..to);
+                            from = to;
+                            match cmd {
+                                Cmd::Marker => session.mark(at),
+                                Cmd::Pause => session.toggle_pause(at),
+                            };
+                        }
+                        keep(session.is_paused(), from..samples.len());
+                        if !bytes.is_empty() {
                             timed(&mut || wav.write_all(&bytes))?;
                         }
                         if header_at.elapsed() >= HEADER_REFRESH {
@@ -287,15 +305,14 @@ impl Recorder {
                                 stop.store(true, Ordering::Relaxed);
                             }
                             info!(
-                                "Aufnahme: {} ms, Stapelreserve {} B",
-                                ms(),
+                                "Aufnahme: {end_ms} ms, Stapelreserve {} B",
                                 crate::stack_reserve()
                             );
                         }
                     }
                     Ok(())
                 })();
-                session.finish(ms());
+                session.finish(end_ms);
                 stop.store(true, Ordering::Relaxed);
                 drop(blocks);
                 if reader.join().is_err() {
@@ -343,7 +360,11 @@ impl Recorder {
                 );
                 result
             })?;
-        Ok(Self { tx, handle })
+        Ok(Self {
+            tx,
+            stop: stop_flag,
+            handle,
+        })
     }
 }
 
@@ -444,14 +465,14 @@ impl Aufnahme {
             }
             Action::SetMarker => {
                 if let Some(rec) = &self.recorder {
-                    let _ = rec.tx.send(Cmd::Marker);
+                    let _ = rec.tx.send((Instant::now(), Cmd::Marker));
                     fb.cue(Cue::Marker, now_ms);
                 }
                 Vec::new()
             }
             Action::TogglePause => {
                 if let Some(rec) = &self.recorder {
-                    let _ = rec.tx.send(Cmd::Pause);
+                    let _ = rec.tx.send((Instant::now(), Cmd::Pause));
                 }
                 Vec::new()
             }
@@ -546,7 +567,7 @@ impl Aufnahme {
         let Some(recorder) = self.recorder.take() else {
             return Vec::new();
         };
-        let _ = recorder.tx.send(Cmd::Stop);
+        recorder.stop.store(true, Ordering::Relaxed);
         let result = recorder
             .handle
             .join()

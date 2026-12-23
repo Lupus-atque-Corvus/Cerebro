@@ -87,6 +87,20 @@ impl RefreshPlanner {
         self.count
     }
 
+    /// Ob das Panel gerade genau `frame` zeigt.
+    #[must_use]
+    pub fn shows(&self, frame: &Framebuffer) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|shown| shown.changed_area(frame).is_none())
+    }
+
+    /// Nach einem gescheiterten Refresh: Was auf dem Panel steht, ist unbekannt, das nächste
+    /// Bild kommt mit einem Voll-Refresh.
+    pub fn forget(&mut self) {
+        self.shown = None;
+    }
+
     /// Entscheidet, ob `next` jetzt gezeigt werden soll.
     ///
     /// `active`: Das Gerät wird gerade bedient (`Ui::is_active`).
@@ -188,6 +202,19 @@ mod tests {
         p.mark_shown(&a, Plan::Full, 0);
         assert_eq!(p.plan(&a, MAX_INTERVAL_MS - 1, true, G_PANEL), Plan::Wait);
         assert_eq!(p.plan(&a, MAX_INTERVAL_MS, false, G_PANEL), Plan::Full);
+    }
+
+    #[test]
+    fn failed_refresh_forces_a_full_one() {
+        let mut p = RefreshPlanner::new(0);
+        let a = frame_with_dot(1);
+        p.mark_shown(&a, Plan::Full, 0);
+        assert!(p.shows(&a));
+        assert!(!p.shows(&frame_with_dot(50)));
+        p.forget();
+        assert!(!p.shows(&a));
+        // Auch dasselbe Bild muss noch einmal aufs Panel.
+        assert_eq!(p.plan(&a, 1, false, BW_PANEL), Plan::Full);
     }
 
     #[test]

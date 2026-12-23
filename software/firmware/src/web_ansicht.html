@@ -56,21 +56,23 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 });
 $("s").onsubmit = e => { e.preventDefault(); load(); };
 function due(d) { return d ? d.replace("T", " ") : ""; }
+let run = 0;
 async function load() {
+  const mine = ++run;
   msg(""); $("detail").replaceChildren(); $("s").hidden = tab !== "aufnahmen";
   const list = $("list"); list.replaceChildren();
   try {
     if (tab === "aufgaben") {
-      const d = await (await api("/api/aufgaben")).json();
+      const d = await (await api("/api/aufgaben")).json(); if (mine !== run) return;
       for (const t of d.offen) {
         const li = el("li"), b = el("button", "Erledigt");
-        b.onclick = async () => { await api("/api/erledigt", {method: "POST", body: t.id}); load(); };
+        b.onclick = async () => { try { await api("/api/erledigt", {method: "POST", body: t.id}); load(); } catch (e) { msg(e.message); } };
         li.append(b, " ", el("span", t.text), " ", el("small", due(t.faellig)));
         list.append(li);
       }
       if (!d.offen.length) list.append(el("li", "Keine offenen Aufgaben."));
     } else if (tab === "termine") {
-      const d = await (await api("/api/termine")).json();
+      const d = await (await api("/api/termine")).json(); if (mine !== run) return;
       const n = new Date(), p2 = v => String(v).padStart(2, "0");
       const today = n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate());
       d.termine = d.termine.filter(t => !t.faellig || t.faellig.slice(0, 10) >= today);
@@ -79,11 +81,11 @@ async function load() {
     } else {
       const q = $("q").value.trim();
       if (q) {
-        const d = await (await api("/api/suche?q=" + encodeURIComponent(q))).json();
+        const d = await (await api("/api/suche?q=" + encodeURIComponent(q))).json(); if (mine !== run) return;
         for (const h of d.treffer) { const li = el("li"), b = el("button", h.id); b.onclick = () => open(h.id); li.append(b, " ", el("span", h.ausschnitt)); list.append(li); }
         if (!d.treffer.length) list.append(el("li", "Nichts gefunden."));
       } else {
-        const d = await (await api("/api/aufnahmen")).json();
+        const d = await (await api("/api/aufnahmen")).json(); if (mine !== run) return;
         for (const a of d.aufnahmen) {
           const li = el("li"), b = el("button", a.start.replace("T", " ").slice(0, 16));
           b.onclick = () => open(a.id);
@@ -93,7 +95,7 @@ async function load() {
         if (!d.aufnahmen.length) list.append(el("li", "Keine Aufnahmen."));
       }
     }
-  } catch (e) { msg(e.message); }
+  } catch (e) { if (mine === run) msg(e.message); }
 }
 async function open(id) {
   const box = $("detail"); box.replaceChildren(el("h2", id));

@@ -13,7 +13,7 @@ use cerebro_core::ui::data::Date;
 use serde_json::{Value, json};
 
 /// Höchstzahl Einträge je Aufnahme; mehr gilt als Fehlausgabe der KI.
-const MAX_ENTRIES: usize = 20;
+pub const MAX_ENTRIES: usize = 60;
 /// Längster Text eines Eintrags in Zeichen.
 const MAX_TEXT: usize = 300;
 /// Längste Zeitangabe, die an den Text angehängt wird, in Zeichen.
@@ -144,7 +144,7 @@ pub fn check(status: u16, body: &[u8]) -> Result<(), Failure> {
             "Schlüssel abgelehnt, Einrichtungsseite prüfen",
             LONG_WAIT,
         )),
-        429 if code.contains("insufficient_quota") => {
+        400 | 429 if code.contains("insufficient_quota") || code.contains("billing") => {
             Err(stop("Guthaben oder Kostenlimit erreicht", LONG_WAIT))
         }
         429 => Err(stop("später noch einmal", RETRY_WAIT)),

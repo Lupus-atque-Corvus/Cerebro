@@ -83,6 +83,14 @@ fn repair(dir: &Path, id: &str) -> io::Result<bool> {
         dir.join(format!("{id}.wav")),
         dir.join(format!("{id}.json")),
     );
+    // Strom weg beim Ersetzen (`sd::replace`): Die neue Fassung liegt vollständig daneben.
+    let tmp = dir.join(format!("{id}.json.tmp"));
+    if !json_path.exists()
+        && fs::read_to_string(&tmp)
+            .is_ok_and(|t| serde_json::from_str::<serde_json::Value>(&t).is_ok())
+    {
+        fs::rename(&tmp, &json_path)?;
+    }
     let text = match fs::read_to_string(&json_path) {
         Ok(text) => text,
         Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => {

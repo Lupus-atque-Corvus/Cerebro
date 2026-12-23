@@ -88,6 +88,7 @@ pub fn sample_data() -> UiData<'static> {
         today: Some(Date::new(2026, 12, 12)),
         next: Some(NextItem {
             kind: NextKind::Appointment,
+            date: Some(Date::new(2026, 12, 12)),
             time: Some(Time::new(14, 30)),
             text: "Zahnarzt Dr. Weber, Bahnhofstraße 12",
         }),
@@ -302,6 +303,7 @@ pub fn scenes() -> Vec<Scene> {
                 long.today = Some(Date::new(2026, 9, 30));
                 long.next = Some(NextItem {
                     kind: NextKind::Task,
+                    date: Some(Date::new(2026, 10, 1)),
                     time: Some(Time::new(23, 45)),
                     text: "Haftpflichtversicherungsunterlagen für Frau Größenwahn-Schönfeld \
                            kopieren und zurückschicken",

@@ -25,6 +25,19 @@ pub fn read_checked(i2c: &mut I2cDriver<'_>) -> Option<(DateTime, bool)> {
     Some((rtc::decode(time)?, origin == CLOCK_SYNCED))
 }
 
+/// Datum der Systemzeit in Ortszeit als `JJJJ-MM-TT`; ungestellt liegt es 1970 und damit vor allem.
+pub fn system_date() -> String {
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    rtc::from_unix_berlin(unix).map_or_else(String::new, |dt| {
+        format!(
+            "{:04}-{:02}-{:02}",
+            dt.date.year, dt.date.month, dt.date.day
+        )
+    })
+}
+
 /// Stellt die Uhr; `synced`, wenn die Zeit von einem Zeitserver kommt.
 fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime, synced: bool) -> bool {
     let mut buf = [0u8; 9];

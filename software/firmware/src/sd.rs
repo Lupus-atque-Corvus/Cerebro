@@ -1,5 +1,7 @@
 //! microSD über SDMMC, 1 Bit (CLAUDE.md: kein SPI-Modus), FAT über VFS unter `/sdcard`.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use esp_idf_svc::fs::fatfs::Fatfs;
 use esp_idf_svc::hal::gpio::{AnyIOPin, Gpio39, Gpio40, Gpio41, Pin};
 use esp_idf_svc::hal::sd::mmc::{SDMMC0, SdMmcHostDriver, config::Configuration as HostConfig};
@@ -20,6 +22,29 @@ type Card = MountedFatfs<Fatfs<SdCardDriver<SdMmcHostDriver<'static>>>>;
 /// Eingehängte Karte; beim Löschen wird ausgehängt.
 pub struct Sd {
     _card: Card,
+}
+
+/// Schreibt gerade jemand außerhalb der Aufnahme? Das Herunterfahren wartet darauf.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// Für kurze Schreibvorgänge neben der Aufnahme halten; siehe [`crate::energie::power_off`].
+pub fn write_lock() -> MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ersetzt eine Datei über `<Pfad>.tmp`, damit eine abgebrochene Schreibung kein halbes Ergebnis
+/// hinterlässt, das später als fertig gilt.
+///
+/// # Errors
+///
+/// Wenn die Karte nicht schreibbar ist.
+pub fn replace(path: &str, data: &[u8]) -> std::io::Result<()> {
+    let _writing = write_lock();
+    let tmp = format!("{path}.tmp");
+    std::fs::write(&tmp, data)?;
+    // FatFS überschreibt beim Umbenennen nicht.
+    let _ = std::fs::remove_file(path);
+    std::fs::rename(&tmp, path)
 }
 
 /// Größe und freier Platz des eingehängten Volumes in Byte (Konsole `karte`).
