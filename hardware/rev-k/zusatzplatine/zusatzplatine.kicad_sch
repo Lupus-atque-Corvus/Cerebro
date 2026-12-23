@@ -4145,7 +4145,7 @@
 		)
 		(uuid "9d0790c9-3d12-5c5c-af5d-b3f74341cf40")
 	)
-	(text "Spannungsfall U2 bei 0,5 A: typ. 97, höchstens 175 mV.\n4,75 V am Kontakt ergeben mindestens 4,57 V, Lader startet bei 4,5 V.\nR3 zieht den offenen Kontakt auf GND (Rest unter 55 mV).\nC3 und C4: je mindestens 0,33 uF gefordert."
+	(text "Spannungsfall U2 bei 0,5 A: typ. 97, angesetzt 175 mV.\n4,75 V am Kontakt ergeben rund 4,57 V, Lader startet bei 4,5 V.\nR3 zieht den offenen Kontakt auf GND (Rest unter 55 mV).\nC3 und C4: je mindestens 0,33 uF gefordert."
 		(exclude_from_sim no)
 		(at 195.58 160.02 0)
 		(effects

@@ -3,7 +3,7 @@
 Gerätekoordinaten wie in bauraum.py: x nach rechts, y nach unten (USB-C oben), z nach hinten, mm.
 Dockkoordinaten: x nach rechts, y nach hinten, z nach oben, 0 = Unterkante der Bodenplatte. `ins_dock()` stellt um.
 
-NICHTS IST NACHGEMESSEN. Kennung hinter jedem Maß: [D] Datenblatt, [S] STEP oder Zeichnung, [A] angenommen,
+NUR DER LAUTSPRECHER UND DIE HÖHE AN J6 SIND NACHGEMESSEN. Kennung hinter jedem Maß: [D] Datenblatt, [S] STEP oder Zeichnung, [A] angenommen,
 [F] frei gewählt. Vor dem ersten Druck die Messliste in ../README.md, Abschnitt 8, abarbeiten.
 
 Aufruf: python gehaeuse.py            schreibt STEP und STL je Druckteil nach export/
