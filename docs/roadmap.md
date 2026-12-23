@@ -76,7 +76,7 @@ Firmware, Web-Oberfläche, PC-Host und Apps. Die Firmware muss weiter auf dem Bo
 | S2 | **Hochformat und neue Tastenlage** (Rev K): Oberfläche 128 × 296, Drehung 0 und 180 Grad, Tastenhinweise auf Höhe der Tasten, Erkennung der Zusatzplatine über I²C | Tests in `cerebro-core`, Vorschau in `docs/software/ui/` | H1b | fertig (22.12.), am Board offen |
 | S3 | **Haptik und LED der Zusatzplatine**: Treiber für den in H1 gewählten Motortreiber, LED-Pin nach H1 (behebt Issue #7, Flackern beim Reset) | Prüfprotokoll | H7 | offen |
 | S4 | **Fragen und Briefings** (bisher Nr. 5): Frage per RUNTER halten, Antwort als Text auf dem Display; Tages- und Wochenbriefing auf Knopfdruck, optional feste Uhrzeit | Prüfprotokoll gegen Nachbau der API | – | offen |
-| S5 | **Abhaken am Gerät** (aus Nr. 4 und 6): Geste festlegen, `erledigt.txt` schreiben | Tests, Prüfprotokoll | S2 | offen |
+| S5 | **Abhaken am Gerät** (aus Nr. 4 und 6): REC lang in der Aufgabenliste, schreibt `erledigt.txt` | Tests, Prüfprotokoll | S2 | Code fertig (23.12.2026), am Board offen |
 | S6 | **F8 Ruhezustand**: Deep-Sleep, Wecken über Tasten, Schieber und RTC; GPIO42/46 und alle Pins der Zusatzplatine im Schlaf festlegen; Dock erkennen (VBUS) und als Tischanzeige laufen | Ruhestrom gemessen und dokumentiert | H7 | offen |
 | S7 | **Sprachen** (bisher Nr. 7): Deutsch und Englisch, Tabelle erweiterbar, Datums- und Zeitformat; Spracheinstellung auch für die Transkription (`languages`) | Snapshot-Tests je Sprache | – | offen |
 | S8 | **F9 Update per WLAN**: neue Firmware aus dem GitHub-Release, Prüfsumme, Rückfall auf die alte Partition | Prüfprotokoll Update und Rückfall | – | offen |

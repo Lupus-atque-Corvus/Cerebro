@@ -384,6 +384,8 @@ fn run(
     let mut wake_pulse = WakePulseFilter::new(vbus_present());
 
     let mut ui = Ui::new();
+    let mut shown_snap = daten::snapshot();
+    let mut completing: Option<std::thread::JoinHandle<std::io::Result<()>>> = None;
     let mut console_setup = false;
     let mut console_web = false;
     let mut setup_screen_before = false;
@@ -566,6 +568,11 @@ fn run(
             changed = true;
         }
         let snap = daten::snapshot();
+        // Neuer Stand (abgehakt, eingeordnet): gleich zeichnen, damit die Auswahl zur Anzeige passt.
+        if !Arc::ptr_eq(&snap, &shown_snap) {
+            shown_snap = Arc::clone(&snap);
+            changed = true;
+        }
         let view = daten::view(&snap, None, None);
         for gesture in gestures {
             let data = anzeige::ui_data(&request, &view, anzeige::blank_header(), None);
@@ -592,10 +599,32 @@ fn run(
                 {
                     n.web();
                 }
+                if let Action::CompleteTask(index) = action
+                    && completing.is_none()
+                    && let Some(task) = snap.tasks().get(index)
+                {
+                    let id = task.id.clone();
+                    // Eigener Thread: Die Karte stockt bis 3,6 s, und der Stapel hier ist knapp.
+                    completing = std::thread::Builder::new()
+                        .stack_size(8192)
+                        .spawn(move || daten::mark_done(&id))
+                        .map_err(|err| warn!("Abhaken nicht gestartet: {err}"))
+                        .ok();
+                }
                 ui_events.extend(recording.action(action, now, &mut feedback));
                 apply_action(action, &mut request, &settings);
             }
             changed = true;
+        }
+        if let Some(handle) = completing.take_if(|h| h.is_finished())
+            && !matches!(handle.join(), Ok(Ok(())))
+        {
+            warn!("Aufgabe nicht abgehakt");
+            // Eine laufende Aufnahme behält ihren Bildschirm, und der Motor bleibt aus.
+            if !recording.is_busy() {
+                feedback.cue(Cue::Error, now);
+                ui_events.push(Event::Failed(ErrorKind::Other));
+            }
         }
         ui_events.extend(recording.poll(now, &mut feedback));
         // Beginnt eine Aufnahme, geht der Funk sofort aus (CLAUDE.md: kein Funk beim Aufnehmen).
@@ -882,6 +911,8 @@ fn apply_action(
         | Action::StopRecording
         | Action::SetMarker
         | Action::TogglePause
+        // Abhaken: Hauptschleife, `daten::mark_done`
+        | Action::CompleteTask(_)
         // Einrichtung: `netz::Netz::setup`
         | Action::StartWifiSetup
         | Action::StartWebView => return,

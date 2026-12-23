@@ -134,7 +134,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 | Geste | Wirkung |
 |---|---|
 | REC kurz | Aufnahme beenden und speichern |
-| HOCH kurz | Marker setzen |
+| HOCH kurz | Marker setzen; das Display zeigt die Zahl der Marker. In der Pause ohne Wirkung |
 | RUNTER kurz | Pause und Fortsetzen |
 
 **Menü**
@@ -146,7 +146,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 | REC lang | dieses Plugin als Standard setzen |
 | 30 s ohne Eingabe | Menü schließen (gilt auch für Aufgaben, Einstellungen und Info) |
 
-**Aufgaben, Einstellungen, Info**: HOCH und RUNTER blättern, REC kurz schaltet die Einstellung um oder führt zurück ins Menü. Auf der Info-Seite führt jede Taste zurück.
+**Aufgaben, Einstellungen, Info**: HOCH und RUNTER blättern, REC kurz schaltet die Einstellung um oder führt zurück ins Menü. In der Aufgabenliste hakt REC lang die gewählte Aufgabe ab, sie verschwindet aus der Liste. Auf der Info-Seite führt jede Taste zurück.
 
 **Wiedergabe (Antwort, Briefing, Ansage)**: jede Taste bricht ab.
 
@@ -155,7 +155,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 | Ereignis | Vibration | LED | Ton |
 |---|---|---|---|
 | Aufnahme startet | 1 × 80 ms | an, solange aufgenommen wird | kurzer Ton |
-| Marker | keine (Motor stört das Mikrofon) | bleibt an | keiner |
+| Marker | keine (Motor stört das Mikrofon); Zahl der Marker auf dem Display | bleibt an | keiner |
 | Aufnahme gespeichert | 2 × 60 ms | aus | |
 | Frage gesendet | 1 × 60 ms | blinkt bis zur Antwort | |
 | Fehler (keine Karte, Karte voll, kein WLAN bei Frage) | 1 × 400 ms | 3 × schnell | Fehlerton |

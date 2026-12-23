@@ -105,7 +105,8 @@ where
             plugin,
             started,
             paused,
-        } => draw_recording(&mut p, x, data, plugin, started, paused),
+            markers,
+        } => draw_recording(&mut p, x, data, plugin, started, paused, markers),
         Screen::Message(kind) => draw_message(&mut p, x, kind, data),
         Screen::Tasks { selected } => draw_tasks(&mut p, x, data, selected),
         Screen::Settings { selected } => draw_settings(&mut p, x, data, selected),
@@ -695,6 +696,7 @@ fn draw_recording<D>(
     plugin: usize,
     started: Time,
     paused: bool,
+    markers: usize,
 ) -> Res<D>
 where
     D: DrawTarget<Color = BinaryColor>,
@@ -723,6 +725,12 @@ where
     let y = FIELD_DOWN + 6 + height + 4;
     let w = p.ink(LEFT, y + 6, x.since, &F8)?;
     p.ink(LEFT + w + 6, y, fmt_time(started).as_str(), &F12)?;
+
+    if markers > 0 {
+        let mut s = TextBuf::<16>::new();
+        let _ = write!(s, "{markers} {}", x.tag_markers);
+        p.tag(KEY_REC_Y + 10, s.as_str())?;
+    }
 
     // Tonwelle als Bild für „läuft“, bei Pause eine flache Linie.
     for i in 0..15 {
@@ -916,6 +924,7 @@ where
     let selected = selected.min(len - 1);
     let page = page_text(x, selected, len, TASKS_PER_PAGE);
     draw_list_frame(p, x, x.menu_tasks, Some(page.as_str()), x.key_back)?;
+    p.tag(KEY_REC_Y - 6, x.tag_hold_done)?;
     let first = selected / TASKS_PER_PAGE * TASKS_PER_PAGE;
     for (slot, index) in (first..len.min(first + TASKS_PER_PAGE)).enumerate() {
         let y = row_y(slot, TASKS_PER_PAGE / 2, 2 * ROW_H);
@@ -1172,6 +1181,7 @@ mod tests {
                 plugin: 0,
                 started: Time::new(9, 0),
                 paused: false,
+                markers: 1,
             },
             Screen::Message(MessageKind::Saved),
             Screen::Tasks { selected: 0 },
@@ -1311,6 +1321,7 @@ mod tests {
             plugin: 0,
             started: Time::new(9, 0),
             paused: false,
+            markers: 0,
         };
         let screens = [
             Screen::Start,
