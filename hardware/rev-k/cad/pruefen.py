@@ -281,6 +281,13 @@ def dock_pruefen(druck, dock):
     m = [g.ins_dock(einbau[f"magnet_{i}"]).val().distance(dock_einbau[f"dockmagnet_{i}"][0][0]) for i in (0, 1)]
     melde(max(m) <= 1.6, f"Magnetpaare: Abstand {m[0]:.2f} und {m[1]:.2f} mm (höchstens 1,6)")
 
+    # USB-Stecker: Griff 12,4 x 6,5 x 25 mm (Obergrenze der USB-C-Spezifikation 12,35 x 6,5) auf dem ganzen Weg von außen
+    y = g.Y1 + g.AUFLAGE - 1.58
+    griff = koerper(g.ins_dock(g.rbox(17.5 - 6.2, 17.5 + 6.2, y - 3.25, y + 3.25, 30, 55, 1.0)))
+    v = sum(volumen(griff, dock[n]) for n in dock)
+    luft = g.BUCHT_Y - griff[0][1].ymax
+    melde(v < 0.01 and luft < 0, f"USB-Stecker: Griff frei ({v:.2f} mm³), ragt {-luft:.0f} mm in die Aussparung")
+
     # Stand: 1,6 N seitlich auf HOCH
     md = DICHTE["druck"] * sum(k.Volume() for t in dock.values() for k, _ in t) + 9.0
     md += DICHTE["stahl"] * sum(dock_einbau[f"stahl_{i}"][0][0].Volume() for i in (0, 1))

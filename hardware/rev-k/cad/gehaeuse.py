@@ -97,6 +97,7 @@ AUFLAGE = 5.8                                # dock/README.md: Gerät über Plat
 DOCK_HAUT = 0.6                              # [F] Wand über den Dockmagneten
 STAHL = (15.0, 67.0, 25.0)                   # [F] Flachstahl 25 x 15, zwei Stücke zu 67 mm
 STAHL_Y = 23.0                               # [F] Mitte der Stahlstücke
+BUCHT_X, BUCHT_Y, BUCHT_Z = 13.0, 46.0, 22.0  # [F] Aussparung hinten, damit der USB-Stecker erreichbar bleibt
 STAHL_X = 31.4                               # [F] Abstand der Stahlstücke von der Mitte
 
 
@@ -465,7 +466,7 @@ def dockplatine():
 
 
 PLATTE_LOECHER = [(17.5 + sx * 17, KONTAKT_Z + z) for sx in (-1, 1) for z in (22.0, -6.0)]
-BODEN_SCHRAUBEN = ((-11.5, -15.0), (46.5, -15.0), (2.0, 59.0), (33.0, 59.0))   # vorn neben der Platine, vor dem Stahl
+BODEN_SCHRAUBEN = ((-11.5, -15.0), (46.5, -15.0), (2.0, 39.0), (33.0, 39.0))   # vorn neben der Platine, vor dem Stahl
 FUSS_X = DOCK_B / 2 - 8.9
 FUESSE = tuple((17.5 + sx * FUSS_X, y) for y in (-9.0, 55.0) for sx in (-1, 1))
 
@@ -473,6 +474,11 @@ FUESSE = tuple((17.5 + sx * FUSS_X, y) for y in (-9.0, 55.0) for sx in (-1, 1))
 def kabelkanal(x, h, z0):
     y = Y1 + AUFLAGE - 1.58                               # Mitte der USB-Öffnung über der Platine
     return ins_dock(rbox(17.5 - x, 17.5 + x, y - h, y + h, z0, 80, 3.0, "Z"))
+
+
+def bucht(w=0.0):
+    """Aussparung in der Rückseite, rundum um w vergrößert."""
+    return box(17.5 - BUCHT_X - w, 17.5 + BUCHT_X + w, BUCHT_Y - w, 99, -1, BUCHT_Z + w)
 
 
 def dockschale():
@@ -485,6 +491,8 @@ def dockschale():
     zapfen = fuse(*(cyl(x, boden - 0.1, z, 3.0, AUFLAGE - 2.9, "Y") for x, z in PLATTE_LOECHER))
     d = d.union(ins_dock(zapfen))
     saeulen = fuse(*(cyl(x, y, 3.05, 3.2, 40) for x, y in BODEN_SCHRAUBEN))
+    w = DOCK_WAND
+    d = d.union(bucht(w).intersect(aussen).intersect(box(-99, 99, -99, 99, 3.05, 99)))
     platz = ins_dock(box(-4, 39, 0, 200, -7.9, 28))       # Raum der Platine
     d = d.union(saeulen.intersect(dock_form(1.0, DOCK_TOP - 1)).cut(platz))
 
@@ -496,6 +504,7 @@ def dockschale():
     weg += [cyl(x, Y1 + 1.2 if z < 9 else Y1 - 1, z, 0.8, 9, "Y") for x, z in PLATTE_LOECHER]
     d = cut(d, ins_dock(tasche), *(ins_dock(w) for w in weg), kabelkanal(6.8, 4.0, 28), *(cyl(x, y, 0, 1.25, 13) for x, y in BODEN_SCHRAUBEN))
     hinweis = "\u200a".join("USB-Kabel nur ohne Dock")    # gesperrt, damit die Stege zwischen den Buchstaben halten
+    d = cut(d, bucht())
     text = cq.Workplane("XY", origin=(17.5, -10.5, DOCK_TOP - 0.4)).text(hinweis, 4.6, 5, kind="bold")
     return fertig(cut(d, text))
 
@@ -510,7 +519,7 @@ def dockboden():
     return fertig(cut(b, *(cyl(x, y, -1, 1.6, 9) for x, y in BODEN_SCHRAUBEN),
                       *(cone((x, y, -0.01), (0, 0, 1), 3.1, 1.6, 1.6) for x, y in BODEN_SCHRAUBEN),
                       *(cyl(x, y, -1, 5.25, 1.8) for x, y in FUESSE),
-                      kabelkanal(6.8, 4.0, 28), box(10.7, 24.3, 34, DOCK_Y0 + DOCK_T + 14, -1, 9)))
+                      kabelkanal(6.8, 4.0, 28), box(10.7, 24.3, 34, 60, -1, 9), bucht(DOCK_WAND + 0.2)))
 
 
 def dockeinbau():
