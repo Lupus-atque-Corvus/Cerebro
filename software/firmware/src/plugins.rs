@@ -55,8 +55,11 @@ pub fn store(json: &str) -> Option<Loaded> {
     Manifest::parse(json)
         .inspect_err(|err| warn!("Manifest ungültig: {err:?}"))
         .ok()?;
-    std::fs::write(format!("{MOUNT_POINT}{ROOT}/manifest.json"), json)
-        .inspect_err(|err| warn!("Manifest nicht gespeichert: {err}"))
-        .ok()?;
+    crate::sd::replace(
+        &format!("{MOUNT_POINT}{ROOT}/manifest.json"),
+        json.as_bytes(),
+    )
+    .inspect_err(|err| warn!("Manifest nicht gespeichert: {err}"))
+    .ok()?;
     load()
 }

@@ -117,6 +117,17 @@ fn empty_or_broken_metadata_is_rebuilt() {
 }
 
 #[test]
+fn interrupted_replace_keeps_the_new_metadata() {
+    let card = Card::new("ersetzen");
+    card.broken_wav(AUDIO);
+    card.meta("einkauf", 2_000, SyncState::Confirmed);
+    fs::rename(card.path("json"), card.path("json.tmp")).unwrap();
+    assert_eq!(card.run(), 0);
+    assert_eq!(card.json()["plugin"], "einkauf");
+    assert_eq!(card.json()["sync"], "bestaetigt");
+}
+
+#[test]
 fn metadata_without_audio_does_not_wait_forever() {
     for audio in [None, Some(0), Some(44)] {
         let card = Card::new("leer");

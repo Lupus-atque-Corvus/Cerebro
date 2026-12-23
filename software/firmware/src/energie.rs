@@ -23,6 +23,8 @@ pub fn power_off(reason: &str, mode: PowerSwitch) -> ! {
 /// Board ohne Hand an PWR).
 pub fn power_off_with(reason: &str, mode: PowerSwitch, wake_after_s: Option<u64>) -> ! {
     warn!("Herunterfahren: {reason}");
+    // Netz- und Abhak-Thread schreiben noch fertig; danach bleibt die Karte gesperrt.
+    let _writing = crate::sd::write_lock();
     // SAFETY: Feste Pins; die LED bleibt im Deep-Sleep aus (HIGH gehalten). GPIO43 (VBUS)
     // ist Eingang und bleibt es.
     unsafe {
@@ -34,7 +36,14 @@ pub fn power_off_with(reason: &str, mode: PowerSwitch, wake_after_s: Option<u64>
     // Im Akkubetrieb endet hier die Versorgung, außer der Schieber steht auf EIN.
     FreeRtos::delay_ms(1000);
     // SAFETY: Liest nur den Pegel eines festen Eingangs.
-    let pressed = unsafe { sys::gpio_get_level(board::PWR) } == 0;
+    let is_pressed = || unsafe { sys::gpio_get_level(board::PWR) } == 0;
+    // Der Taster, der ausgeschaltet hat, weckte sonst sofort wieder. Höchstens 30 s.
+    let mut waited_ms = 0;
+    while mode == PowerSwitch::Button && is_pressed() && waited_ms < 30_000 {
+        FreeRtos::delay_ms(50);
+        waited_ms += 50;
+    }
+    let pressed = is_pressed();
     let button = wake_button(mode, pressed);
     let pin = match button {
         WakeButton::Power => board::PWR,

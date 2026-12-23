@@ -12,8 +12,9 @@ use embedded_graphics::prelude::Size;
 /// Zeichen je Atlaszeile, wie im Skript.
 const CHARS_PER_ROW: u32 = 16;
 
-/// Zuordnung Zeichen zu Atlasposition: U+0020 bis U+007E, U+00A0 bis U+00FF, U+2026.
-/// Unbekannte Zeichen erscheinen als „?“.
+/// Zuordnung Zeichen zu Atlasposition: U+0020 bis U+007E, U+00A0 bis U+00FF, U+2026, U+20AC.
+/// Typografische Anführungszeichen und Striche fehlen in den Schriften und erscheinen gerade,
+/// andere unbekannte Zeichen als „?“.
 struct Glyphs;
 
 impl GlyphMapping for Glyphs {
@@ -22,6 +23,10 @@ impl GlyphMapping for Glyphs {
             n @ 0x20..=0x7E => (n - 0x20) as usize,
             n @ 0xA0..=0xFF => (n - 0xA0) as usize + 95,
             0x2026 => 95 + 96,
+            0x20AC => 95 + 97,
+            0x2010..=0x2015 | 0x2212 => (b'-' - 0x20) as usize,
+            0x2018..=0x201B => (b'\'' - 0x20) as usize,
+            0x201C..=0x201F => (b'"' - 0x20) as usize,
             _ => (b'?' - 0x20) as usize,
         }
     }

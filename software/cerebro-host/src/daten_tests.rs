@@ -123,8 +123,15 @@ fn appointments_are_sorted_and_names_are_stable() {
         due: Some("2026-12-21".into()),
         recorded: String::new(),
     });
-    let texts: Vec<&str> = appointments(&e).iter().map(|a| a.text.as_str()).collect();
-    assert_eq!(texts, ["Früher", "Zahnarzt", "Ohne Datum"]);
+    let texts = |today| -> Vec<&str> {
+        appointments(&e, today)
+            .iter()
+            .map(|a| a.text.as_str())
+            .collect()
+    };
+    assert_eq!(texts("2026-12-21"), ["Früher", "Zahnarzt", "Ohne Datum"]);
+    // Vergangene fallen weg, sonst verdrängen sie in der Web-Ansicht die kommenden.
+    assert_eq!(texts("2026-12-22"), ["Zahnarzt", "Ohne Datum"]);
     assert_eq!(Kind::Task.name(), "aufgabe");
     assert_eq!(Kind::Appointment.name(), "termin");
     assert_eq!(Kind::Reminder.name(), "erinnerung");

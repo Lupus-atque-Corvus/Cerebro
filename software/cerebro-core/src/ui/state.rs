@@ -24,7 +24,8 @@ pub const SERVICE_MS: u64 = 11 * 60_000;
 /// dürfen Refreshs direkt aufeinander folgen (Auftrag Display, Entscheidungen).
 /// Schließt ein Bildschirm, der während aktiver Bedienung geöffnet wurde, von
 /// selbst (Menü-Timeout, Meldung), zählt das ebenfalls als Bedienung: Der
-/// Start-Bildschirm erscheint dann sofort und nicht erst nach 180 s.
+/// Start-Bildschirm erscheint dann sofort und nicht erst nach 180 s. Ebenso das Ende einer
+/// Aufnahme oder eines Dienstes, auf das jemand wartet.
 pub const ACTIVE_MS: u64 = 30_000;
 
 /// Einträge der Einstellungsseite.
@@ -312,6 +313,17 @@ const fn step(selected: usize, len: usize, down: bool) -> usize {
     }
 }
 
+/// Blättern mit HOCH oder RUNTER; schnelles zweimaliges Drücken blättert zwei Schritte.
+const fn steps(selected: usize, len: usize, gesture: Gesture) -> usize {
+    let down = matches!(gesture.button, Button::Down);
+    let next = step(selected, len, down);
+    if matches!(gesture.press, Press::Double) {
+        step(next, len, down)
+    } else {
+        next
+    }
+}
+
 impl Ui {
     /// Start-Bildschirm, keine Eingabe bisher.
     #[must_use]
@@ -368,6 +380,22 @@ impl Ui {
         }
     }
 
+    /// Meldung über das Ergebnis. Endet damit eine Aufnahme oder ein Dienst, zählt das als
+    /// Bedienung, auch lange nach der letzten Taste: Sonst zeigte das Display bis zu 180 s
+    /// „REC“, obwohl nichts mehr aufgenommen wird. Meldungen aus dem Hintergrund zählen nicht.
+    fn enter_result(&mut self, kind: MessageKind, now_ms: u64) {
+        let awaited = match self.screen {
+            Screen::Recording { .. } => true,
+            Screen::Message(kind) => kind.is_service(),
+            _ => false,
+        };
+        self.enter(Screen::Message(kind), now_ms);
+        if awaited {
+            self.last_activity_ms = Some(now_ms);
+            self.entered_active = true;
+        }
+    }
+
     /// Selbsttätige Rückkehr zum Start nach Menü-Timeout oder Meldung.
     fn close_to_start(&mut self, now_ms: u64) {
         if self.entered_active {
@@ -401,11 +429,11 @@ impl Ui {
                 Output::default()
             }
             Event::RecordingSaved => {
-                self.enter(Screen::Message(MessageKind::Saved), now_ms);
+                self.enter_result(MessageKind::Saved, now_ms);
                 Output::default()
             }
             Event::Failed(kind) => {
-                self.enter(Screen::Message(MessageKind::Error(kind)), now_ms);
+                self.enter_result(MessageKind::Error(kind), now_ms);
                 Output::default()
             }
             Event::ServiceEnded => {
@@ -455,7 +483,7 @@ impl Ui {
             }
             Screen::Tasks { selected } => match gesture.button {
                 Button::Up | Button::Down => {
-                    let next = step(selected, data.tasks.len(), gesture.button == Button::Down);
+                    let next = steps(selected, data.tasks.len(), gesture);
                     self.enter(Screen::Tasks { selected: next }, now_ms);
                     Output::click(None)
                 }
@@ -523,7 +551,7 @@ impl Ui {
         let selected = selected.min(len.saturating_sub(1));
         match (gesture.button, gesture.press) {
             (Button::Up | Button::Down, _) => {
-                let next = step(selected, len, gesture.button == Button::Down);
+                let next = steps(selected, len, gesture);
                 self.enter(Screen::Menu { selected: next }, now_ms);
                 Output::click(self.announce(next, data))
             }
@@ -580,7 +608,7 @@ impl Ui {
         let action = match (gesture.button, gesture.press) {
             (Button::Rec, Press::Short) => Some(Action::StopRecording),
             // Nur quittieren, was `recording::Session::mark` auch speichert.
-            (Button::Up, Press::Short) if !paused && markers < MAX_MARKERS => {
+            (Button::Up, Press::Short | Press::Double) if !paused && markers < MAX_MARKERS => {
                 self.enter(
                     Screen::Recording {
                         plugin,
@@ -621,7 +649,7 @@ impl Ui {
     ) -> Output {
         match gesture.button {
             Button::Up | Button::Down => {
-                let next = step(selected, SETTINGS_ITEMS, gesture.button == Button::Down);
+                let next = steps(selected, SETTINGS_ITEMS, gesture);
                 self.enter(Screen::Settings { selected: next }, now_ms);
                 Output::click(None)
             }
@@ -985,6 +1013,43 @@ mod tests {
         ui.handle(Event::Tick, 201_000 + MESSAGE_MS, &d);
         assert_eq!(ui.screen(), Screen::Start);
         assert!(ui.is_active(201_000 + MESSAGE_MS));
+    }
+
+    #[test]
+    fn end_of_recording_shows_at_once_long_after_the_last_key() {
+        let d = data(false);
+        let mut ui = Ui::new();
+        press(&mut ui, Button::Rec, 0);
+        let started = Event::RecordingStarted {
+            plugin: 0,
+            started: Time::new(9, 0),
+        };
+        ui.handle(started, 100, &d);
+        // Höchstdauer des Plugins nach 60 s: „Gesichert“ und danach der Start erscheinen sofort.
+        ui.handle(Event::RecordingSaved, 60_000, &d);
+        assert!(ui.is_active(60_000));
+        ui.handle(Event::Tick, 60_000 + MESSAGE_MS, &d);
+        assert_eq!(ui.screen(), Screen::Start);
+        assert!(ui.is_active(60_000 + MESSAGE_MS));
+    }
+
+    #[test]
+    fn double_press_counts_as_two_steps_and_one_marker() {
+        let d = data(false);
+        let mut ui = Ui::new();
+        let double = Event::Gesture(Gesture {
+            button: Button::Up,
+            press: Press::Double,
+        });
+        press(&mut ui, Button::Down, 0);
+        ui.handle(double, 1, &d);
+        assert_eq!(ui.screen(), Screen::Menu { selected: 7 });
+        let started = Event::RecordingStarted {
+            plugin: 0,
+            started: Time::new(9, 0),
+        };
+        ui.handle(started, 2, &d);
+        assert_eq!(ui.handle(double, 3, &d).action, Some(Action::SetMarker));
     }
 
     #[test]

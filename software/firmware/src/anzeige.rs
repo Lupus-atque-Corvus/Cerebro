@@ -28,6 +28,7 @@ use esp_idf_svc::sys::{self, EspError};
 use log::{error, info, warn};
 
 use crate::bus::{self, Bus};
+use crate::daten::Snapshot;
 use crate::epd_hw::{self, EpdPort, centi, read_temperature};
 
 /// Wartezeit nach einem Fehler, bevor der Task das Panel erneut anspricht.
@@ -102,8 +103,10 @@ pub struct Request {
 struct Shared {
     latest: Mutex<Option<Request>>,
     changed: Condvar,
-    /// Ein Refresh läuft gerade.
+    /// Ein Auftrag wird gerade bearbeitet, vielleicht mit einem Refresh.
     busy: AtomicBool,
+    /// Einträge, aus denen das Bild auf dem Panel entstand.
+    visible: Mutex<Option<Arc<Snapshot>>>,
 }
 
 /// Handle auf den Anzeige-Task.
@@ -136,6 +139,7 @@ impl Anzeige {
             latest: Mutex::new(None),
             changed: Condvar::new(),
             busy: AtomicBool::new(false),
+            visible: Mutex::new(None),
         });
         let task_shared = Arc::clone(&shared);
         std::thread::Builder::new()
@@ -149,7 +153,15 @@ impl Anzeige {
         Ok(Self { shared })
     }
 
-    /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
+    /// Ob das Panel schon den Stand `snap` zeigt. Vorher träfe eine Auswahl in der Liste
+    /// vielleicht einen anderen Eintrag, als der Nutzer sieht.
+    pub fn shows(&self, snap: &Arc<Snapshot>) -> bool {
+        self.shared
+            .visible
+            .lock()
+            .is_ok_and(|v| v.as_ref().is_some_and(|v| Arc::ptr_eq(v, snap)))
+    }
+
     /// Wartet, bis kein Refresh mehr läuft, höchstens `timeout`; danach nimmt der
     /// Task keine Aufträge mehr an. Vor dem Herunterfahren aufrufen.
     pub fn stop(&self, timeout: Duration) {
@@ -162,6 +174,7 @@ impl Anzeige {
         }
     }
 
+    /// Gibt den neuesten Auftrag ab und ersetzt einen noch nicht gezeigten.
     pub fn submit(&self, request: Request) {
         if let Ok(mut latest) = self.shared.latest.lock() {
             // Ein noch nicht gezeigter Auftrag aus der Bedienung behält „aktiv“, auch wenn
@@ -226,21 +239,27 @@ fn task(
     let start = Instant::now();
     let now_ms = || u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     // Der Planer kennt den Refresh vor dem Reset nicht: Erst warten, falls der zu kurz her ist.
-    let mut blocked_until_ms = remaining_idle_ms();
-    if blocked_until_ms > 0 {
+    // Wie sonst im Ruhezustand gilt das nicht, wenn jemand das Gerät bedient.
+    let idle_until_ms = remaining_idle_ms();
+    if idle_until_ms > 0 {
         warn!(
-            "Anzeige: letzter Refresh vor dem Reset, erstes Bild in {} s",
-            blocked_until_ms / 1000
+            "Anzeige: letzter Refresh vor dem Reset, erstes Bild in {} s oder bei Tastendruck",
+            idle_until_ms / 1000
         );
     }
+    // Nach einem Fehler des Panels, auch bei Bedienung.
+    let mut blocked_until_ms = 0;
 
     loop {
+        shared.busy.store(false, Ordering::SeqCst);
         let request = {
             let guard = shared.latest.lock().map_err(|_| poisoned())?;
             let mut guard = shared
                 .changed
                 .wait_while(guard, |latest| latest.is_none())
                 .map_err(|_| poisoned())?;
+            // Noch unter der Sperre: Zwischen Entnahme und Refresh sähe `stop` sonst „frei“.
+            shared.busy.store(true, Ordering::SeqCst);
             guard.take().ok_or_else(poisoned)?
         };
         let clock = bus::with(bus, crate::uhr::read);
@@ -250,13 +269,16 @@ fn task(
         // Fällt eine Lesung aus, bleibt das zuletzt gelesene Datum stehen, sonst änderte sich das Bild.
         let today = clock.map(|dt| dt.date).or(last_today);
         last_today = today;
-        let mut frame = frame_for(&request, stand, today);
+        let snap = crate::daten::snapshot();
+        let time = clock.map(|dt| dt.time).or(stand);
+        let mut frame = frame_for(&request, &snap, stand, today, time);
         let active = request.active;
         let now = now_ms();
-        if now < blocked_until_ms {
+        if now < blocked_until_ms || (!active && now < idle_until_ms) {
             continue;
         }
-        let temp = bus::with(bus, read_temperature);
+        // Ein einzelner Lesefehler soll das Bild nicht kosten.
+        let temp = (0..3).find_map(|_| bus::with(bus, read_temperature));
         panel.set_temperature(temp);
         let mut plan = planner.plan(&frame, now, active, panel.capabilities());
         // Ändert sich der Inhalt, wird er mit der aktuellen Zeit gezeigt.
@@ -266,11 +288,16 @@ fn task(
             clock.map(|dt| dt.time).or(stand)
         };
         if new_stand != stand {
-            frame = frame_for(&request, new_stand, today);
+            frame = frame_for(&request, &snap, new_stand, today, time);
             plan = planner.plan(&frame, now, active, panel.capabilities());
         }
         let area = match plan {
-            Plan::Wait => continue,
+            Plan::Wait => {
+                if planner.shows(&frame) {
+                    set_visible(shared, snap);
+                }
+                continue;
+            }
             Plan::Full => None,
             Plan::Partial(area) => Some(area),
         };
@@ -280,11 +307,9 @@ fn task(
             temp.map_or("?".to_owned(), centi)
         );
         let t0 = Instant::now();
-        shared.busy.store(true, Ordering::SeqCst);
-        let shown = panel.show(&frame, area);
-        shared.busy.store(false, Ordering::SeqCst);
-        match shown {
+        match panel.show(&frame, area) {
             Ok(()) => {
+                set_visible(shared, snap);
                 planner.mark_shown(&frame, plan, now_ms());
                 stand = new_stand;
                 remember_refresh();
@@ -302,10 +327,17 @@ fn task(
                     "Anzeige: Refresh fehlgeschlagen ({err}), nächster Versuch in {} s",
                     RETRY_AFTER.as_secs()
                 );
+                planner.forget();
                 blocked_until_ms =
                     now_ms() + u64::try_from(RETRY_AFTER.as_millis()).unwrap_or(u64::MAX);
             }
         }
+    }
+}
+
+fn set_visible(shared: &Shared, snap: Arc<Snapshot>) {
+    if let Ok(mut visible) = shared.visible.lock() {
+        *visible = Some(snap);
     }
 }
 
@@ -375,14 +407,21 @@ fn remaining_idle_ms() -> u64 {
     IDLE_MIN_INTERVAL_MS.saturating_sub(elapsed_ms)
 }
 
-fn frame_for(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
+/// `stand` steht in der Fußzeile, `now` entscheidet, welcher Eintrag der nächste ist.
+fn frame_for(
+    request: &Request,
+    snap: &Snapshot,
+    stand: Option<Time>,
+    today: Option<Date>,
+    now: Option<Time>,
+) -> Framebuffer {
     if request.content == Content::Image {
         match load_image(request.rotate_180) {
             Ok(frame) => return frame,
             Err(err) => warn!("Anzeige: Bild nicht lesbar ({err}), zeige Statusseite"),
         }
     }
-    screen_frame(request, stand, today)
+    screen_frame(request, snap, stand, today, now)
 }
 
 fn load_image(rotate_180: bool) -> Result<Framebuffer, String> {
@@ -432,7 +471,13 @@ pub const fn blank_header() -> Header {
     }
 }
 
-fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> Framebuffer {
+fn screen_frame(
+    request: &Request,
+    snap: &Snapshot,
+    stand: Option<Time>,
+    today: Option<Date>,
+    now: Option<Time>,
+) -> Framebuffer {
     let header = Header {
         battery_percent: request.battery_percent,
         // shortcut: WLAN ist nur kurz zum Senden an; ein Symbol dafür kostete je zwei Refreshs.
@@ -440,8 +485,7 @@ fn screen_frame(request: &Request, stand: Option<Time>, today: Option<Date>) -> 
         pending: request.pending,
         stand,
     };
-    let snap = crate::daten::snapshot();
-    let view = crate::daten::view(&snap, today, stand);
+    let view = crate::daten::view(snap, today, now);
     let data = ui_data(request, &view, header, today);
     let mut frame = Framebuffer::new(data.settings.rotate_180);
     // Der Framebuffer meldet keine Zeichenfehler (Infallible).

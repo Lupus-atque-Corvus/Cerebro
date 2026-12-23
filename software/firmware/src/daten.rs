@@ -86,9 +86,9 @@ impl Snapshot {
         open_tasks(&self.entries, &self.done)
     }
 
-    /// Alle Termine, nach Fälligkeit.
-    pub fn appointments(&self) -> Vec<&Entry> {
-        appointments(&self.entries)
+    /// Termine ab `today` (`JJJJ-MM-TT`), nach Fälligkeit.
+    pub fn appointments(&self, today: &str) -> Vec<&Entry> {
+        appointments(&self.entries, today)
     }
 
     /// Einträge einer Aufnahme, in der Reihenfolge der Einordnung.
@@ -154,16 +154,15 @@ pub fn view<'a>(snap: &'a Snapshot, today: Option<Date>, now: Option<Time>) -> V
             d.year, d.month, d.day, t.hour, t.minute
         );
         let e = next_item(&snap.entries, &snap.done, &now)?;
+        let due = e.due.as_deref().and_then(due_parts);
         Some(NextItem {
             kind: if e.kind == Kind::Appointment {
                 NextKind::Appointment
             } else {
                 NextKind::Task
             },
-            time: e
-                .due
-                .as_deref()
-                .and_then(due_parts)
+            date: due.map(|((y, m, d), _)| Date::new(y, m, d)),
+            time: due
                 .and_then(|(_, t)| t)
                 .map(|(h, m)| Time { hour: h, minute: m }),
             text: &e.text,
@@ -188,12 +187,14 @@ pub fn mark_done(id: &str) -> std::io::Result<()> {
     if snap.done.contains(id) {
         return Ok(());
     }
+    let writing = crate::sd::write_lock();
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(format!("{}/erledigt.txt", root()))?;
     writeln!(file, "{id}")?;
     file.sync_all()?;
+    drop(writing);
     let mut done = snap.done.clone();
     done.insert(id.to_owned());
     let next = Arc::new(Snapshot {

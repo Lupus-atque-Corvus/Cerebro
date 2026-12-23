@@ -127,28 +127,35 @@ pub fn open_tasks<'a>(entries: &'a [Entry], done: &HashSet<String>) -> Vec<&'a E
         .iter()
         .filter(|e| e.can_be_done() && !done.contains(&e.id))
         .collect();
-    out.sort_by(|a, b| match (&a.due, &b.due) {
-        (Some(x), Some(y)) => x.cmp(y).then_with(|| a.id.cmp(&b.id)),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => b.recorded.cmp(&a.recorded).then_with(|| a.id.cmp(&b.id)),
-    });
+    sort_by_due(&mut out);
     out
 }
 
-/// Termine nach Fälligkeit, die ohne Fälligkeit zuletzt (neueste Aufnahme zuerst).
-pub fn appointments(entries: &[Entry]) -> Vec<&Entry> {
+/// Termine ab `today` (`JJJJ-MM-TT`) nach Fälligkeit, die ohne Fälligkeit zuletzt (neueste
+/// Aufnahme zuerst).
+pub fn appointments<'a>(entries: &'a [Entry], today: &str) -> Vec<&'a Entry> {
     let mut out: Vec<&Entry> = entries
         .iter()
         .filter(|e| e.kind == Kind::Appointment)
+        .filter(|e| {
+            e.due
+                .as_deref()
+                .is_none_or(|d| d.get(..10).unwrap_or(d) >= today)
+        })
         .collect();
-    out.sort_by(|a, b| match (&a.due, &b.due) {
+    sort_by_due(&mut out);
+    out
+}
+
+fn sort_by_due(out: &mut [&Entry]) {
+    // Nicht `sort_by`: Das legt ab 21 Einträgen 4 KB auf den Stapel (Haupttask: 8 KB). Die
+    // Kennung macht die Reihenfolge eindeutig.
+    out.sort_unstable_by(|a, b| match (&a.due, &b.due) {
         (Some(x), Some(y)) => x.cmp(y).then_with(|| a.id.cmp(&b.id)),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => b.recorded.cmp(&a.recorded).then_with(|| a.id.cmp(&b.id)),
     });
-    out
 }
 
 /// Ausschnitt um die erste Fundstelle von `needle` in `text` (ohne Beachtung der Groß- und

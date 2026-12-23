@@ -197,6 +197,14 @@ impl Default for Session {
     }
 }
 
+/// Stelle der Probe, die bei `at_ms` aufgenommen wurde, in einem Block aus `len` Proben, dessen
+/// letzte Probe bei `end_ms` ankam.
+#[must_use]
+pub fn block_offset(at_ms: u32, end_ms: u32, len: usize) -> usize {
+    let after = u64::from(end_ms.saturating_sub(at_ms)) * u64::from(SAMPLE_RATE) / 1000;
+    len.saturating_sub(usize::try_from(after).unwrap_or(usize::MAX))
+}
+
 impl Session {
     /// Neue Aufnahme ab Zeitpunkt 0.
     #[must_use]
@@ -226,23 +234,22 @@ impl Session {
     }
 
     /// Pause umschalten bei `at_ms`: beginnt eine Pause oder beendet die laufende.
-    /// `false`, wenn nichts geändert wurde (Ende der Aufnahme, Pausenspeicher voll).
+    /// `false` nach dem Ende der Aufnahme. Ist der Speicher voll, wird trotzdem pausiert (die
+    /// Anzeige zeigt es so), nur steht die Pause dann nicht in den Metadaten.
     pub fn toggle_pause(&mut self, at_ms: u32) -> bool {
         if self.ended_ms.is_some() {
             return false;
         }
         match self.paused_since.take() {
             Some(from) => {
-                self.pauses[self.pause_count] = (from, at_ms.max(from));
-                self.pause_count += 1;
-                true
+                if self.pause_count < MAX_PAUSES {
+                    self.pauses[self.pause_count] = (from, at_ms.max(from));
+                    self.pause_count += 1;
+                }
             }
-            None if self.pause_count < MAX_PAUSES => {
-                self.paused_since = Some(at_ms);
-                true
-            }
-            None => false,
+            None => self.paused_since = Some(at_ms),
         }
+        true
     }
 
     /// Beendet die Aufnahme bei `at_ms`; eine laufende Pause endet damit auch.
@@ -511,8 +518,23 @@ mod tests {
             assert!(s.toggle_pause(t));
             assert!(s.toggle_pause(t + 5));
         }
-        assert!(!s.toggle_pause(10_000), "Pausenspeicher voll");
+        // Speicher voll: trotzdem Pause, sonst liefe der Ton hinter der Anzeige „PAUSE“ weiter.
+        assert!(s.toggle_pause(10_000));
+        assert!(s.is_paused());
+        assert!(s.toggle_pause(10_005));
         assert!(!s.is_paused());
+        assert_eq!(s.pauses().len(), MAX_PAUSES);
+    }
+
+    #[test]
+    fn command_time_maps_into_the_block() {
+        // Block mit 8192 Proben (512 ms), endet bei 1000 ms.
+        assert_eq!(block_offset(1_000, 1_000, 8_192), 8_192);
+        assert_eq!(block_offset(900, 1_000, 8_192), 8_192 - 1_600);
+        assert_eq!(block_offset(488, 1_000, 8_192), 0);
+        // Vor dem Block (schon geschrieben) und danach (Uhren weichen ab): an den Rand.
+        assert_eq!(block_offset(0, 1_000, 8_192), 0);
+        assert_eq!(block_offset(1_200, 1_000, 8_192), 8_192);
     }
 
     #[test]

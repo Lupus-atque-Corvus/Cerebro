@@ -41,8 +41,9 @@ const N7: usize = 17;
 const N8: usize = 15;
 const N12: usize = 10;
 
-/// Beginn der sichtbaren Fläche unter der Geräteoberkante und Pixelhöhe, in µm
-/// (Rev K, Variante C).
+/// Beginn der sichtbaren Fläche unter der Geräteoberkante und Pixelhöhe, in µm. Stand der
+/// Bauraumstudie; am gezeichneten Gehäuse sind es 17,7 mm und die Tasten liegen bei 18,5, 31,8
+/// und 55,9 mm. Der Versatz ist höchstens 1,4 mm, die Hinweise bleiben innerhalb der Kappen.
 const VISIBLE_TOP_UM: i32 = 15_500;
 const PIXEL_UM: i32 = 226;
 
@@ -604,13 +605,26 @@ where
     let mut label = TextBuf::<40>::new();
     let text = match data.next {
         Some(next) => {
-            label.push_str(match next.kind {
+            let kind = match next.kind {
                 NextKind::Task => x.tag_task,
                 NextKind::Appointment => x.tag_appointment,
-            });
-            if let Some(time) = next.time {
-                let _ = write!(label, " {}", fmt_time(time).as_str());
-            }
+            };
+            let day = next.date.filter(|d| data.today != Some(*d));
+            // Für Art und Tag zusammen ist neben dem Tastenhinweis kein Platz.
+            let _ = match (day, next.time) {
+                (Some(d), Some(t)) => {
+                    write!(
+                        label,
+                        "{:02}.{:02}. {}",
+                        d.day,
+                        d.month,
+                        fmt_time(t).as_str()
+                    )
+                }
+                (Some(d), None) => write!(label, "{:02}.{:02}.", d.day, d.month),
+                (None, Some(t)) => write!(label, "{kind} {}", fmt_time(t).as_str()),
+                (None, None) => label.write_str(kind),
+            };
             next.text
         }
         None => {
@@ -719,7 +733,7 @@ where
         p.text(54, 24, x.rec, &F16, PAPER, true)?;
     }
 
-    let name = data.plugins.get(plugin).map_or("?", |pl| pl.name);
+    let name = data.plugins.get(plugin).map_or(x.key_record, |pl| pl.name);
     let height = p.heading(name, FIELD_DOWN + 6, 3, false)?;
     // Uhrzeit groß, das Wort davor auf derselben Grundlinie.
     let y = FIELD_DOWN + 6 + height + 4;
@@ -1099,6 +1113,7 @@ mod tests {
             today: Some(Date::new(2026, 12, 12)),
             next: Some(NextItem {
                 kind: NextKind::Appointment,
+                date: Some(Date::new(2026, 12, 12)),
                 time: Some(Time::new(14, 30)),
                 text: "Zahnarzt",
             }),
@@ -1294,6 +1309,7 @@ mod tests {
                     Wort Wort Wort Wort Wort Wort Wort Wort Wort Wort Wort Wort Wort Wort";
         data.next = Some(NextItem {
             kind: NextKind::Task,
+            date: None,
             time: None,
             text: long,
         });
@@ -1372,7 +1388,12 @@ mod tests {
         assert_ne!(m.index('…'), m.index('?'));
         assert_ne!(m.index('°'), m.index('?'));
         assert_ne!(m.index('·'), m.index('?'));
-        assert_eq!(m.index('€'), m.index('?'));
         assert_eq!(m.index('…'), 191);
+        assert_eq!(m.index('€'), 192);
+        // Typografische Zeichen aus KI-Texten erscheinen einfach statt als „?“.
+        assert_eq!(m.index('„'), m.index('"'));
+        assert_eq!(m.index('’'), m.index('\''));
+        assert_eq!(m.index('–'), m.index('-'));
+        assert_eq!(m.index('中'), m.index('?'));
     }
 }

@@ -8,7 +8,7 @@ Optional anderes Verzeichnis als Argument. Die Ausgabe ist reproduzierbar (bytew
 Atlas: 16 Zeichen je Zeile, Zelle = Schriftzelle (FONTBOUNDINGBOX), Zeilen auf ganze Bytes
 aufgefüllt, höchstwertiges Bit links, 1 = Tinte. Reihenfolge der Zeichen (muss zu
 `GLYPHS` in software/cerebro-core/src/ui/fonts.rs passen): U+0020 bis U+007E,
-U+00A0 bis U+00FF, U+2026 (…). Die Platzierung im Feld entspricht dem Referenzrenderer
+U+00A0 bis U+00FF, U+2026 (…), U+20AC (€). Die Platzierung im Feld entspricht dem Referenzrenderer
 des Entwurfs (Glyph an gx - bx, Oberkante asc - (gy + gh)).
 """
 import re
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 CHARS_PER_ROW = 16
-CODEPOINTS = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + [0x2026]
+CODEPOINTS = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100)) + [0x2026, 0x20AC]
 FONTS = ["fixed-6x10", "fixed-7x13", "spleen-8x16", "spleen-12x24", "spleen-16x32"]
 
 
