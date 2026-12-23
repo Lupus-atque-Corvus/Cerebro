@@ -218,7 +218,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 - Magnete und Motor sind im Gehäuse gelöst: 0,85 mm Wand vor dem Magneten, 15,3 mm bis zum Motor [R].
 - Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
 - Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
-- Lautsprecher: gemessen 14,45 × 10,49 mm (23.12.2026), das passt in den Platzhalter von 15 × 11 × 3,5 mm. Dicke und Typ sind offen.
+- Lautsprecher: gemessen 14,45 × 10,49 × 4,27 mm (23.12.2026), Typ unbekannt. Sein Metallgehäuse liegt über Bauteilen der Hauptplatine: Isolierfolie (Kapton) dazwischen.
 
 ## 8. Messlisten
 
@@ -241,15 +241,15 @@ Mit Strom:
 
 ### Vor dem ersten Druck
 
-**Kein Maß im Gehäusemodell ist nachgemessen.** Weicht ein Wert ab, den Parameter in `cad/gehaeuse.py` oder `cad/bauraum.py` ändern und `pruefen.py` neu laufen lassen.
+**Nachgemessen sind nur der Lautsprecher und die Höhe an J6.** Weicht ein Wert ab, den Parameter in `cad/gehaeuse.py` oder `cad/bauraum.py` ändern und `pruefen.py` neu laufen lassen.
 
 | Nr. | Messen | Modell | Parameter |
 |---|---|---|---|
-| 1 | Lautsprecher: Dicke | 15 × 11 × 3,5 mm; gemessen 14,45 × 10,49 mm, **Dicke offen** | `LAUTSPRECHER` |
+| 1 | Bauteile unter dem Lautsprecher (x 5 bis 20, y 5 bis 16): höchstes Teil | unter dem Lautsprecher sind 1,7 mm frei. Der STEP von Waveshare enthält die kleinen Teile nicht | `LAUTSPRECHER_POS` |
 | 2 | Zelle mit Schutzplatine, Lage der Kabel | 37,5 × 31 × 8,5 mm | `ZELLE`, dazu `cell` in `bauraum.py` |
 | 3 | Panel: Breite, Höhe, Dicke, Länge und Faltung der Flexleitung, Einstecktiefe in J10 | 14,4 mm lang [D], Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius. Spitze im ungünstigsten Fall 0,4 mm auf den Kontakten [R] | `PANEL_Y0` in `bauraum.py`, `FLEX_L`, `FLEX_R` |
 | 4 | Hauptplatine: Höhe aller Teile auf der Displayseite und an der Unterkante | Träger liegt dort an | `traeger()` |
-| 5 | J6: Höhe des gesteckten Steckers, Richtung der Litzen | nicht im Modell. Litzen gehen nach oben heraus und knicken zur Seite (Foto 23.12.2026), ebenso an J2. Über beiden Buchsen sind 1,2 mm frei; reicht das nicht, Taschen in den Deckel | `deckel()` |
+| 5 | J6 und J2 mit gestecktem Kabel: genaue Höhe | J6 rund 6,0 mm (gemessen 23.12.2026), J2 gleich angenommen. Bis zum Deckel bleiben 0,75 mm | `BOARD` in `bauraum.py` |
 | 6 | Schallöffnung des Mikrofons | x 26,3, Oberseite des Teils „MIC“. Quelle: STEP von Waveshare, nicht im Repository | `MIKRO` |
 | 7 | Löcher der Hauptplatine: Lage und Durchmesser | 4 × 2,1 mm | `LOECHER` |
 | 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | Stößel x 36,5; Hebel y −5,1 und x 28,1; LED y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |

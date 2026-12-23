@@ -23,9 +23,9 @@ from bauraum import BOARD, box
 HERE = Path(__file__).parent
 V = next(v for v in br.VARIANTS if v.key == "c_kabel")
 
-# --- Zukaufteile, NICHT NACHGEMESSEN ---
-LAUTSPRECHER = (15.0, 11.0, 3.5)             # [A] nur Platzhalter, Typ unbekannt: erst messen, dann drucken
-LAUTSPRECHER_POS = (12.5, 10.5, 5.4)         # [F] Mitte x, Mitte y, Rückseite z (Fenster der Zusatzplatine)
+# --- Zukaufteile, nur der Lautsprecher ist nachgemessen ---
+LAUTSPRECHER = (14.45, 10.49, 4.27)          # gemessen 23.12.2026
+LAUTSPRECHER_POS = (12.5, 10.5, 6.0)         # [F] Mitte x, Mitte y, Rückseite z (Fenster der Zusatzplatine)
 ZELLE = (31.0, 37.5, 8.5)                    # [A] Ampul 803035 mit Schutzplatine: Breite, Höhe, Dicke
 QUELLEN = br.SWELL                           # [A] 10 % Quellreserve in der Dicke
 LRA = (4.35, 12.0, 4.0)                      # [D] VLV041235L: 3,5 mit Schaum und Klebeband, Länge, Breite
