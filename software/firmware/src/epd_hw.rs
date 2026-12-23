@@ -7,8 +7,8 @@ use cerebro_core::shtc3;
 use cerebro_epd::{FRAME_BYTES, Port};
 use esp_idf_svc::hal::delay::FreeRtos;
 use esp_idf_svc::hal::gpio::{
-    AnyIOPin, AnyOutputPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio47, Gpio48,
-    Input, Output, Pin, PinDriver, Pull,
+    AnyIOPin, AnyOutputPin, Gpio6, Gpio8, Gpio9, Gpio10, Gpio11, Gpio12, Gpio13, Gpio42, Gpio47,
+    Gpio48, Input, Output, Pin, PinDriver, Pull,
 };
 use esp_idf_svc::hal::i2c::{I2C0, I2cDriver};
 use esp_idf_svc::hal::spi::config::{Config as SpiConfig, DriverConfig};
@@ -185,9 +185,9 @@ pub fn open(
     spi2: SPI2<'static>,
     i2c0: I2C0<'static>,
     epd: EpdPins,
-    i2c: (Gpio47<'static>, Gpio48<'static>),
+    i2c: (Gpio47<'static>, Gpio48<'static>, Gpio42<'static>),
 ) -> Result<Hw, EspError> {
     let port = open_port(spi2, epd)?;
-    let i2c = crate::bus::open_driver(i2c0, i2c.0, i2c.1)?;
+    let i2c = crate::bus::open_driver(i2c0, i2c.0, i2c.1, i2c.2)?;
     Ok(Hw { port, i2c })
 }

@@ -55,12 +55,15 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 ## Hardware-Regeln, die die Firmware einhalten muss
 
 - **GPIO17 sofort nach dem Start auf HIGH** und im Deep-Sleep halten. Sonst schaltet das Board im Akkubetrieb ab.
-- **Konsole nur über USB-Serial-JTAG** (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`). GPIO43 und GPIO44 sind UART0 und sind mit LED und Motor belegt.
+- **Konsole nur über USB-Serial-JTAG** (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y`). GPIO43 und GPIO44 sind UART0 und sind mit VBUS-Erkennung und LED belegt.
 - **Flash und PSRAM** (ESP32-S3-PICO-1-N8R8, PSRAM an GPIO33 bis 37): Einstellungen aus der `sdkconfig.defaults` der Waveshare-ESP-IDF-Beispiele übernehmen, nicht raten.
 - **E-Paper**: Refresh erst nach BUSY frei, nach jedem Refresh Panel in den Sleep-Modus, Betrieb nur zwischen 0 und 40 °C. Im Ruhezustand höchstens ein Refresh je 180 s, mindestens einer in 24 h. Während aktiver Bedienung (Menü offen, Bildschirmwechsel per Taste, dazu die selbsttätige Rückkehr zum Start danach) dürfen Refreshs direkt aufeinander folgen (Entscheidung Traum 11.12.2026, Einzelheiten Spezifikation 2.3). Jeden Refresh in NVS mitzählen. Oberfläche nur Schwarz und Weiß. Verbaut ist das Panel GDEM0154F61H mit Controller SSD2681 (Aufdruck „F61H“, bestätigt 12.12.2026), nicht der JD79660 aus dem Waveshare-Datenblatt: JD79660-spezifische Befehle und Sequenzen nicht ungeprüft senden, jeden Befehl gegen das SSD2681-Datenblatt prüfen. Nie OTP- oder MTP-Befehle senden (SSD2681: 0x90, 0x91, 0xA2; vollständige Liste in `docs/software/display-ssd2681.md`); vor dem ersten Refresh mit eigener LUT Traums OK abwarten (Auftrag Display).
-- **Motor nie während einer Aufnahme.** Vibration koppelt ins Mikrofon ein.
+- **Motor nie während einer Aufnahme.** Vibration koppelt ins Mikrofon ein. Erzwungen in `cerebro_core::haptics`, nicht nur beim Aufrufer.
 - **Status-LED leuchtet während jeder Aufnahme**, nicht abschaltbar (§ 201 StGB).
-- **Motor nur über den MOSFET**, GPIO44 treibt das Gate. Nach jedem Reset liegt GPIO44 bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Der Gate-Pulldown von 4,7 kΩ (seit 12.12.2026, vorher 100 kΩ) hält das Gate dabei bei etwa 0,31 V, der Motor bleibt aus. Die Firmware setzt GPIO44 trotzdem als Erstes LOW und hält ihn im Deep-Sleep LOW ohne Pull-up (sonst rund 66 µA Ruhestrom). Auf Boards mit 100 kΩ läuft der Motor bis zum Firmware-Start mit.
+- **Motor nur über den DRV2605L** (I²C 0x5A) auf der Zusatzplatine Rev K. Nie Register 0x1E schreiben: Bit 0 brennt die Einstellungen unumkehrbar in den Chip (OTP). Kalibrieren nur auf Befehl (`haptik kalibrieren`), nicht beim Start.
+- **GPIO44 (Status-LED, aktiv LOW)** direkt nach GPIO17 auf HIGH, Pull-up bleibt an; im Deep-Sleep HIGH halten.
+- **GPIO43 (VBUS-Erkennung) nie als Ausgang treiben**, kein Pull-up: Der Pin hängt an einem Spannungsteiler.
+- **Weckimpuls des Docks:** Erscheint VBUS, geht GPIO2 kurz auf LOW. RUNTER immer über `cerebro_core::dock` auswerten.
 - **Pins ohne angeschlossene Teile** (unmodifiziertes Board) trotzdem konfigurieren. Die Firmware muss auf dem Board ohne Zusatzelektronik und nach dem Umbau ohne Codeänderung laufen, siehe Spezifikation Abschnitt 4.
 - **GPIO3** ist Strapping-Pin und teilt sich die Leitung mit der grünen Onboard-LED. F0 hat gemessen: beim Firmware-Start (rund 3,6 s nach dem Reset, interner Pull-up aktiv) und im Betrieb HIGH. Den Pegel im Moment des Resets (Strapping) belegt das nicht. Verhalten beim Drücken erst mit eingelötetem REC-Taster prüfbar.
 
@@ -69,9 +72,9 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | GPIO | Funktion | Hinweis |
 |---|---|---|
 | 0 | BOOT | Ersatz-REC auf dem unmodifizierten Board |
-| 1 | Taste HOCH | Pull-up, aktiv LOW, weckt aus Deep-Sleep |
-| 2 | Taste RUNTER | Pull-up, aktiv LOW, weckt aus Deep-Sleep |
-| 3 | Taste REC | Pull-up, aktiv LOW, weckt aus Deep-Sleep; Strapping-Pin, grüne Onboard-LED |
+| 1 | Taste HOCH | Zusatzplatine, Pull-up, aktiv LOW, weckt aus Deep-Sleep |
+| 2 | Taste RUNTER | Zusatzplatine, Pull-up, aktiv LOW, weckt aus Deep-Sleep; dazu Weckimpuls des Docks (0,12 bis 0,20 s LOW, gerechnet) |
+| 3 | Taste REC | Zusatzplatine, Pull-up, aktiv LOW, weckt aus Deep-Sleep; Strapping-Pin, grüne Onboard-LED |
 | 4 | Akkuspannung | Teiler 200 kΩ / 200 kΩ |
 | 5 | RTC-Interrupt | PCF85063 |
 | 6 | E-Paper Power-Enable | LOW = Panel an (am Board bestätigt 17.12.2026) |
@@ -86,16 +89,16 @@ Die Firmware ist nicht Teil des Workspace in `software/`; die Workspace-Befehle 
 | 15 | I²S SCLK | |
 | 16 | I²S ASDOUT | Mikrofondaten vom Codec |
 | 17 | Power-Hold | sofort HIGH |
-| 18 | PWR-Taster / Schieber | gedrückt = LOW (gemessen in F0); am unmodifizierten Board im Modus `taster` zugleich RUNTER (F1) |
+| 18 | PWR-Taster / Schieber | gedrückt = LOW (gemessen in F0); am unmodifizierten Board im Modus `taster` zugleich RUNTER (F1); Rev K: Schieber an Key2 Pin 2, Modus `schieber` |
 | 19, 20 | USB D−/D+ | Flashen, Konsole |
 | 33 bis 37 | PSRAM | nicht benutzen |
 | 38 | I²S LRCK | |
 | 39, 40, 41 | microSD CLK, D0, CMD | SDMMC 1-Bit, kein SPI-Modus |
-| 42 | Audio-Versorgung | LOW = an (Waveshare `Audio_PWR_PIN`); erst damit liefert das Mikrofon Signal, am Board bestätigt 18.12.2026. Der ES8311 antwortet auf I²C auch ohne |
-| 43 | Status-LED | aktiv LOW |
-| 44 | Motor-Gate (AO3400A) | PWM über LEDC |
+| 42 | Audio-Versorgung | LOW = an (Waveshare `Audio_PWR_PIN`); erst damit liefert das Mikrofon Signal, am Board bestätigt 18.12.2026. Vor dem ersten I²C-Zugriff und vor dem Einhängen der Karte einschalten: Bis dahin hält der Audioteil SDA und SCL auf LOW, und beim Einschalten fällt eine schon eingehängte Karte aus (am Board gemessen 23.12.2026) |
+| 43 | VBUS-Erkennung | nur Eingang, kein Pull-up; HIGH = Strom am Dock oder USB; Teiler 100 kΩ / 180 kΩ |
+| 44 | Status-LED | aktiv LOW, 330 Ω nach 3V3, Pull-up |
 | 45 | I²S DSDIN | Wiedergabedaten zum Codec |
 | 46 | Verstärker | HIGH = an (Waveshare `pa: 46`) |
-| 47, 48 | I²C SDA, SCL | ES8311 0x18, PCF85063 0x51, SHTC3 0x70 |
+| 47, 48 | I²C SDA, SCL | ES8311 0x18, PCF85063 0x51, SHTC3 0x70, DRV2605L 0x5A (Zusatzplatine) |
 
-Quelle: Schaltplan des S/W-Boards (`hardware/basis-board/README.md`), Zusatzelektronik aus Rev H (`archiv/hardware-rev-h/rev-h/README.md`). Pin 1 von J1 ist am Board noch nicht bestätigt.
+Quelle: Schaltplan des S/W-Boards (`hardware/basis-board/README.md`), Zusatzplatine aus Rev K (`hardware/rev-k/README.md`, Abschnitt 4). Pin 1 von J1 ist am Board noch nicht bestätigt.

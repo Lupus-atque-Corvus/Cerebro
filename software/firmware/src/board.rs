@@ -1,5 +1,5 @@
-//! Pinbelegung des Waveshare ESP32-S3-ePaper-1.54G mit der Zusatzelektronik
-//! aus Hardware Rev H (CLAUDE.md, `archiv/hardware-rev-h/rev-h/README.md`).
+//! Pinbelegung des Waveshare ESP32-S3-ePaper-1.54G mit der Zusatzplatine
+//! aus Hardware Rev K (CLAUDE.md, `hardware/rev-k/README.md` Abschnitt 4).
 //!
 //! Nur die Pins, die F0 benutzt; die übrigen kommen mit ihren Meilensteinen.
 //! `main.rs` prüft beim Start, dass jeder Treiber am hier genannten Pin hängt.
@@ -12,7 +12,8 @@ pub const BOOT: gpio_num_t = 0;
 /// Taste HOCH an J1 Pin 1, interner Pull-up, aktiv LOW.
 pub const UP: gpio_num_t = 1;
 
-/// Taste RUNTER an J1 Pin 3, interner Pull-up, aktiv LOW.
+/// Taste RUNTER an J1 Pin 3, interner Pull-up, aktiv LOW. Erscheint VBUS, zieht die
+/// Zusatzplatine den Pin kurz auf LOW (`cerebro_core::dock`).
 pub const DOWN: gpio_num_t = 2;
 
 /// Taste REC an J1 Pin 5, interner Pull-up, aktiv LOW.
@@ -25,14 +26,15 @@ pub const BATTERY: gpio_num_t = 4;
 /// Power-Hold: HIGH hält den Akku-Schalter Q4 über T2 eingeschaltet.
 pub const POWER_HOLD: gpio_num_t = 17;
 
-/// PWR-Taster, in Rev H vom Ein/Aus-Schieber gehalten.
+/// PWR-Taster, in Rev K vom Ein/Aus-Schieber gehalten (Litze an Key2 Pin 2).
 pub const PWR: gpio_num_t = 18;
 
-/// Status-LED an J1 Pin 11, aktiv LOW. Zugleich UART0 TXD.
-pub const STATUS_LED: gpio_num_t = 43;
+/// VBUS-Erkennung an J1 Pin 11 über einen Teiler: HIGH = Strom am Dock oder USB.
+/// Nur Eingang ohne Pull-up, nie treiben. Zugleich UART0 TXD.
+pub const VBUS: gpio_num_t = 43;
 
-/// Gate des Motor-MOSFET AO3400A an J1 Pin 12. Zugleich UART0 RXD.
-pub const MOTOR: gpio_num_t = 44;
+/// Status-LED an J1 Pin 12, aktiv LOW, Pull-up. Zugleich UART0 RXD.
+pub const STATUS_LED: gpio_num_t = 44;
 
 /// E-Paper-Versorgung: LOW = Panel an (Waveshare `board_power_bsp.cpp`, am Board zu bestätigen).
 pub const EPD_POWER: gpio_num_t = 6;

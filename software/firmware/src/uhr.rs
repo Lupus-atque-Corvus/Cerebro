@@ -34,27 +34,28 @@ fn set(i2c: &mut I2cDriver<'_>, dt: &DateTime, synced: bool) -> bool {
     i2c.write(ADDRESS, &buf, TIMEOUT).is_ok()
 }
 
-/// EXT_TEST (Bit 7) und STOP (Bit 5) in Control_1 müssen 0 sein, sonst zählt die Uhr nicht
-/// vom Quarz. Am Board stand EXT_TEST beim ersten Lesen auf 1 (gemessen 18.12.2026,
-/// Control_1 = 0x80, Uhr stand still); die übrigen Bits (CAP_SEL, 12/24 h) bleiben.
-fn start_oscillator(i2c: &mut I2cDriver<'_>) {
-    const EXT_TEST_AND_STOP: u8 = 0b1010_0000;
+/// Setzt Control_1 auf den Reset-Wert 0 (Quarz zählt, 24-Stunden-Betrieb). Am Board standen
+/// dort schon Zufallswerte: 0x80 (18.12.2026, Uhr stand still) und 0x4F (23.12.2026,
+/// 12-Stunden-Betrieb, nachts 12:34 statt 00:34).
+///
+/// `false`, wenn das Register verstellt war: Dann stimmt auch die Zeit nicht.
+fn reset_control(i2c: &mut I2cDriver<'_>) -> bool {
+    // Bit 3 und 6 sind unbenutzt.
+    const USED: u8 = 0b1011_0111;
     let mut ctrl = [0u8];
     if i2c
         .write_read(ADDRESS, &[0x00], &mut ctrl, TIMEOUT)
         .is_err()
     {
         warn!("Uhr: Control_1 nicht lesbar");
-        return;
+        return true;
     }
-    if ctrl[0] & EXT_TEST_AND_STOP != 0 {
-        let fixed = ctrl[0] & !EXT_TEST_AND_STOP;
-        let ok = i2c.write(ADDRESS, &[0x00, fixed], TIMEOUT).is_ok();
-        info!(
-            "Uhr: Control_1 war {:#04x}, jetzt {fixed:#04x}: {ok}",
-            ctrl[0]
-        );
+    if ctrl[0] & USED == 0 {
+        return true;
     }
+    let ok = i2c.write(ADDRESS, &[0x00, 0], TIMEOUT).is_ok();
+    warn!("Uhr: Control_1 war {:#04x}, zurückgesetzt: {ok}", ctrl[0]);
+    false
 }
 
 /// Holt die Zeit per SNTP (`pool.ntp.org`, Entscheidung Traum 20.12.2026) und stellt damit
@@ -98,16 +99,16 @@ pub fn sync_network_time(bus: &crate::bus::Bus) -> bool {
     false
 }
 
-/// Stellt die Uhr auf den Bauzeitpunkt, wenn sie ungültig ist oder davor steht.
+/// Stellt die Uhr auf den Bauzeitpunkt, wenn sie ungültig ist, verstellt war oder davor steht.
 /// Bis der Host-Sync (F5) die Uhr stellt, ist das der beste bekannte Wert.
 pub fn init(i2c: &mut I2cDriver<'_>) {
-    start_oscillator(i2c);
+    let trusted = reset_control(i2c);
     let Some(build) = build_time() else {
         warn!("Uhr: Bauzeitpunkt nicht lesbar");
         return;
     };
     match read_checked(i2c) {
-        Some((now, synced)) if now.key() >= build.key() => info!(
+        Some((now, synced)) if trusted && now.key() >= build.key() => info!(
             "Uhr: {:02}:{:02}:{:02} {:02}.{:02}.{}, per Zeitserver gestellt: {synced}",
             now.time.hour, now.time.minute, now.second, now.date.day, now.date.month, now.date.year
         ),

@@ -91,19 +91,19 @@ Zustand und Zeichnen liegen in `cerebro-core` (Modul `ui`), ohne Hardwarezugriff
 
 ### 3.1 Bedienelemente
 
-Lage am Gehäuse nach dem Konzept Rev J (Querformat, Zusatzplatine; `hardware/rev-j/README.md`). Die Spalte „heute“ gilt für die Firmware bis S3 und für Rev H (archiviert).
+Belegung und Lage nach Rev K, Variante C (Gerät hochkant, USB-C oben, Zusatzplatine; `hardware/rev-k/README.md`). Die alte Freiverdrahtung (Rev H: LED an GPIO43, Motor-MOSFET an GPIO44) ist archiviert und wird nicht mehr unterstützt.
 
-| Element | GPIO Rev J | GPIO heute | Lage Rev J |
-|---|---|---|---|
-| HOCH | GPIO1 | GPIO1 | Oberkante links |
-| RUNTER | GPIO2 | GPIO2 | Oberkante links, neben HOCH |
-| REC | GPIO3 | GPIO3 | Oberkante rechts der Mitte, groß, gerillt |
-| Status-LED | GPIO44, aktiv LOW | GPIO43, aktiv LOW | Oberkante, direkt neben REC |
-| Ein/Aus-Schieber | GPIO18 (PWR, Litze) | GPIO18 | linke Seite oben, rastend |
-| Haptik | DRV2605L an I²C (0x5A) mit LRA | GPIO44 (Gate AO3400A, ERM) | innen |
-| VBUS-Erkennung | GPIO43 über Teiler | – | innen |
-| BOOT | GPIO0 | GPIO0 | Nadelloch in der Unterkante |
-| Ladekontakte | – | – | Unterkante rechts |
+| Element | GPIO | Lage |
+|---|---|---|
+| HOCH | GPIO1 | rechte Kante, 17 mm unter der Oberkante |
+| RUNTER | GPIO2 | rechte Kante, 30 mm |
+| REC | GPIO3 | rechte Kante, 55 mm, groß, gerillt |
+| Status-LED | GPIO44, aktiv LOW | rechte Kante, unter REC |
+| Ein/Aus-Schieber | GPIO18 über Key2 Pin 2 (Litze) | Oberkante, rastend |
+| Haptik | DRV2605L an I²C (0x5A) mit LRA | innen |
+| VBUS-Erkennung | GPIO43 über Teiler | innen |
+| PWR, BOOT | GPIO18, GPIO0 | Nadellöcher in der linken Kante |
+| Ladekontakte | – | Unterkante |
 
 ### 3.2 Gesten (Vorschlag)
 
@@ -155,7 +155,7 @@ Umsetzung (F1, `cerebro_core::ui::gestures`):
 | Ereignis | Vibration | LED | Ton |
 |---|---|---|---|
 | Aufnahme startet | 1 × 80 ms | an, solange aufgenommen wird | kurzer Ton |
-| Marker | keine (Motor stört das Mikrofon) | 2 × kurz aus | keiner |
+| Marker | keine (Motor stört das Mikrofon) | bleibt an | keiner |
 | Aufnahme gespeichert | 2 × 60 ms | aus | |
 | Frage gesendet | 1 × 60 ms | blinkt bis zur Antwort | |
 | Fehler (keine Karte, Karte voll, kein WLAN bei Frage) | 1 × 400 ms | 3 × schnell | Fehlerton |
@@ -168,27 +168,40 @@ Motor und Mikrofon: Während einer Aufnahme vibriert der Motor nicht. Startpuls 
 
 ## 4. Betrieb auf dem unmodifizierten Board
 
-Anforderung von Traum: Die Software läuft schon jetzt auf dem Board ohne Zusatzelektronik. Nach dem Einlöten von Tasten, Motor und LED funktioniert alles ohne Codeänderung.
+Anforderung von Traum: Die Software läuft schon jetzt auf dem Board ohne Zusatzelektronik. Mit angesteckter Zusatzplatine (Tasten, Motor, LED, Schieber) funktioniert alles ohne Codeänderung.
 
 Lösung (Vorschlag):
 
-1. **Alle Pins sind von Anfang an aktiv.** GPIO1, 2 und 3 laufen als Eingänge mit internem Pull-up. Ohne Taster bleiben sie HIGH, also „nicht gedrückt“. GPIO43 (LED) und GPIO44 (Motor) werden als Ausgänge getrieben; ohne angeschlossene Teile hat das keine Wirkung.
+1. **Alle Pins sind von Anfang an aktiv.** GPIO1, 2 und 3 laufen als Eingänge mit internem Pull-up. Ohne Taster bleiben sie HIGH, also „nicht gedrückt“. GPIO44 (Status-LED, aktiv LOW) ist Ausgang und geht direkt nach dem Reset, gleich nach GPIO17, auf HIGH (aus); der Pull-up bleibt an. GPIO43 (VBUS-Erkennung) ist Eingang ohne Pull-up und wird nie getrieben. Ohne Zusatzplatine hat beides keine Wirkung, der Pegel von GPIO43 wird dann nicht ausgewertet.
 2. **BOOT-Taster (GPIO0) als Ersatz-REC.** Nach dem Start ist GPIO0 ein normaler Eingang. Die Firmware wertet ihn genauso aus wie REC. Die Zuordnung bleibt auch nach dem Umbau aktiv, schadet nicht und dient als Notbedienung.
 3. **Virtuelle Tasten über die serielle Konsole.** Zeilen wie `hoch`, `runter`, `rec`, `rec lang`, `hoch doppelt` erzeugen dieselben Ereignisse wie echte Tasten. So lassen sich Menü und Briefings ohne HOCH und RUNTER testen.
 4. **Einschaltlogik als Einstellung.** `einschalter = taster | schieber`, gespeichert in NVS, umschaltbar über die Konsole:
    - `taster` (unmodifiziertes Board): PWR ist ein Taster. Einschalten per PWR, Ausschalten durch PWR 2 s halten.
-   - `schieber` (Rev H): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
+   - `schieber` (Rev K, Litze an Key2 Pin 2): Der Schieber hält PWR in Stellung EIN gedrückt. Meldet GPIO18 länger als 200 ms „losgelassen“, fährt die Firmware herunter und gibt GPIO17 frei.
    - Ohne gespeicherte Wahl gilt `taster`, mit erkannter Zusatzplatine `schieber` (Punkt 6).
-5. **Konsole nur über USB-Serial-JTAG.** GPIO43 und GPIO44 sind UART0. Die Konsole darf UART0 nicht benutzen.
-6. **Zusatzplatine erkennen.** Ist keine Einschaltlogik gespeichert, liest die Firmware beim Start das Statusregister des Haptik-Treibers DRV2605L (I²C 0x5A). Meldet er die Geräte-ID 7, steckt die Zusatzplatine und es gilt `schieber`. Antwortet niemand, läuft alles wie auf dem unmodifizierten Board. Eine gespeicherte Wahl geht immer vor.
+5. **Konsole nur über USB-Serial-JTAG.** GPIO43 (VBUS-Erkennung) und GPIO44 (Status-LED) sind UART0. Die Konsole darf UART0 nicht benutzen.
+6. **Zusatzplatine erkennen.** Bei jedem Start liest die Firmware das Statusregister des Haptik-Treibers DRV2605L (I²C 0x5A). Meldet er die Geräte-ID 7, steckt die Zusatzplatine: Vibration und VBUS-Erkennung sind an, und ohne gespeicherte Einschaltlogik gilt `schieber`. Antwortet niemand, läuft alles wie auf dem unmodifizierten Board, ohne LED und Motor. Eine gespeicherte Einschaltlogik geht immer vor.
+7. **Vibration** (`cerebro_core::haptics`): DRV2605L in der Betriebsart RTP mit dem LRA Vybronics VLV041235L. Der Treiber schreibt nur bei einem Wechsel, bremst nach jedem Puls 100 ms und geht dann in den Standby. Während einer Aufnahme steht er im Standby; das erzwingt die unterste Schicht.
+
+   | Register | Wert | Herkunft |
+   |---|---|---|
+   | 0x16 RATED_VOLTAGE | 0x46 | 1,8 Vrms bei 240 Hz (Vybronics S. 4), TI SLOS854D Gleichung 5 |
+   | 0x17 OD_CLAMP | 0x7B | 2,61 V Spitze, höchstens 1,85 Vrms Sinus (Vybronics S. 4), TI Gleichung 9 |
+   | 0x1A Feedback | 0xA8 + BEMF_GAIN | LRA, Bremsfaktor 2, Regelverstärkung 2 (TI 8.5.6) |
+   | 0x1B Control1 | 0x90 | DRIVE_TIME 16 = 2,1 ms, halbe Periode bei 240 Hz (TI Tabelle 24) |
+   | 0x18, 0x19 | aus der Kalibrierung | gespeichert in NVS |
+
+   Die Auto-Kalibrierung läuft nur auf Befehl (`haptik kalibrieren` in der Konsole), einmal nach dem Einbau des Motors, nicht beim Start. Vorher gelten die Vorgabewerte des Chips. Register 0x1E schreibt die Firmware nie: Bit 0 brennt die Einstellungen unumkehrbar in den Chip.
+8. **Weckimpuls des Docks** (`cerebro_core::dock`): Erscheint VBUS, zieht die Zusatzplatine GPIO2 für 0,12 bis 0,20 s auf LOW (gerechnet). Ein Druck auf RUNTER, der höchstens 30 ms vor oder 200 ms nach der Flanke von GPIO43 beginnt, gilt bis zum Loslassen als Weckimpuls und löst nichts aus.
+9. **VBUS** steht im Log: jeder Wechsel und alle 10 s als `VBUS=HIGH` oder `LOW`, ohne Zusatzplatine `-`. Das ist die Grundlage für den Tischmodus (S6). Eine Ladeanzeige gibt es nicht, das Akkusymbol sieht keine vor.
 
 Bekannte Einschränkungen, am Board geprüft in F0 (12.12.2026):
 - GPIO3 teilt die Leitung mit der grünen Onboard-LED und ist ein Strapping-Pin. Gemessen: Mit internem Pull-up liest die Firmware beim Start (rund 3,6 s nach dem Reset) und im Betrieb sauber HIGH; den Strapping-Pegel im Moment des Resets belegt das nicht. Ob die LED beim Drücken leuchtet, lässt sich erst mit eingelötetem REC-Taster prüfen.
 - PWR (GPIO18): gemessen gedrückt = LOW, losgelassen = HIGH. Beim Drücken und nach dem Loslassen gab es einzelne kurze Wechsel (130 bis 240 ms). Ob das Prellen ist oder kurzes Nachdrücken, ist offen; F1 prüft das bei der Entprellung, bevor die 200-ms-Schwelle der Einschaltlogik `schieber` gilt.
 - Nach dem Abziehen von USB lief das Board im Akkubetrieb ohne Reset weiter (GPIO17 HIGH). Kaltstart aus dem Akkubetrieb (Akkustecker ab und an, PWR 2 s halten) bestanden: Das Board lief rund 2,5 Minuten im Akkubetrieb, bis USB dazukam, insgesamt mindestens 243 s ohne Reset. Mit USB-Versorgung bleibt es vermutlich auch bei GPIO17 LOW an; Ausschalten nur im Akkubetrieb testen.
 - GPIO17 geht erst rund 0,56 s nach dem Reset auf HIGH (ROM, Bootloader, PSRAM-Test vor `main()`). Vermutlich muss PWR beim Einschalten mindestens so lange gedrückt bleiben; die Mindestdauer ist nicht gemessen, 2 s Halten hat funktioniert. Ein erster Versuch mit kurzem Tippen blieb vermutlich deshalb erfolglos (nicht sicher belegt). Ob der PSRAM-Test entfallen soll, um die Zeit zu verkürzen, entscheidet F8.
-- Die Status-LED (GPIO43) flackert bei jedem Reset, weil das ROM sein Bootlog auf UART0 ausgibt. Beim Einschalten und nach einem Chip-Reset ließe sich das nur per eFuse abschalten, vorerst hingenommen, siehe Issue #7. Nach dem Wecken aus dem Deep-Sleep lässt es sich ohne eFuse mit `esp_deep_sleep_disable_rom_logging()` unterdrücken; das gehört zu F8.
-- GPIO44 (Motor-Gate) liegt nach jedem Reset bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ). Gegen den ursprünglichen 100-kΩ-Gate-Pulldown ergab das etwa 2,3 V am Gate, über der Schwellspannung des AO3400A; der Motor hätte nach jedem Reset etwa 0,56 s laufen können (ROM, Bootloader, PSRAM-Test). Seit 12.12.2026 sieht Rev H 4,7 kΩ vor, das Gate bleibt bei etwa 0,31 V. Die Firmware setzt GPIO44 trotzdem als Erstes LOW und muss ihn ab F8 im Deep-Sleep LOW ohne Pull-up halten (sonst rund 66 µA).
+- GPIO43 gibt nach jedem Reset das Bootlog des ROM aus (UART0 TXD) und treibt dabei gegen den Teiler der Zusatzplatine; das hebt VBUS höchstens auf 0,30 V (gerechnet). Die Firmware schaltet den Pin als Erstes nach GPIO17 und GPIO44 auf Eingang. Die Status-LED an GPIO44 flackert dabei nicht mehr (Issue #7). Nach dem Wecken aus dem Deep-Sleep unterdrückt `esp_deep_sleep_disable_rom_logging()` das Bootlog; das gehört zu F8.
+- GPIO44 (Status-LED, aktiv LOW) liegt nach jedem Reset bis zum Start der Firmware auf internem Pull-up (etwa 45 kΩ), dazu 100 kΩ auf der Zusatzplatine: Die LED bleibt aus. Beim Herunterfahren hält die Firmware den Pin HIGH.
 
 ## 5. Architektur
 
@@ -225,8 +238,8 @@ Jede Peripherie steckt hinter einem Trait, die Anwendungslogik kennt nur die Tra
 | Trait | Implementierung |
 |---|---|
 | `Eingabe` | GPIO1, 2, 3, BOOT, PWR, serielle Konsole; liefert Rohereignisse an die Gestenerkennung in `cerebro-core` |
-| `Haptik` | LEDC-PWM auf GPIO44 |
-| `Statuslicht` | GPIO43, aktiv LOW |
+| `Haptik` | DRV2605L über I²C (0x5A) |
+| `Statuslicht` | GPIO44, aktiv LOW |
 | `Audio` | ES8311 über I²C und I²S; Aufnahme und Wiedergabe; GPIO42 versorgt den Audioteil (LOW = an), GPIO46 schaltet den Verstärker (HIGH = an) |
 | `Speicher` | microSD über SDMMC 1-Bit, FAT |
 | `Anzeige` | `cerebro-epd` |

@@ -1,13 +1,13 @@
 # Prüfprotokoll: Aufnahmen sicher speichern und verarbeiten
 
-Stand: 22.12.2026. **Am Board noch nicht ausgeführt.** Die reinen Regeln (Wiederherstellung, Platz, Fehlerarten, Wartezeiten, Netzreihenfolge, Kalender) sind am PC getestet (`cargo test --workspace` in `software/`). Dieses Protokoll enthält, was nur am Board zu sehen ist. Ergebnisfelder leer lassen, bis die Prüfung gelaufen ist.
+Stand: 23.12.2026. **Am Board teilweise ausgeführt**, Rest offen (leere Felder). Die reinen Regeln (Wiederherstellung, Platz, Fehlerarten, Wartezeiten, Netzreihenfolge, Kalender) sind am PC getestet (`cargo test --workspace` in `software/`). Dieses Protokoll enthält, was nur am Board zu sehen ist. Ergebnisfelder leer lassen, bis die Prüfung gelaufen ist.
 
 | | |
 |---|---|
-| Datum | |
-| Board, Panel | |
+| Datum | 23.12.2026 |
+| Board, Panel | 1.54G mit altem Farbpanel, ohne Zusatzplatine, Akku 3,55 bis 3,80 V, USB |
 | Karte (Hersteller, Größe, FAT32) | |
-| Commit | |
+| Commit | 75739a4 (Branch `fw/rev-k-pins`), Mikrofontest mit Puffer 64 Blöcke |
 
 ## Vorbereitung
 
@@ -55,15 +55,15 @@ Am Gerät dazu ein Testschlüssel über die Einrichtungsseite (`sk-` und 40-mal 
 
 | Nr. | Schritte | Erwartet | Ergebnis |
 |---|---|---|---|
-| A1 | `test quelle zaehler`, `rec kurz`, 20 s warten, Strg+R | Nach dem Neustart `Wiederherstellung: 1 abgebrochene Aufnahmen fertiggestellt`. Auf der Karte WAV mit mindestens rund 10 s Ton, JSON mit passender `dauer_ms` und `"sync": "wartet"` | |
-| A2 | wie A1, aber Strg+R schon 2 s nach dem Start | `0 abgebrochene Aufnahmen`, kein JSON ohne Ton, keine Warnung `Wiederherstellung gescheitert` | |
+| A1 | `test quelle zaehler`, `rec kurz`, 20 s warten, Strg+R | Nach dem Neustart `Wiederherstellung: 1 abgebrochene Aufnahmen fertiggestellt`. Auf der Karte WAV mit mindestens rund 10 s Ton, JSON mit passender `dauer_ms` und `"sync": "wartet"` | bestanden: Reset nach mehr als 10 s Aufnahme, danach `1 abgebrochene Aufnahmen fertiggestellt`. Inhalt der geretteten WAV und JSON noch nicht am PC geprüft |
+| A2 | wie A1, aber Strg+R schon 2 s nach dem Start | `0 abgebrochene Aufnahmen`, kein JSON ohne Ton, keine Warnung `Wiederherstellung gescheitert` | bestanden: Reset rund 3 s nach dem Start, danach `0 abgebrochene Aufnahmen`, keine Warnung |
 | A3 | wie A1 nach 20 s, aber USB und Akku gleichzeitig trennen | wie A1; fehlende Zeit am Ende notieren (höchstens rund 5 s plus Puffer) | |
 | A4 | Nach A1 `web`, Liste der Aufnahmen öffnen | Aufnahme steht mit Dauer in der Liste und lässt sich abspielen | |
 | A5 | Nach A1 mit eingerichtetem Host warten | `Netz: <id> hochgeladen` | |
-| A6 | `test quelle zaehler`, `rec kurz`, 20 min warten, `rec kurz`, `pruefe` | Sprünge 0, keine Warnung `Puffer voll`. `längster Schreibvorgang` enthält jetzt das Sichern: Wert notieren, er muss deutlich unter 8 s liegen | |
-| A7 | Reset direkt neu starten (A1 ohne neue Aufnahme) | `0 abgebrochene Aufnahmen`, vorhandene Dateien unverändert | |
-| A8 | Start mit mehr als 20 Aufnahmen auf der Karte, eine davon wie A1 abgebrochen; danach eine Aufnahme. Zeit zwischen `Karte: ... MB frei` und `Wiederherstellung: ...` sowie `Stapelreserve Haupttask` notieren | Zeit je 100 Aufnahmen notieren (so lange reagiert das Gerät beim Start nicht). Stapelreserve deutlich über 0, kein Neustart | |
-| A9 | Zeit zwischen `Motor aus` nach dem Startmuster und `Aufnahme gestartet` notieren, fünf Aufnahmen | Kopf und JSON werden davor gesichert; erst danach läuft der Ton und die LED leuchtet | |
+| A6 | `test quelle zaehler`, `rec kurz`, 20 min warten, `rec kurz`, `pruefe` | Sprünge 0, keine Warnung `Puffer voll`. `längster Schreibvorgang` enthält jetzt das Sichern: Wert notieren, er muss deutlich unter 8 s liegen | **bestanden mit 64 Blöcken Puffer** (`8c88c87`): 1205,9 s, `pruefe` meldet Sprünge 0 und Kopf ok, kein `Puffer voll`, längster Schreibvorgang 3158 ms. Erster Lauf mit 16 Blöcken nicht bestanden: 1210,7 s aufgenommen, ab 795 s fünfmal `Puffer voll`, längster Schreibvorgang 3191 ms. |
+| A7 | Reset direkt neu starten (A1 ohne neue Aufnahme) | `0 abgebrochene Aufnahmen`, vorhandene Dateien unverändert | bestanden: `0 abgebrochene Aufnahmen` |
+| A8 | Start mit mehr als 20 Aufnahmen auf der Karte, eine davon wie A1 abgebrochen; danach eine Aufnahme. Zeit zwischen `Karte: ... MB frei` und `Wiederherstellung: ...` sowie `Stapelreserve Haupttask` notieren | Zeit je 100 Aufnahmen notieren (so lange reagiert das Gerät beim Start nicht). Stapelreserve deutlich über 0, kein Neustart | teilweise: rund 24 Aufnahmen, 271 ms zwischen `Karte` und `Wiederherstellung`; Stapelreserve Haupttask 2744 B, kein Neustart. Die Kombination mit einer abgebrochenen Aufnahme lief nur mit rund 20 |
+| A9 | Zeit zwischen `Motor aus` nach dem Startmuster und `Aufnahme gestartet` notieren, fünf Aufnahmen | Kopf und JSON werden davor gesichert; erst danach läuft der Ton. Die LED leuchtet ab dem Startmuster ohne Lücke | 211 bis 218 ms bei vier Aufnahmen, LED ohne Lücke laut Log |
 
 ## B. Codec-Ausfall
 
@@ -120,4 +120,22 @@ Karte am PC mit einer Fülldatei belegen, zum Beispiel `fsutil file createnew D:
 
 ## Log-Auszug
 
-(leer, nach der Prüfung einfügen)
+Am Board gefunden und behoben (`75739a4`): Der Audioteil (GPIO42) war beim Start stromlos und hielt SDA und SCL auf LOW; beim Einschalten nach dem Einhängen fiel die Karte aus; die Uhr stand im 12-Stunden-Betrieb.
+
+```
+bus: MESS ohne 1: SDA/SCL/42 (0, 0, 1) -> Err(ESP_ERR_TIMEOUT (error code 263))   (Messcode, nicht im Repo)
+bus: MESS mit 1: SDA/SCL/42 (1, 1, 0) -> Ok(()) [4f] 581 us
+diskio_sdmmc: sdmmc_read_blocks failed (0x107)                                    (vor der Korrektur)
+Uhr: Control_1 war 0x4f, zurückgesetzt: true
+
+I (4088) Karte: Some(30611) MB frei, ermittelt in 3 ms                            (A1)
+I (4344) Wiederherstellung: 1 abgebrochene Aufnahmen fertiggestellt
+I (4321) Wiederherstellung: 0 abgebrochene Aufnahmen fertiggestellt               (A2)
+W (795173) Aufnahme: Puffer voll, Ton kann verloren gehen                         (A6)
+I (1245336) Aufnahme gespeichert: 20261223-005415-b857 (1210721 ms, 38744914 Byte Ton, längster Schreibvorgang 3191 ms)
+
+I (1215492) Aufnahme gespeichert: 20261223-012014-54cd (1205879 ms, 38590834 Byte Ton, längster Schreibvorgang 3158 ms)   (A6, 64 Blöcke)
+I (1249226) Aufnahme prüfen: Datei 38590878 Byte, Kopf ok (Länge 38590834), 19295417 Proben = 1205963 ms, Sprünge im Zähler: 0
+```
+
+Dazu 172 s mit Zählerquelle über einen vollen Bildaufbau (Treiber fürs alte Panel): Sprünge 0, längster Schreibvorgang 81 ms. Mikrofon 14,9 s: 238592 Proben, Pegel Spitze 269, Kopf ok.

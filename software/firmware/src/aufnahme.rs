@@ -47,10 +47,11 @@ const CHUNK: usize = 1024;
 /// Objekte (Arc, Kanäle) ins PSRAM ausweichen, wo Rust-Atomics (S32C1I) nicht funktionieren.
 /// Gefüllt werden 8192 Proben (8 × `CHUNK`).
 const BLOCK: usize = 8200;
-/// Blöcke im Puffer: 16 × 512 ms ≈ 8 s (128 KB PSRAM). Schreibvorgänge auf die Karte dauern
-/// meist unter 0,5 s, einzelne bis 3,6 s (Messung 19.12.2026, FAT32 mit 16-KB-Clustern); der
-/// I²S-DMA-Puffer fasst nur 0,5 s (F3, Messung 18.12.2026: 2 s Verlust in 10 min).
-const BLOCKS: usize = 16;
+/// Blöcke im Puffer: 64 × 512 ms ≈ 32 s, belegt nur bei Stau (dann bis 1 MB PSRAM). Einzelne
+/// Schreibvorgänge auf die Karte dauern bis 3,6 s (Messung 19.12.2026), und mehrere folgen
+/// aufeinander: 16 Blöcke (8 s) liefen in einer Aufnahme von 20 min über (23.12.2026). Der
+/// I²S-DMA-Puffer fasst nur 0,5 s.
+const BLOCKS: usize = 64;
 /// So oft wird der WAV-Kopf mit der aktuellen Länge überschrieben und die Datei auf die Karte
 /// gesichert. Nach einem Stromausfall fehlt höchstens diese Zeit plus der Ton im Puffer; den
 /// Rest macht `wiederherstellung` beim nächsten Start sichtbar.
@@ -516,6 +517,8 @@ impl Aufnahme {
         let Some((source, source_name)) = self.source() else {
             return vec![Event::Failed(ErrorKind::Other)];
         };
+        // Vor dem Start, damit keine Probe ohne LED entsteht.
+        fb.set_recording(true);
         match Recorder::start(source, start, clock_ok, suffix, plugin_id) {
             Ok(recorder) => {
                 info!("Aufnahme gestartet (Plugin {plugin_id}, {source_name})");
@@ -523,7 +526,6 @@ impl Aufnahme {
                     .and_then(|p| p.max_duration_s)
                     .map(|s| now_ms + u64::from(s) * 1000);
                 self.recorder = Some(recorder);
-                fb.set_recording(true);
                 vec![Event::RecordingStarted {
                     plugin,
                     started: start.time,
@@ -531,6 +533,7 @@ impl Aufnahme {
             }
             Err(err) => {
                 warn!("Aufnahme nicht gestartet: {err}");
+                fb.set_recording(false);
                 fb.cue(Cue::Error, now_ms);
                 vec![Event::Failed(error_kind(&err))]
             }

@@ -1,6 +1,6 @@
 [package]
 name = "cerebro-fw"
-description = "Firmware für das Waveshare ESP32-S3-ePaper-1.54G (Hardware Rev H)"
+description = "Firmware für das Waveshare ESP32-S3-ePaper-1.54G (Hardware Rev K)"
 version = "0.2.0"
 edition = "2024"
 license = "CC-BY-NC-4.0"
