@@ -8,6 +8,7 @@ So lässt sich zeigen, dass die Prüfung einen Fehler findet.
 import math
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import cadquery as cq
@@ -47,7 +48,7 @@ def verschoben(teil, x=0.0, y=0.0, z=0.0):
 
 
 # Gewollte Berührung oder gemeinsames Bauteil, alles andere darf sich nicht schneiden
-ERLAUBT = br.ALLOWED | {frozenset(p) for p in (("fpc_buchse", "flexleitung"), ("esp32", "platine"))}
+ERLAUBT = br.ALLOWED | {frozenset(p) for p in (("fpc_buchse", "flexleitung"), ("esp32", "platine"), ("usb_c", "usb_stopfen"))}
 
 
 def kollisionen(teile, titel, erlaubt=ERLAUBT):
@@ -117,7 +118,7 @@ def gewinde(druck, dock):
     def ring(x, y, z, kern, h, achse="Z"):
         return g.cut(g.cyl(x, y, z, kern + 0.55, h, achse), g.cyl(x, y, z, kern + 0.05, h, achse))
 
-    stellen = [("Deckelschraube", druck["frontschale"], ring(*g.SCHRAUBE, g.NUT_Z - 7.9, 0.8, 5.3))]
+    stellen = [(f"Deckelschraube {i}", druck["frontschale"], ring(*p, g.NUT_Z - 7.9, 0.8, 5.3)) for i, p in enumerate(g.SCHRAUBEN)]
     stellen += [(f"Platinenschraube {i}", druck["traeger"], ring(x, y, -2.9, 0.8, 1.8)) for i, (x, y) in enumerate(g.LOECHER[:2])]
     stellen += [(f"Bodenschraube {i}", dock["dockschale"], ring(x, y, 3.3, 1.25, 7)) for i, (x, y) in enumerate(g.BODEN_SCHRAUBEN)]
     stellen += [(f"Dockplatinenschraube {i}", dock["dockschale"], g.ins_dock(ring(x, g.Y1 + g.AUFLAGE - 4.2, z, 0.8, 4.1, "Y")))
@@ -168,9 +169,14 @@ def montage(druck):
     t = {k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}
     schon_da = [k for n in ("frontschale", "schieberkappe", "taste_hoch", "taste_runter", "taste_rec", "membran_rec",
                             "membran_hoch_runter", "magnet_0", "magnet_1") for k in t[n]]
-    for n in ("display", "traeger", "platine", "usb_c", "zusatzplatine", "fussplatine"):
+    for n in ("display", "traeger", "platine", "usb_c", "zusatzplatine"):
         v = max(volumen(verschoben(t[n], z=s), schon_da) for s in (0.5, 1.5, 3, 5, 8))
         melde(v < 0.01, f"Montage: {n} geht gerade von hinten hinein ({v:.2f} mm³)")
+    # Fußplatine: erst weiter oben einlegen, dann mit den Kontakten nach unten in die Löcher schieben
+    da = schon_da + t["traeger"] + t["display"]
+    v = max([volumen(verschoben(t["fussplatine"], y=-g.EINBAU_Y, z=s), da) for s in (0, 0.5, 1.5, 3, 5, 8)]
+            + [volumen(verschoben(t["fussplatine"], y=-g.EINBAU_Y * s), da) for s in (0.75, 0.5, 0.25)])
+    melde(v < 0.01, f"Montage: Fußplatine einlegen und nach unten schieben ({v:.2f} mm³)")
     # Motor erst nach dem Modul: an der Wand klebend stünde er dem Display im Weg
     modul = schon_da + [k for n in ("display", "traeger", "platine", "zusatzplatine") for k in t[n]]
     v = max(volumen(verschoben(t["motor"], z=s), modul) for s in (0.5, 1.5, 3, 5, 8))
@@ -184,10 +190,35 @@ def montage(druck):
     melde(v < 0.01, f"Montage: Deckel mit Zelle schwenkt zu, ohne anzustoßen ({v:.2f} mm³)")
 
 
+def druckbar(name, teil):
+    """Pulverbett (MJF, SLS): ein geschlossener Körper, kein eingeschlossenes Pulver, STL ohne offene Kanten."""
+    s = teil.solids().vals()
+    huellen = sum(len(q.Shells()) for q in s)
+    ecken, dreiecke = teil.val().tessellate(0.02, 0.2)
+    nr = {}
+    ids = [nr.setdefault((round(p.x, 4), round(p.y, 4), round(p.z, 4)), len(nr)) for p in ecken]
+    kanten = Counter(tuple(sorted((ids[t[i]], ids[t[i - 1]]))) for t in dreiecke for i in range(3) if ids[t[i]] != ids[t[i - 1]])
+    offen = sum(n % 2 for n in kanten.values())
+    melde(len(s) == 1 and huellen == 1 and all(q.isValid() for q in s) and not offen,
+          f"Druckbar {name}: {len(s)} Körper, {huellen - len(s)} Hohlräume mit eingeschlossenem Pulver, {offen} offene Kanten")
+
+
 def geraet_pruefen(druck):
     alle = {k: koerper(v) for k, v in {**druck, **einbauteile()}.items()}
     h = (g.X1 - g.X0, g.Y1 - g.Y0, g.Z1 - g.Z0)
-    melde(h[0] <= 41.35 and h[1] <= 93.0 and h[2] <= 14.45, "Außenmaß {:.2f} x {:.2f} x {:.2f} mm (Ziel 41,3 x 92,7 x 14,4)".format(*h))
+    melde(h[0] <= 42.95 and h[1] <= 102.4 and h[2] <= 15.1, "Außenmaß {:.2f} x {:.2f} x {:.2f} mm (höchstens 42,9 x 102,4 x 15,1)".format(*h))
+    x0, x1, y0, y1 = br.ACTIVE
+    r = (x0 - g.X0, g.X1 - x1, y0 - g.Y0, g.Y1 - y1)
+    melde(abs(r[0] - r[1]) < 0.05 and abs(r[2] - r[3]) < 0.05, "Rand um die Anzeige: links {:.2f}, rechts {:.2f}, oben {:.2f}, unten {:.2f} mm".format(*r))
+    for n in g.TASTEN:
+        melde(abs(g.TASTEN[n][2] - g.MITTE_Z) < 0.01, f"Taste {n} sitzt in der Mitte der Gehäusedicke")
+    # Dichtnut: ringsum Boden und äußere Flanke, nirgends unterbrochen
+    for text, ring in (("Boden", g.dichtring(g.NAHT + g.DICHT_T + 0.02, g.NAHT + g.DICHT_T + 0.2)),
+                       ("Flanke außen", g.dichtring(g.NAHT + 0.02, g.NAHT + g.DICHT_T, 0.3, g.NUT_AUSSEN - 0.32))):
+        voll = volumen(koerper(ring), alle["rueckdeckel"]) / ring.val().Volume()
+        melde(voll > 0.995, f"Dichtnut {text}: {100 * voll:.1f} % geschlossen")
+    voll = volumen(koerper(g.dichtring(g.NAHT - 0.3, g.NAHT - 0.02)), alle["frontschale"]) / g.dichtring(g.NAHT - 0.3, g.NAHT - 0.02).val().Volume()
+    melde(voll > 0.995, f"Dichtnut Gegenfläche der Frontschale: {100 * voll:.1f} % geschlossen")
 
     # Tasten: Hub, Rückhaltung, Spiel
     luft = g.MEMBRAN_X - g.STOESSEL_X
@@ -213,7 +244,7 @@ def geraet_pruefen(druck):
     melde(0.15 <= ueber, f"REC liegt {ueber:.2f} mm unter dem Schutzrand")
 
     # Schieber
-    tief = g.HEBEL_Y - g.Y0
+    tief = g.KNAUF_Y - g.Y0
     melde(0.5 <= tief <= 1.0, f"Schieber {tief:.2f} mm versenkt (0,5 bis 1)")
     aus = koerper(g.schieberkappe(aus=True))
     v = volumen(aus, alle["frontschale"]) + volumen(aus, alle["rueckdeckel"])
@@ -243,7 +274,7 @@ def geraet_pruefen(druck):
           f"Fenster {w.xlen + 2 * g.FENSTER_LUFT:.1f} x {w.ylen + 2 * g.FENSTER_LUFT:.1f} mm um die aktive Fläche {w.xlen:.2f} x {w.ylen:.2f}")
 
     # Antenne und Magnete
-    for n, soll in (("akku", 4), ("deckelschraube", 4), ("platinenschraube_0", 4), ("platinenschraube_1", 4), ("fussplatine", 4),
+    for n, soll in (("akku", 4), ("deckelschraube_0", 4), ("platinenschraube_0", 4), ("platinenschraube_1", 4), ("fussplatine", 4),
                     ("motor", 10), ("magnet_0", 10), ("magnet_1", 10), ("lautsprecher", 10)):
         d = abstand(alle[n], alle["antenne"])
         melde(d >= soll, f"Antenne / {n}: {d:.1f} mm (mindestens {soll})")
@@ -264,7 +295,7 @@ def dock_pruefen(druck, dock):
     platte = dock_einbau["dockplatine"]
     stifte = [q for q in platte if q[1].zlen > 6 and q[1].xlen < 2]
     kontakte = [q for q in koerper(g.ins_dock(einbau["fussplatine"])) if q[1].xlen < 4]
-    teile = {**dock, **dock_einbau, **rein, "geraet_deckelschraube": koerper(g.ins_dock(einbau["deckelschraube"])),
+    teile = {**dock, **dock_einbau, **rein, "geraet_deckelschraube": [q for i in (0, 1) for q in koerper(g.ins_dock(einbau[f"deckelschraube_{i}"]))],
              "geraet_kontakte": kontakte}
     kollisionen({**teile, "dockplatine": [q for q in platte if q not in stifte]}, "Dock mit Gerät", set())
     melde(len(stifte) == 3 and volumen(stifte, dock["dockschale"]) < 0.01, "Federstifte gehen frei durch die Auflage")
@@ -352,6 +383,7 @@ def main():
         laeufe = [pool.submit(auftrag, f, a, aenderungen) for f, a in (
             ("durchdringung", (druck,)), ("montage", (druck,)), ("geraet_pruefen", (druck,)), ("dock_pruefen", (druck, dock)),
             ("gewinde", (druck, dock)), ("einlegen", (druck, dock["dockschale"])),
+            *(("druckbar", (n, t)) for n, t in {**druck, **dock}.items()),
             *(("wandstaerke", (n, t, WAND_MIN.get(n, 0.7))) for n, t in {**druck, **dock}.items()))]
         for f in laeufe:
             aus = f.result()[1]

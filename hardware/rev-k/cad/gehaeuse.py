@@ -43,19 +43,21 @@ TASTER_HUB = 0.2                             # [D]
 LED = (35.91, 54.35, 3.3)                    # [S] Vorderseite und Mitte der LED
 STIFT_Z, STIFT_FREI, STIFT_HUB = 6.48, 0.70, 1.40   # [D] Mill-Max 0907: Höhe, Arbeitshub, ganzer Hub
 
-# --- Außenmaß: aus der Bauraumstudie, oben 0,2 mehr, damit der Hebel 0,6 statt 0,4 versenkt liegt ---
-E = br.envelope(br.build(V))
-OBEN_PLUS = 0.2                              # [F]
-X0, X1 = E[0]
-Y0, Y1 = E[1][0] - OBEN_PLUS, E[1][1]
-Z0, Z1 = E[2]
-R_OBEN, R_UNTEN, R_KANTE = 4.0, 5.0, 3.0     # [F] mehr geht oben nicht: Ecke der Zusatzplatine
-
-# --- Innenraum ---
+# --- Innenraum und Außenmaß ---
+WAND, WAND_VORN, WAND_HINTEN = 2.8, 2.1, 1.6  # [F] Seiten: Platz für die Dichtnut. Vorn: Scheibe liegt vertieft
+SCHEIBE_EIN = 0.3                            # [F] Scheibe unter der Vorderkante: Beim Sturz auf die Fläche trifft der Rahmen
 XI0, XI1 = br.INNER_X[0] - br.GAP, br.INNER_X[1] + br.GAP
-YI0, YI1 = -4.3, Y1 - br.WALL_SIDE
-ZI0, ZI1 = Z0 + br.WALL_FRONT, Z1 - br.WALL_BACK
+YI0 = -4.3
+ZI0, ZI1 = br.PANEL_Z0 - br.FRONT_GAP, br.envelope(br.build(V))[2][1] - br.WALL_BACK
+X0, X1 = XI0 - WAND, XI1 + WAND
+Y0 = YI0 - 2.9                               # [F] Dichtnut läuft außen am Schieberhebel vorbei
+Y1 = br.ACTIVE[2] + br.ACTIVE[3] - Y0        # Rand unter dem Display so breit wie darüber
+Z0, Z1 = ZI0 - WAND_VORN, ZI1 + WAND_HINTEN
+YI1 = Y1 - WAND
+MITTE_Z = (Z0 + Z1) / 2
+R_ECKE, R_KANTE = 4.0, 3.0                  # [F] mehr an der Ecke macht den Steg der Öse zu dünn
 NAHT = 6.2                                   # [F] Trennebene Frontschale / Rückdeckel, knapp über dem Tastenfeld
+NUT_AUSSEN, DICHT_B, DICHT_T = 1.0, 0.8, 0.6  # [F] Dichtnut im Deckel: Abstand von außen, Breite, Tiefe. Silikonschaum 0,8 x 1,0
 SP = 0.15                                    # [F] Fügespiel je Seite, SLS PA12
 ZP_VORN, ZP_HINTEN = V.db_z0, V.db_z0 + V.db_t       # Ebenen der Zusatzplatine
 
@@ -64,8 +66,8 @@ FENSTER_LUFT = 0.4                           # [F] je Seite um die aktive Fläch
 SCHEIBE_T, SCHEIBE_RAND = 0.75, 2.4          # [F] PC 0,75 hartbeschichtet, Kleberand
 KLEBER = 0.05                                # [A] Klebefilm
 
-# --- Tasten: Mitte y, Länge, Mitte z, Breite. y folgt den Tastern der Zusatzplatine [S] ---
-TASTEN = {"hoch": (11.3, 10.0, 2.0, 4.0), "runter": (24.6, 10.0, 2.0, 4.0), "rec": (48.7, 15.0, 2.3, 5.0)}
+# --- Tasten: Mitte y, Länge, Mitte z, Breite. y folgt den Tastern der Zusatzplatine [S], z der Gehäusemitte ---
+TASTEN = {"hoch": (11.3, 10.0, MITTE_Z, 4.0), "runter": (24.6, 10.0, MITTE_Z, 4.0), "rec": (48.7, 15.0, MITTE_Z, 6.0)}
 KAPPE_UEBER, REC_RAND = 0.6, 0.8             # README Abschnitt 3
 KAPPE_LUFT, BUND = 0.2, 0.6                  # [F] Führungsspiel je Seite, Rückhaltung ringsum
 BUND_LUFT = 0.15                             # [F] Bund bis Anschlag in der Schale
@@ -83,22 +85,23 @@ KONTAKTE = (13.0, 17.5, 22.0)                # [S] Fußplatine
 KONTAKT_Z = 1.6
 MAGNETE = (8.0, 27.0)                        # [F] symmetrisch zur Mitte 17,5
 MAGNET_HAUT = 0.85                           # [F] Wand zwischen Magnet und Unterkante
-FUSS_Y = br.db_parts(V)["fussplatine"][2]
-NUT_X, NUT_B, NUT_Y, NUT_Z = 34.3, 3.8, 72.0, 6.95   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
-SCHRAUBE = (NUT_X, 82.35)                    # [F] M2 x 8 Senkkopf, A2
+FUSS_Y = Y1 - 3.85                           # [S] Kontakte enden bündig mit der Unterkante
+EINBAU_Y = 3.3                               # [F] so weit rückt die Fußplatine nach unten, bis die Kontakte im Loch sitzen
+NUT_X, NUT_B, NUT_Y, NUT_Z = 34.3, 3.8, Y1 - 15.25, 7.5   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
+SCHRAUBEN = tuple((x, FUSS_Y - 5.2) for x in (NUT_X, XI0 + XI1 - NUT_X))   # [F] M2 x 8 Senkkopf, A2, mit Dichtring
 
 # --- Dock ---
 NEIGUNG = 15.0
 DOCK_H = 22.0                                # Höhe der Kontaktmitte über dem Tisch, aus dock/README.md
-DOCK_B, DOCK_T, DOCK_Y0, DOCK_TOP = 90.0, 86.0, -20.0, 31.0   # [F] Breite und Tiefe gegen Kippen, siehe pruefen.py
+DOCK_B, DOCK_T, DOCK_Y0, DOCK_TOP = 92.0, 86.0, -20.0, 31.0   # [F] Breite und Tiefe gegen Kippen, siehe pruefen.py
 DOCK_WAND, DOCK_R = 2.4, 12.0
 TASCHE_LUFT = 0.35                           # [F] Gerät zu Tasche je Seite
 AUFLAGE = 5.8                                # dock/README.md: Gerät über Platinenoberseite
 DOCK_HAUT = 0.6                              # [F] Wand über den Dockmagneten
-STAHL = (15.0, 67.0, 25.0)                   # [F] Flachstahl 25 x 15, zwei Stücke zu 67 mm
+STAHL = (15.0, 63.0, 25.0)                   # [F] Flachstahl 25 x 15, zwei Stücke zu 63 mm
 STAHL_Y = 23.0                               # [F] Mitte der Stahlstücke
 BUCHT_X, BUCHT_Y, BUCHT_Z = 13.0, 46.0, 22.0  # [F] Aussparung hinten, damit der USB-Stecker erreichbar bleibt
-STAHL_X = 31.4                               # [F] Abstand der Stahlstücke von der Mitte
+STAHL_X = 33.2                               # [F] Abstand der Stahlstücke von der Mitte
 
 
 def cyl(x, y, z, r, h, axis="Z"):
@@ -140,7 +143,7 @@ def fertig(s):
 def huelle(g=0.0):
     """Außenform des Geräts, um g vergrößert."""
     b = box(X0 - g, X1 + g, Y0 - g, Y1 + g, Z0 - g, Z1 + g)
-    b = b.edges("|Z").edges("<Y").fillet(R_OBEN + g).edges("|Z").edges(">Y").fillet(R_UNTEN + g)
+    b = b.edges("|Z").fillet(R_ECKE + g)
     return b.faces("<Z or >Z").edges().fillet(R_KANTE + g)
 
 
@@ -155,17 +158,37 @@ def taste_box(name, plus, x0, x1, r=None):
     return rbox(x0, x1, y - l / 2 - plus, y + l / 2 + plus, z - h, z + h, r or min(1.8 + plus, h - 0.05), "X")
 
 
+STUETZEN = ((5.0, 9.5), (25.5, 30.0))        # [F] x-Bereiche der Stützen hinter der Fußplatine
 # Auflagen der Zusatzplatine: y-Bereiche links und rechts, dazu Nut in der Seitenwand
-LINKS = ((-3.5, 2.9), (8.3, 13.2), (37.3, 43.0))
+LINKS = ((-0.8, 2.9), (8.3, 13.2), (37.3, 43.0))
 RECHTS = ((-3.6, 0.2), (14.2, 21.6), (42.7, 46.2))
-SCHUERZE = (("L", 19.5, 36.0), ("L", 47.0, 82.0), ("R", 59.0, 70.0))
-RAST = (("L", 23.0, 32.0), ("L", 52.0, 60.0), ("L", 70.0, 78.0), ("R", 61.0, 68.0))
+SCHUERZE = (("L", 19.5, 36.0), ("L", 47.0, 82.0), ("R", 32.2, 38.8), ("R", 59.0, 78.5))
+RAST = (("L", 23.0, 32.0), ("L", 52.0, 60.0), ("L", 70.0, 78.0), ("R", 33.0, 38.0), ("R", 61.0, 68.0), ("R", 71.0, 77.5))
 ZUNGEN = ((1.5, 8.5), (15.0, 22.0))
 KNAUF = (3.0, 1.6, 4.5)                      # Breite, z von, z bis der Schieberkappe
+KNAUF_Y = Y0 + 0.6                           # [F] versenkt
 KAPPE_FREI = 35.6                            # rechtes Ende der Auflagen, Platz für schräg gedrückte Kappen
 LICHT_R = 0.75                               # Lichtleiter Ø 1,5
-ECKE_FUSS = box(20, 33.2, FUSS_Y - 0.2, 95, -20, 20)      # Fußplatine, hier weicht der Schraubdom aus
+OESE_R, OESE_D = 3.8, 1.9                    # [F] Bogenradius um die Gehäuseecke, Kanal für Kordel bis 1,5 mm
+RASTER, PUNKT_D = 1.8, 1.1                  # [F] Punktraster des Lautsprechers, bleibt innerhalb des Schaumrahmens
 KANAL = (27.25, 30.45)                       # Weg des Hebels beim Einsetzen der Zusatzplatine
+
+
+def dichtring(z0, z1, breite=DICHT_B, a=NUT_AUSSEN):
+    """Umlaufender Ring in der Trennfuge, außen an allen Taschen vorbei."""
+    b = a + breite
+    return cut(*(rbox(X0 + q, X1 - q, Y0 + q, Y1 - q, z0 - e, z1 + e, R_ECKE - q) for q, e in ((a, 0), (b, 1))))
+
+
+def oese(r):
+    """Gebogener Kanal in der linken oberen Ecke, in der Mitte der Gehäusedicke."""
+    return cq.Workplane(obj=cq.Solid.makeTorus(OESE_R, r, cq.Vector(X0, Y0, MITTE_Z), cq.Vector(0, 0, 1)))
+
+
+def lochbild():
+    """Punktraster über dem Lautsprecher: 7 x 5 Punkte ohne die Ecken."""
+    lx, ly, _ = LAUTSPRECHER_POS
+    return [(lx + i * RASTER, ly + j * RASTER) for i in range(-3, 4) for j in range(-2, 3) if abs(i) + abs(j) < 5]
 
 
 def tastenfeld():
@@ -196,61 +219,55 @@ def frontschale():
     innen = box(XI0, XI1, YI0, YI1, ZI0, 20).edges("|Z").fillet(0.8)
     s = s.cut(innen)
 
-    # Unterkante: Kragen um die Kontakte und Magnettaschen, dann T-Nuten für die Mill-Max 1944
+    # Unterkante: Magnettaschen, Schraubdome, Ösenkanal, Löcher für die Mill-Max 1944
     my = Y1 - MAGNET_HAUT - MAGNET_T
-    s = fuse(s, box(10.4, 24.6, YI1 - 0.25, YI1 + 0.1, ZI0, NAHT),
-             *(cyl(x, my, KONTAKT_Z, MAGNET_D / 2 + 0.85, YI1 - my + 0.1, "Y") for x in MAGNETE),
-             cyl(*SCHRAUBE, ZI0 - 0.1, 1.75, 4.7 - ZI0 + 0.1).cut(ECKE_FUSS),
-             box(SCHRAUBE[0], XI1 + 0.1, SCHRAUBE[1] - 0.5, SCHRAUBE[1] + 0.5, ZI0 - 0.1, 4.0))
+    s = fuse(s, *(cyl(x, my, KONTAKT_Z, MAGNET_D / 2 + 0.85, YI1 - my + 0.1, "Y") for x in MAGNETE),
+             *(cyl(*p, ZI0 - 0.1, 1.75, 5.0 - ZI0 + 0.1) for p in SCHRAUBEN),
+             *(box(min(p[0], q), max(p[0], q), p[1] - 0.6, p[1] + 0.6, ZI0 - 0.1, 4.0)
+               for p, q in zip(SCHRAUBEN, (XI1 + 0.1, XI0 - 0.1))),
+             oese(OESE_D / 2 + 0.6).intersect(box(X0 + 1, 5, Y0 + 1, 5, -9, 9)))
     weg = []
-    for x in KONTAKTE:
-        for r, y0, y1 in ((1.3, YI1 - 1, Y1 - 0.70), (1.8, Y1 - 0.71, Y1 + 1)):
-            weg += [cyl(x, y0, KONTAKT_Z, r, y1 - y0, "Y"), box(x - r, x + r, y0, y1, KONTAKT_Z, NAHT + 1)]
-    weg += [box(x - 1.8, x + 1.8, Y1 - 0.9, Y1 + 1, 3.35, NAHT + 1) for x in KONTAKTE]
+    weg += [cyl(x, YI1 - 1, KONTAKT_Z, 1.75, 5, "Y") for x in KONTAKTE]      # runde Löcher, mit Silikon abgedichtet
+    weg += [oese(OESE_D / 2)]
     weg += [cyl(x, my - 1, KONTAKT_Z, MAGNET_D / 2 + 0.1, MAGNET_T + 1, "Y") for x in MAGNETE]
-    weg.append(cyl(*SCHRAUBE, ZI0 + 0.7, 0.8, 10))
+    weg += [cyl(*p, ZI0 + 0.7, 0.8, 10) for p in SCHRAUBEN]
 
     # Fenster mit Klebetasche für die Scheibe
     weg += [fenster(FENSTER_LUFT, Z0 - 1, ZI0 + 1, 0.8),
-            fenster(SCHEIBE_RAND + SP, Z0 - 1, Z0 + SCHEIBE_T + KLEBER, 2.1)]
+            fenster(SCHEIBE_RAND + SP, Z0 - 1, Z0 + SCHEIBE_EIN + SCHEIBE_T + KLEBER, 2.1)]
 
     # Rechte Kante: Schutzrand um REC, Steg zwischen HOCH und RUNTER
     steg = (TASTEN["hoch"][0] + TASTEN["runter"][0]) / 2
     s = fuse(s, taste_box("rec", KAPPE_LUFT + 0.8, X1 - 0.5, X1 + REC_RAND).faces(">X").edges().chamfer(0.35),
-             rbox(X1 - 0.5, X1 + KAPPE_UEBER, steg - 0.6, steg + 0.6, 0.2, 3.8, 0.55, "X"))
+             rbox(X1 - 0.5, X1 + KAPPE_UEBER, steg - 0.6, steg + 0.6, MITTE_Z - 1.8, MITTE_Z + 1.8, 0.55, "X"))
     weg += tastenfeld()
 
     # Seitenwände: Nuten für den Träger, Falz und Rasten für den Deckel
     weg += [wand(q, y0 - SP, y1 + SP, -0.1, 0.9, -3.05, NAHT + 1)
             for q, y0, y1 in [("L", *r) for r in LINKS] + [("R", *RECHTS[0])]]
     weg += [wand(q, y0 - 0.2, y1 + 0.2, -0.1, 0.95, ZP_HINTEN - 0.05, NAHT + 1) for q, y0, y1 in SCHUERZE]
-    weg += [wand(q, y0 - 0.3, y1 + 0.3, 0.5, 1.25, 4.55, 5.2) for q, y0, y1 in RAST]
+    weg += [wand(q, y0 - 0.3, y1 + 0.3, 0.5, 1.4, 4.55, 5.2) for q, y0, y1 in RAST]
 
     # Oberkante: USB-C, Mikrofon, Schieber, Schlitze für die Zungen des Deckels
     ux, uz = (BOARD["usb_c"][0] + BOARD["usb_c"][1]) / 2, (BOARD["usb_c"][4] + BOARD["usb_c"][5]) / 2
     kb, kz0, kz1 = KNAUF
     sx0, sx1 = HEBEL_X - kb / 2 - SP, HEBEL_X + HEBEL_WEG + kb / 2 + SP
     weg += [rbox(ux - 6.3, ux + 6.3, Y0 - 1, YI0 + 1, uz - 3.4, uz + 3.4, 3.0, "Y"),   # Stecker bis 12,35 x 6,5
-            cyl(MIKRO[0] - 1.1, Y0 - 1, 0.2, 0.5, 3, "Y"),
+            cyl(MIKRO[0] - 1.1, Y0 - 1, 0.2, 0.5, 4, "Y"),
             box(24.4, 33.3, YI0 - 0.6, YI0 + 0.1, kz0 - 0.5, kz1 + 0.55),
             box(sx0, sx1, Y0 - 1, YI0, kz0 - SP, kz1 + SP),
             mulde(sx0, sx1, kz0 - SP, kz1 + SP, 0.4, 0.4),
-            box(*KANAL, Y0 - 1, YI0 + 0.1, kz1, NAHT + 1),
+            box(*KANAL, HEBEL_Y - 0.15, YI0 + 0.1, kz1, NAHT + 1),
             *(box(a - 0.2, b + 0.2, YI0 - 0.75, YI0 + 0.1, 4.4, 5.4) for a, b in ZUNGEN),
             *(cyl(x, y, -0.3, 2.1, 20) for x, y in LOECHER[:2])]            # Köpfe der Platinenschrauben
 
-    # Linke Kante: Nadellöcher PWR und BOOT, Schlitz microSD mit Griffmulde
-    for k in ("taster_pwr", "taster_boot"):
-        y, z = (BOARD[k][2] + BOARD[k][3]) / 2, 1.65
-        weg += [cyl(X0 - 1, y, z, 0.65, 3.2, "X"), cone((X0 - 0.01, y, z), (1, 0, 0), 1.2, 0.65, 0.55)]
-    sd = (cq.Workplane("YZ", origin=(X0 + 1.1, 28.75, 0.92)).rect(13.4, 2.1)
-          .workplane(offset=-1.1).rect(15.6, 4.3).loft())
-    return fertig(cut(s, *weg, sd, box(X0 - 1, XI0 + 1, 22.05, 35.45, -0.13, 1.97)))
+    weg.append(box(13.6, 21.6, Y1 - 0.6, Y1 + 1, NAHT - 0.8, NAHT + 1))      # Kerbe zum Aufhebeln, außerhalb der Dichtung
+    return fertig(cut(s, *weg))                           # linke Kante bleibt zu: Karte, PWR und BOOT nur bei offenem Gerät
 
 
 def deckel():
     d = huelle().intersect(box(-50, 90, -50, 150, NAHT, 50))
-    d = d.cut(box(XI0, XI1, YI0, YI1, 0, ZI1).edges("|Z").fillet(0.8))
+    d = d.cut(box(XI0, XI1, YI0, YI1, 0, ZI1).edges("|Z").fillet(1.6))   # rund: innen neben der Dichtnut bleibt Wand
     o = ZI1 + 0.05                                        # Rippen greifen 0,05 in die Decke
     zp = ZP_HINTEN + 0.2                                  # Schaumband auf den Rippen füllt die Luft zur Zusatzplatine
 
@@ -259,7 +276,7 @@ def deckel():
     for q, y0, y1 in RAST:
         s, x = (-1, XI0 - 0.8) if q == "L" else (1, XI1 + 0.8)
         zu.append(cq.Workplane("XZ", origin=(0, y1, 0)).polyline(
-            [(x - s * 0.1, 4.55), (x + s * 0.3, 4.8), (x + s * 0.3, 4.95), (x - s * 0.1, 5.15)]).close().extrude(y1 - y0))
+            [(x - s * 0.1, 4.55), (x + s * 0.45, 4.85), (x + s * 0.45, 4.95), (x - s * 0.1, 5.15)]).close().extrude(y1 - y0))
     for a, b in ZUNGEN:
         zu += [box(a, b, YI0 + SP, YI0 + 1.1, zp - 0.05, o), box(a, b, YI0 - 0.6, YI0 + 1.1, zp - 0.05, 5.25)]
 
@@ -272,32 +289,25 @@ def deckel():
     zu += [box(1, 9, 44.2, 45.3, 1.6, o), box(12, 19, 44.2, 45.3, 1.6, o),
              box(30.35, 31.15, 58, 80, 2.5, o), box(3, 12, FUSS_Y - 0.1, FUSS_Y + 0.9, 5.7, o),
              box(20, 30, FUSS_Y - 0.1, FUSS_Y + 0.9, 5.7, o)]
-
-    # Verschlüsse der nach hinten offenen Nuten: Kontakte und Hebel
-    t = [box(x - 1.15, x + 1.15, YI1 - 0.15, Y1 - 0.75, 3.5, NAHT + 0.1) for x in KONTAKTE]
-    t += [box(x - 1.65, x + 1.65, Y1 - 0.75, Y1, 3.5, NAHT + 0.1) for x in KONTAKTE]
-    t += [box(KANAL[0] + SP, KANAL[1] - SP, Y0 - 1, YI0 - 0.65, KNAUF[2] + 0.15, NAHT + 0.1),
-          box(KANAL[0] + SP, KANAL[1] - SP, Y0 - 1, YI0 - 0.1, KNAUF[2] + 0.55, NAHT + 0.1)]
-    h = huelle()
-    zu += [q.intersect(h) for q in t]
+    ende = ZELLE_Y + ZELLE[1] + 0.3
+    zu += [box(a, b, ende, ende + 1.1, 1.6, o) for a, b in ((4, 12), (20, 28))]
+    # Stützen hinter der Fußplatine: nehmen den Druck der Federstifte auf, nicht die Lötstellen
+    zu += [box(a, b, FUSS_Y - 1.4, FUSS_Y - SP, 1.0, o) for a, b in STUETZEN]
 
     # Kodiernut: greift nur in richtiger Lage über die Rippe im Dock
     n = NUT_B / 2
-    ecke = rbox(-9, XI1 - SP, -9, YI1 - SP, 0, 20, 0.9)    # Innenecke der Frontschale ist gerundet
-    zu += [q.intersect(ecke) for q in (box(31.2, 50, NUT_Y - 1.1, 99, NUT_Z - 1.2, o), cyl(*SCHRAUBE, 4.85, 1.9, 2).cut(ECKE_FUSS))]
-    zu.append(box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o))
-    weg = [rbox(NUT_X - n, NUT_X + n, NUT_Y, Y1 + 5, NUT_Z, 20, 1.5), cyl(*SCHRAUBE, 0, 1.1, 20),
-           cyl(*SCHRAUBE, NUT_Z, 2.0, 5), cone((*SCHRAUBE, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
+    ecke = rbox(XI0 + SP, XI1 - SP, YI0 + SP, YI1 - SP, 0, 20, 0.9)    # Innenecke der Frontschale ist gerundet
+    zu += [q.intersect(ecke) for q in (box(31.2, 50, NUT_Y - 1.1, 199, NAHT - 0.45, o), box(-9, 3.4, SCHRAUBEN[1][1] - 2.6, SCHRAUBEN[1][1] + 2.6, NAHT - 0.45, o),
+                                      *(cyl(*p, 5.15, 1.9, 2) for p in SCHRAUBEN))]
+    zu += [box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o),
+           box(XI0 - 0.1, 3.4, SCHRAUBEN[1][1] - 2.6, SCHRAUBEN[1][1] + 2.6, NAHT + 0.05, o)]
+    weg = [rbox(NUT_X - n, NUT_X + n, NUT_Y, Y1 + 5, NUT_Z, 20, 1.5)]
+    for p in SCHRAUBEN:
+        weg += [cyl(*p, 0, 1.1, 20), cyl(*p, NUT_Z, 2.0, 5), cone((*p, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
 
-    # Öse: zwei Löcher mit Steg, Bodenplatte innen dicht
-    zu.append(box(0.1, 8.5, -2.7, 1.3, 4.55, o))
-    weg += [box(1.0, 7.6, -1.8, 0.4, 5.35, NUT_Z), *(rbox(a, a + 2.0, -1.8, 0.4, 5.35, 20, 0.6) for a in (1.0, 5.6))]
-
-    # Schallschlitze und Kerbe zum Aufhebeln
-    lx, ly, _ = LAUTSPRECHER_POS
-    weg += [rbox(lx + i * 2.4 - 0.6, lx + i * 2.4 + 0.6, ly - 4, ly + 4, 5, 20, 0.55) for i in range(-2, 3)]
-    d = fertig(cut(fuse(d, *zu), *weg, box(2, 9, Y1 - 1.0, Y1 + 1, NAHT - 1, NAHT + 0.8)))
-    return d.edges(cq.selectors.BoxSelector((0.5, -2.2, Z1 - 0.05), (8.1, 0.8, Z1 + 0.05))).fillet(0.4)
+    # Punktraster für den Lautsprecher
+    weg += [cyl(x, y, 5, PUNKT_D / 2, 9) for x, y in lochbild()]
+    return fertig(cut(fuse(d, *zu), *weg, dichtring(NAHT - 1, NAHT + DICHT_T)))
 
 
 def traeger():
@@ -323,7 +333,8 @@ def traeger():
              box(31.4, KAPPE_FREI, 51.3, 52.5, u, ZP_VORN),
              box(30.35, 31.05, 46.6, 56.0, u, ZP_HINTEN - 0.05),        # fängt den Druck auf REC ab
              box(a, -0.15, 21.0, 36.7, o - 0.1, -0.2))                  # Karte kann nicht unter den Halter rutschen
-    return fertig(cut(t, *(cyl(x, y, ZI0 + 0.8, 0.8, 9) for x, y in LOECHER[:2])))
+    return fertig(cut(t, *(cyl(x, y, ZI0 + 0.8, 0.8, 9) for x, y in LOECHER[:2]),
+                      cyl(X0, Y0, -9, OESE_R + OESE_D / 2 + 0.95, 20)))      # Platz für den Ösenkanal
 
 
 def taste(name):
@@ -335,23 +346,29 @@ def taste(name):
         k = k.union(cyl(aussen - 0.5, y, z, 0.9, 0.9, "X").faces(">X").edges().fillet(0.35))
     if name == "rec":                                     # Mulde, Querrillen, Bohrung für den Lichtleiter
         r = 60.0
-        k = k.cut(cyl(aussen - 0.3 + r, y, z - 5, r, 10)).cut(cyl(XI1, LED[1], LED[2], LICHT_R + 0.05, 5, "X"))
+        k = k.cut(cyl(aussen - 0.3 + r, y, z - 5, r, 10)).cut(lichtstab(LICHT_R + 0.05, 1))
         k = fertig(cut(k, *(cyl(aussen - 0.12, y + i * 1.5 - 0.6, z - 1.6, 0.4, 3.2) for i in range(-3, 4))))
     return k
 
 
+def lichtstab(r, ueber=0.0):
+    """Schräg: Die LED sitzt auf der Zusatzplatine höher als die Kappe in der Gehäusemitte."""
+    a, b = cq.Vector(BUND_X0, LED[1], 2.8), cq.Vector(X1 + KAPPE_UEBER - 0.15, LED[1], 1.65)
+    d = (b - a).normalized()
+    return cq.Workplane(obj=cq.Solid.makeCylinder(r, (b - a).Length + 2 + 2 * ueber, a - d * (1 + ueber), d))
+
+
 def lichtleiter():
-    return cyl(LED[0] + 0.55, LED[1], LED[2], LICHT_R, X1 + KAPPE_UEBER - 0.15 - LED[0] - 0.55, "X")
+    return lichtstab(LICHT_R).intersect(box(BUND_X0 + 0.05, X1 + KAPPE_UEBER - 0.15, 0, 99, -9, 9))
 
 
 def membran(*namen):
-    """Silikon 0,2 von innen über Bund und Wand geklebt; bei REC mit Loch für den Lichtleiter."""
+    """Klares Silikon 0,2 von innen über Bund und Wand geklebt, ohne Loch: Die LED leuchtet hindurch."""
     m = 1.0 + BUND - 0.1
     y0 = min(TASTEN[n][0] - TASTEN[n][1] / 2 for n in namen) - m
     y1 = max(TASTEN[n][0] + TASTEN[n][1] / 2 for n in namen) + m
     _, _, z, w = TASTEN[namen[0]]
-    s = box(MEMBRAN_X, BUND_X0, y0, y1, z - w / 2 - m, NAHT - 0.15)
-    return s.cut(cyl(XI1, LED[1], LED[2], 1.1, 5, "X"))
+    return box(MEMBRAN_X, BUND_X0, y0, y1, z - w / 2 - m, NAHT - 0.15)
 
 
 def schieberkappe(aus=False):
@@ -359,12 +376,12 @@ def schieberkappe(aus=False):
     x = HEBEL_X + (HEBEL_WEG if aus else 0)
     k = box(x - 3.5, x + 3.5, YI0 - 0.45, YI0 + 0.15, z0 - 0.35, z1 + 0.4)
     k = k.cut(box(x - 9, x + 9, YI0 - 0.05, 0, 0, 1.5))    # Platz für den Kopf der Platinenschraube
-    k = k.union(box(x - b / 2, x + b / 2, HEBEL_Y, YI0, z0, z1).faces("<Y").edges("|Z").chamfer(0.25))
-    return k.cut(box(x - 0.8, x + 0.8, -9, 0, 2.2, 9))
+    k = k.union(box(x - b / 2, x + b / 2, KNAUF_Y, YI0, z0, z1).faces("<Y").edges("|Z").chamfer(0.25))
+    return k.cut(box(x - 0.8, x + 0.8, HEBEL_Y - 0.15, 0, 2.2, 9))
 
 
 def scheibe():
-    return fenster(SCHEIBE_RAND, Z0, Z0 + SCHEIBE_T, 2.0)
+    return fenster(SCHEIBE_RAND, Z0 + SCHEIBE_EIN, Z0 + SCHEIBE_EIN + SCHEIBE_T, 2.0)
 
 
 def druckteile():
@@ -374,17 +391,25 @@ def druckteile():
 
 
 def zuschnitte():
-    """Keine Druckteile: Scheibe, Lichtleiter, Membranen, Schaum."""
+    """Keine Druckteile: Scheibe, Lichtleiter, Membranen, Dichtungen, Schaum."""
     x0, x1, y0, y1, z0, _ = br.DISPLAY["display"]
     lx, ly, lz = LAUTSPRECHER_POS
     l, w, _ = LAUTSPRECHER
+    ux, uz = 16.98, -0.03                                 # Mitte der USB-Buchse [S]
     return {
         "scheibe": scheibe(), "lichtleiter": lichtleiter(),
         "membran_hoch_runter": membran("hoch", "runter"), "membran_rec": membran("rec"),
         "schaum_display": box(x0 + 0.3, x1 - 0.3, y0 + 0.3, y1 - 0.3, ZI0, z0).cut(fenster(1.0, -9, 9, 0.8)),
         "schaum_mikrofon": box(24.6, 27.8, YI0 + 0.6, -1.0, 1.0, 2.1).cut(box(25.2, 27.0, -9, -1.9, -9, 9)),
-        "schaum_lautsprecher": box(lx - l / 2, lx + l / 2, ly - w / 2, ly + w / 2, lz, ZI1).cut(
+        "schaum_lautsprecher": box(lx - l / 2, lx + l / 2, ly - w / 2, ly + w / 2, lz, ZI1 - MEMBRAN_T).cut(
             box(lx - l / 2 + 1.2, lx + l / 2 - 1.2, ly - w / 2 + 1.2, ly + w / 2 - 1.2, -9, 9)),
+        "schallmembran_lautsprecher": box(lx - l / 2, lx + l / 2, ly - w / 2, ly + w / 2, ZI1 - MEMBRAN_T, ZI1),
+        "schallmembran_mikrofon": box(MIKRO[0] - 2.3, MIKRO[0] + 0.3, YI0, YI0 + MEMBRAN_T, -0.95, 1.0),
+        "dichtung_gehaeuse": dichtring(NAHT, NAHT + DICHT_T),
+        "dichtung_usb": cut(rbox(ux - 6.9, ux + 6.9, YI0, YI0 + MEMBRAN_T, uz - 4.0, uz + 4.0, 3.6, "Y"),
+                            rbox(ux - 4.4, ux + 4.4, -9, 0, uz - 1.55, uz + 1.55, 1.5, "Y")),
+        "usb_stopfen": fuse(rbox(ux - 6.1, ux + 6.1, Y0, YI0 - 0.05, uz - 3.2, uz + 3.2, 2.9, "Y"),
+                            rbox(ux - 4.1, ux + 4.1, YI0 - 0.1, 0, uz - 1.15, uz + 1.15, 1.1, "Y")),
     }
 
 
@@ -436,7 +461,7 @@ def innenteile():
         "akku": rbox(ZELLE_X, ZELLE_X + b, ZELLE_Y, ZELLE_Y + h, ZELLE_Z1 - d, ZELLE_Z1, 1.0, "Y"),
         "motor": box(XI1 - LRA[0], XI1, LRA_Y, LRA_Y + LRA[1], 0.0, LRA[2]),
         "lautsprecher": box(lx - l / 2, lx + l / 2, ly - w / 2, ly + w / 2, lz - n, lz),
-        "deckelschraube": senkschraube(*SCHRAUBE, NUT_Z, 8.0),
+        **{f"deckelschraube_{i}": senkschraube(*p, NUT_Z, 8.0) for i, p in enumerate(SCHRAUBEN)},
         **{f"magnet_{i}": cyl(x, Y1 - MAGNET_HAUT - MAGNET_T, KONTAKT_Z, MAGNET_D / 2, MAGNET_T, "Y")
            for i, x in enumerate(MAGNETE)},
         **{f"platinenschraube_{i}": cyl(x, y, 0, 1.9, 1.3).union(cyl(x, y, -3.0, 0.78, 3.1))
@@ -485,7 +510,7 @@ def dockschale():
     aussen = dock_form().faces(">Z").edges().fillet(3.0)
     d = aussen.cut(dock_form(DOCK_WAND, DOCK_TOP - DOCK_WAND))
     boden = Y1 + 3.0
-    block = box(X0 - 2.6, X1 + 2.6, 55, boden, Z0 - 2.6, Z1 + 2.6)
+    block = box(X0 - 2.6, X1 + 2.6, Y1 - 32.25, boden, Z0 - 2.6, Z1 + 2.6)
     regal = box(-2, 37, Y1, boden, 0, 27.0).cut(box(11.5, 23.5, 0, 200, 16, 90))
     d = d.union(ins_dock(block.union(regal)).intersect(aussen))
     zapfen = fuse(*(cyl(x, boden - 0.1, z, 3.0, AUFLAGE - 2.9, "Y") for x, z in PLATTE_LOECHER))

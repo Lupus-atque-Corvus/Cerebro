@@ -16,7 +16,7 @@ FARBE = {"frontschale": SCHALE, "rueckdeckel": DECKEL, "traeger": "#8d9a86", "ta
          "zusatzplatine": "#2f6b45", "fussplatine": "#2f6b45", "dockplatine": "#2f6b45", "platinenschraube": "#b5b9bc", "platine": "#24476e",
          "akku": "#c7a24a", "motor": "#a9adb1", "lautsprecher": "#54585c", "flexleitung": "#c98a2b",
          "dockschale": "#6a7178", "dockboden": "#454b51", "fuss": "#17181a", "stahl": "#8c9196",
-         "membran": "#7fa7b5", "schaum": "#8a8c8f", "kontakt": "#d9b04c", "bauteil": "#9aa0a5", "anzeige": "#e9e8e1"}
+         "membran": "#7fa7b5", "schaum": "#8a8c8f", "schallmembran": "#e4e2da", "dichtung": "#2f8f9d", "usb_stopfen": "#2f3337", "kontakt": "#d9b04c", "bauteil": "#9aa0a5", "anzeige": "#e9e8e1"}
 
 
 def farbe(name):
@@ -41,12 +41,12 @@ def geraet():
 
 
 AUSSEN = ("frontschale", "rueckdeckel", "taste_", "schieberkappe", "scheibe", "lichtleiter", "kontakt_", "deckelschraube", "bauteil_",
-          "usb_c")
+          "usb_c", "usb_stopfen")
 
 
 def aussen(t):
     """Nur, was man von außen sieht. Die aktive Fläche liegt fürs Bild auf der Scheibe."""
-    return {**{k: s for k, s in t.items() if k.startswith(AUSSEN)}, "anzeige": g.fenster(0, g.Z0 - 0.02, g.Z0 + 0.1, 0.2)}
+    return {**{k: s for k, s in t.items() if k.startswith(AUSSEN)}, "anzeige": g.fenster(0, g.Z0 + g.SCHEIBE_EIN - 0.02, g.Z0 + g.SCHEIBE_EIN + 0.1, 0.2)}
 
 
 def bild(pfad, szene, richtung, oben, groesse, texte=()):
@@ -146,7 +146,9 @@ EXPLOSION = {
     "flexleitung": ((0, 0, 8), None), "traeger": ((0, 0, 36), "Träger"), "schaum_mikrofon": ((0, 0, 66), None),
     "zusatzplatine": ((0, 0, 92), "Zusatzplatine"), "bauteil_": ((0, 0, 92), None), "platinenschraube": ((0, 0, 76), None),
     "motor": ((0, 0, 92), None), "akku": ((0, 0, 118), "Akku"), "lautsprecher": ((0, 0, 118), None),
-    "schaum_lautsprecher": ((0, 0, 124), None), "rueckdeckel": ((0, 0, 152), "Rückdeckel"),
+    "schaum_lautsprecher": ((0, 0, 124), None), "schallmembran_lautsprecher": ((0, 0, 130), None),
+    "schallmembran_mikrofon": ((0, -8, -30), None), "dichtung_usb": ((0, -8, -30), None), "usb_stopfen": ((0, -24, -30), None),
+    "dichtung_gehaeuse": ((0, 0, 138), "Dichtung"), "rueckdeckel": ((0, 0, 152), "Rückdeckel"),
     "deckelschraube": ((0, 0, 172), None)}
 
 
