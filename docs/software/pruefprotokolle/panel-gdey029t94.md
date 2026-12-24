@@ -33,3 +33,18 @@ I (53856) Anzeige: fertig nach 1852 ms
 I (54457) Anzeige: Refresh 64 bei 26.36 °C
 I (55057) Anzeige: fertig nach 599 ms
 ```
+
+## Aufnahme mit dem neuen Panel (25.12.2026, Commit `68ab14b`)
+
+Mit Prüfquelle „Zähler“ (kein Ton) über die Konsole, ohne Akku und ohne Zusatzplatine. Nummern in Klammern: `aufnahme-sicher.md` und `zusatzplatine-rev-k.md` (Z).
+
+| Prüfung | Ergebnis |
+|---|---|
+| Aufnahme 14,7 s mit zwei Teil-Refreshs währenddessen | Kopf ok, Sprünge 0, längster Schreibvorgang 64 ms, kein `Puffer voll` |
+| Marker während der Aufnahme | Bildschirm zählt `markers: 1`, Teil-Refresh 600 ms |
+| `test aufnahme aus` während der Aufnahme (E4) | `Aufnahme läuft, die LED bleibt an`, keine Zeile `LED aus` |
+| Reset nach mehr als 15 s Aufnahme (A1) | `1 abgebrochene Aufnahmen fertiggestellt`; Inhalt der geretteten Datei nicht geprüft |
+| Aufnahme direkt danach | 4,4 s, Kopf ok, Sprünge 0 |
+| Start ohne Zusatzplatine (Z A1), `haptik kalibrieren` (Z A4) | `keine (0x5A antwortet nicht)`, `Einschalter Button`, `VBUS=-`; `keine Zusatzplatine`, Gerät läuft weiter |
+
+Beobachtet: Die microSD wurde nach dem Umbau zweimal nicht erkannt (`send_op_cond 0x107`), nach erneutem Einstecken bei drei Starts in Folge schon. Ohne Akku misst GPIO4 am USB rund 4,16 V und die Anzeige steht auf 95 %; vermutlich ist das die Ausgangsspannung des Laders.
