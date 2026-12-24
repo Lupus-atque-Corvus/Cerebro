@@ -12,7 +12,7 @@ Stand: 24.12.2026. Board Waveshare ESP32-S3-ePaper-1.54G, nur USB, ohne Akku und
 | 6 | Refresh nach fünf Teil-Refreshs | voll, 1852 ms |
 | 7 | Bild, Foto | scharf, nicht gespiegelt, kein Versatz sichtbar, Tastenreiter am rechten Rand |
 | 8 | Lage mit `fdd11b9` | stand mit USB-C oben auf dem Kopf; in `pack_bw` um 180° gedreht |
-| 9 | Lage nach der Korrektur | Sichtprüfung offen |
+| 9 | Lage nach der Korrektur, Foto vom 25.12.2026 | mit USB-C oben richtig herum, Kerben an beiden Rändern, Tastenreiter rechts |
 
 Offen: L9 (kein Aufdruck gesucht), VGH und VGL (J10 liegt unter dem gefalteten Panel), Pegel der Steuerleitungen nach dem Refresh, Geisterbilder nach längerem Betrieb.
 
