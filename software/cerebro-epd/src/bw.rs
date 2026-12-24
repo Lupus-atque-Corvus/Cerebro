@@ -1,7 +1,7 @@
 //! Treiber für das Schwarz/Weiß-Panel Good Display GDEY029T94 (2,9 Zoll,
 //! 128 × 296 hochkant) mit Controller SSD1680.
 //!
-//! **Ungetestet am Panel**, geprüft nur gegen einen simulierten Port. Werte aus
+//! Am Panel geprüft am 24.12.2026 (`docs/software/pruefprotokolle/panel-gdey029t94.md`). Werte aus
 //! den Datenblättern GDEY029T94 (S. 9, 10, 14 bis 24, 31) und SSD1680 Rev 0.14
 //! (S. 20 bis 33), abgeglichen mit dem Beispiel von Good Display für dieses
 //! Panel (nur Werte, kein Code übernommen). Herleitung und Checkliste für den
@@ -162,10 +162,11 @@ impl<'a, P: Port> BwPanel<'a, P> {
     }
 }
 
-/// Packt `frame` in das Panelformat: gleiche Anordnung wie der Framebuffer, aber 1 = Weiß.
+/// Packt `frame` in das Panelformat: 1 = Weiß, um 180° gedreht. Zeile 0 des Panels liegt
+/// gegenüber der Flexleitung, im Gerät liegt die Flexleitung oben (am Panel bestätigt).
 fn pack_bw(frame: &Framebuffer, out: &mut [u8]) {
-    for (out, byte) in out.iter_mut().zip(frame.as_bytes()) {
-        *out = !byte;
+    for (out, byte) in out.iter_mut().zip(frame.as_bytes().iter().rev()) {
+        *out = !byte.reverse_bits();
     }
 }
 
@@ -278,7 +279,7 @@ mod tests {
         for ev in &p.port().events {
             match ev {
                 Ev::Cmd(cmd) => out.push((*cmd, Vec::new())),
-                Ev::Data(d) if d.len() == BYTES => out.last_mut().unwrap().1.push(d[0]),
+                Ev::Data(d) if d.len() == BYTES => out.last_mut().unwrap().1.push(d[BYTES - 1]),
                 Ev::Data(d) => out.last_mut().unwrap().1.extend(d),
                 Ev::Power(_) | Ev::Reset(_) => {}
             }
@@ -322,10 +323,10 @@ mod tests {
                 (0x18, &[0x80]),
                 (0x4E, &[0x00]),
                 (0x4F, &[0x00, 0x00]),
-                (0x24, &[0x7F]), // schwarzes Pixel oben links = Bit 7 gelöscht
+                (0x24, &[0xFE]), // schwarzes Pixel oben links = letztes Bit im RAM gelöscht
                 (0x4E, &[0x00]),
                 (0x4F, &[0x00, 0x00]),
-                (0x26, &[0x7F]),
+                (0x26, &[0xFE]),
                 (0x22, &[0xF7]),
                 (0x20, &[]),
                 (0x10, &[0x01]),
@@ -350,7 +351,7 @@ mod tests {
             let sent = sent(p);
             for want in [
                 (0x3C, std::vec![0x80]), // Rand unverändert
-                (0x24, std::vec![0x7F]), // neues Bild
+                (0x24, std::vec![0xFE]), // neues Bild
                 (0x26, std::vec![0xFF]), // altes Bild, ganz weiß
                 (0x22, std::vec![0xFF]), // Modus 2
             ] {

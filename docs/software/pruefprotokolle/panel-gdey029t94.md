@@ -1,0 +1,35 @@
+# Prüfprotokoll: Panel GDEY029T94 am 1.54G
+
+Stand: 24.12.2026. Board Waveshare ESP32-S3-ePaper-1.54G, nur USB, ohne Akku und ohne Zusatzplatine. Checkliste: `../display-gdey029t94.md`. Bildaufbau und Zeiten liefen mit Commit `fdd11b9`, danach wurde die Bildlage korrigiert.
+
+| Nr. | Prüfung | Ergebnis |
+|---|---|---|
+| 1 | Aufdruck | Aufkleber „029BN-T94-D2 / N2B4D04“, Flexleitung „FPC-A005 20.06.15“ |
+| 2 | Vergleich mit der alten Flexleitung (FPC-8101), Foto | je 24 Kontakte auf der Bildseite, Pin 1 bei beiden links; Dicke nicht gemessen |
+| 3 | Stromlos an J10: Pin 15 zu 16, Pin 8 und 17 zu GND, Pin 3 zu GND rund 3 Ω | alle vier passen (gemessen von Traum, ohne Einzelwerte) |
+| 4 | Voll-Refresh | 1852 ms, kein Timeout |
+| 5 | Teil-Refresh, fünf in Folge | je 599 ms |
+| 6 | Refresh nach fünf Teil-Refreshs | voll, 1852 ms |
+| 7 | Bild, Foto | scharf, nicht gespiegelt, kein Versatz sichtbar, Tastenreiter am rechten Rand |
+| 8 | Lage mit `fdd11b9` | stand mit USB-C oben auf dem Kopf; in `pack_bw` um 180° gedreht |
+| 9 | Lage nach der Korrektur | Sichtprüfung offen |
+
+Offen: L9 (kein Aufdruck gesucht), VGH und VGL (J10 liegt unter dem gefalteten Panel), Pegel der Steuerleitungen nach dem Refresh, Geisterbilder nach längerem Betrieb.
+
+## Log-Auszug
+
+```
+I (43544) Anzeige: Refresh 57 bei 26.37 °C
+I (45397) Anzeige: fertig nach 1852 ms
+I (45997) Anzeige: Refresh 58 bei 26.39 °C
+I (46598) Anzeige: fertig nach 599 ms
+I (47799) Anzeige: fertig nach 599 ms
+I (49000) Anzeige: fertig nach 599 ms
+I (50201) Anzeige: fertig nach 599 ms
+I (50801) Anzeige: Refresh 62 bei 26.42 °C
+I (51402) Anzeige: fertig nach 599 ms
+I (52003) Anzeige: Refresh 63 bei 26.37 °C
+I (53856) Anzeige: fertig nach 1852 ms
+I (54457) Anzeige: Refresh 64 bei 26.36 °C
+I (55057) Anzeige: fertig nach 599 ms
+```

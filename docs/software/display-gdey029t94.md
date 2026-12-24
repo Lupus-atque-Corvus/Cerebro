@@ -1,6 +1,6 @@
 # Display: GDEY029T94 mit SSD1680
 
-Stand 22.12.2026. Good Display GDEY029T94, 2,9 Zoll, 128 × 296 Pixel hochkant, Schwarz/Weiß, Controller SSD1680. **Am Panel ist noch nichts geprüft**; der Treiber `cerebro_epd::bw` läuft bisher nur gegen einen simulierten Port. Ersetzt die frühere Fassung zum Waveshare-Panel mit 1,54 Zoll (abbestellt).
+Stand 24.12.2026. Good Display GDEY029T94, 2,9 Zoll, 128 × 296 Pixel hochkant, Schwarz/Weiß, Controller SSD1680. **Das Panel läuft am 1.54G** mit dem Treiber `cerebro_epd::bw`, Ergebnisse in `pruefprotokolle/panel-gdey029t94.md`. Ersetzt die frühere Fassung zum Waveshare-Panel mit 1,54 Zoll (abbestellt).
 
 Quellen: **[P]** Datenblatt GDEY029T94 (Good Display, 37 Seiten), **[C]** Datenblatt SSD1680 Rev 0.14 (Solomon Systech), **[B]** Beispielcode von Good Display für dieses Panel (nur Werte verglichen, nichts übernommen; ohne Lizenz, nicht im Repository).
 
@@ -32,11 +32,11 @@ Quellen: **[P]** Datenblatt GDEY029T94 (Good Display, 37 Seiten), **[C]** Datenb
 
 ## RAM-Versatz und Lage
 
-**X-Versatz 0, am Panel bestätigen.** Der SSD1680 hat 176 Quellen und ein RAM von 176 × 296 Bit (C S. 13), das Panel nutzt 128 davon. Mit 0x21, zweites Byte 0x80, sind die Quellen S8 bis S167 aktiv (P S. 19). Welche davon angeschlossen sind, nennt das Datenblatt nicht. Der Beispielcode setzt genau diesen Wert und schreibt ab Spalte 0 bis 15. Ist das Bild am Panel um 8 Pixel verschoben, liegt es hier.
+**X-Versatz 0, am Panel bestätigt (24.12.2026).** Der SSD1680 hat 176 Quellen und ein RAM von 176 × 296 Bit (C S. 13), das Panel nutzt 128 davon. Mit 0x21, zweites Byte 0x80, sind die Quellen S8 bis S167 aktiv (P S. 19). Welche davon angeschlossen sind, nennt das Datenblatt nicht. Der Beispielcode setzt genau diesen Wert und schreibt ab Spalte 0 bis 15. Ist das Bild am Panel um 8 Pixel verschoben, liegt es hier.
 
 **Nicht gespiegelt mit 0x11 = 0x03.** Der Beispielcode schreibt die Zeilen von 295 abwärts, und seine Testbilder sind dafür gespiegelt abgelegt. Aufwärts geschrieben (X und Y steigend) erscheint ein normales Bild also richtig herum.
 
-**Oben und unten, am Panel bestätigen.** Laut Zeichnung (P S. 7) sitzt die Flexleitung an einer kurzen Seite, die 296 Zeilen laufen von dort zur anderen kurzen Seite. Ob Zeile 0 an der Flexleitung liegt, steht nicht darin. Der Treiber nimmt es an: Im Gerät liegt die Flexleitung oben. Steht das Bild kopf, hilft sofort die Einstellung „Drehung“ (180°); danach in `pack_bw` die Bytes rückwärts und je Byte die Bits gespiegelt schreiben, damit 0° wieder die richtige Lage ist. Andere Drehungen gibt es nicht.
+**Zeile 0 liegt gegenüber der Flexleitung (am Panel bestätigt, 24.12.2026).** Im Gerät liegt die Flexleitung oben. `pack_bw` schreibt das Bild deshalb um 180° gedreht: Bytes rückwärts, je Byte die Bits gespiegelt. Die Einstellung „Drehung“ steht damit für die normale Lage auf „aus“. Andere Drehungen gibt es nicht.
 
 ## Wahl des Panels
 
@@ -49,8 +49,8 @@ Die Messbefehle `display-messung` und `display-ident` senden den Befehlssatz des
 ## Erster Einsatz am Panel
 
 1. Firmware flashen, **bevor** das neue Panel angesteckt wird. Panel nur stromlos wechseln (USB und Akku ab).
-2. Aufdruck lesen: GDEY029T94. Sonst nicht anstecken.
-3. Stromlos prüfen: Flexleitung neben die alte legen (Kontaktseite, Pin 1, Breite 12,5 mm, Dicke 0,3 mm). R55 messen (Soll 3 Ω), Aufdruck von L9 lesen (Soll 47 µH). Durchgang an J10: Pin 8 und 17 zu GND, Pin 15 zu Pin 16. Weicht etwas ab, nicht anstecken.
+2. Aufdruck lesen: Aufkleber „029BN-T94-D2“, Flexleitung „FPC-A005 20.06.15“. Sonst nicht anstecken.
+3. Stromlos prüfen: Flexleitung neben die alte legen (Kontaktseite, Pin 1, Breite 12,5 mm, Dicke 0,3 mm). Die Platine trägt keine Bauteilnamen; gemessen wird an J10, Pin 1 liegt am weißen Dreieck: Pin 15 zu Pin 16 (Durchgang, zeigt zugleich die Zählrichtung), Pin 8 und 17 zu GND, Pin 3 zu GND rund 3 Ω (R55). Weicht etwas ab, nicht anstecken.
 4. Einschalten und das Log lesen: „Anzeige: GDEY029T94 (SSD1680 …)“, dann „fertig nach … ms“. Erwartet sind rund 3 s, nicht 60 s (`BusyTimeout`) und nicht `NoPanel`.
 5. Lage, Spiegelung und Versatz am Startbildschirm prüfen: Die Stanzkerben berühren beide Ränder, die Tastenreiter enden am rechten Rand.
 6. Fünf Teil-Refreshs im Menü, dann den vollen: Zeiten messen, Geisterbilder ansehen.
