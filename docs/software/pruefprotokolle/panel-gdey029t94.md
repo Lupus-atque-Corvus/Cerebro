@@ -43,8 +43,22 @@ Mit Prüfquelle „Zähler“ (kein Ton) über die Konsole, ohne Akku und ohne Z
 | Aufnahme 14,7 s mit zwei Teil-Refreshs währenddessen | Kopf ok, Sprünge 0, längster Schreibvorgang 64 ms, kein `Puffer voll` |
 | Marker während der Aufnahme | Bildschirm zählt `markers: 1`, Teil-Refresh 600 ms |
 | `test aufnahme aus` während der Aufnahme (E4) | `Aufnahme läuft, die LED bleibt an`, keine Zeile `LED aus` |
-| Reset nach mehr als 15 s Aufnahme (A1) | `1 abgebrochene Aufnahmen fertiggestellt`; Inhalt der geretteten Datei nicht geprüft |
+| Reset nach mehr als 15 s Aufnahme (A1) | `1 abgebrochene Aufnahmen fertiggestellt`; gerettet 15,0 s, Kopf und RIFF-Länge ok, `dauer_ms` 15024 passt, Sprünge 0 (am PC geprüft) |
 | Aufnahme direkt danach | 4,4 s, Kopf ok, Sprünge 0 |
 | Start ohne Zusatzplatine (Z A1), `haptik kalibrieren` (Z A4) | `keine (0x5A antwortet nicht)`, `Einschalter Button`, `VBUS=-`; `keine Zusatzplatine`, Gerät läuft weiter |
 
 Beobachtet: Die microSD wurde nach dem Umbau zweimal nicht erkannt (`send_op_cond 0x107`), nach erneutem Einstecken bei drei Starts in Folge schon. Ohne Akku misst GPIO4 am USB rund 4,16 V und die Anzeige steht auf 95 %; vermutlich ist das die Ausgangsspannung des Laders.
+
+## Netz und Web-Ansicht (25.12.2026, gleiche Firmware)
+
+Netz „Apfel“ auf Platz 1, PC im selben Netz, Web-Ansicht über den Konsolenbefehl `web`. Nummern: `aufnahme-sicher.md`.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Verbindung und Uhr | verbunden, danach `Zeit: per SNTP gestellt`, `Uhr gestellt: true` |
+| `cerebro.local` | löst auf 172.20.10.6 auf |
+| `GET /`, `/api/aufgaben` ohne Anmeldung | 200, 401 |
+| Falsche, richtige PIN | 401, 200 |
+| Aufgaben, Termine, Suche, Aufnahmen | je 200 |
+| Ungültige Kennung | 404 |
+| Gerettete Aufnahme (A4) | steht mit Dauer in der Liste, Ton lässt sich vollständig laden; Abspielen im Browser nicht geprüft |
