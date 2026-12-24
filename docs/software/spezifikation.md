@@ -58,7 +58,7 @@ Manifest (Vorschlag):
 
 ### 2.3 Grafische Oberfläche (Entschieden 11.12.2026, Display seit 21.12.2026 GDEY029T94)
 
-Das Display ist das Good Display GDEY029T94: 2,9 Zoll, 128 × 296 Pixel **hochkant**, Schwarz/Weiß, SSD1680. Laut Datenblatt braucht es 3 s je Voll-Refresh und 0,3 s je Teil-Refresh (`docs/software/display-gdey029t94.md`, am Panel noch nicht geprüft). Die Regeln unten stammen vom langsamen Farbpanel (Entscheidung Traum, `archiv/software/auftrag-display.md`) und gelten weiter.
+Das Display ist das Good Display GDEY029T94: 2,9 Zoll, 128 × 296 Pixel **hochkant**, Schwarz/Weiß, SSD1680. Am Panel gemessen: 1,9 s je Voll-Refresh und 0,6 s je Teil-Refresh, mit Ein- und Ausschalten (`docs/software/pruefprotokolle/panel-gdey029t94.md`). Die Regeln unten stammen vom langsamen Farbpanel (Entscheidung Traum, `archiv/software/auftrag-display.md`) und gelten weiter.
 
 - **Nur Schwarz und Weiß.** Kein Dithering, keine Grauflächen; Hervorhebung nur durch Invertieren und Linien.
 - **Refresh-Regeln.** Während aktiver Bedienung (Menü oder Unterseite offen, oder letzte Taste vor weniger als 30 s) dürfen Refreshs direkt aufeinander folgen, jeweils erst nach BUSY frei und Panel-Sleep. Schließt ein Bildschirm, der während der Bedienung geöffnet wurde, von selbst (Menü-Timeout, Meldung), gilt das als Teil der Bedienung: Der Start-Bildschirm folgt sofort, statt bis zu 180 s das alte Bild stehen zu lassen. Meldungen aus dem Hintergrund (etwa ein Sync-Fehler ohne Tastendruck) zählen nicht als Bedienung. Im Ruhezustand höchstens ein Refresh je 180 s und mindestens einer in 24 h. Jeder Refresh wird in NVS mitgezählt.
@@ -360,7 +360,7 @@ Danach der Host: H1 Empfang und Ablage, H2 Transkription, H3 KI-Backend und Eino
 | Plugin-Auslegung aus 2.2 | wie beschrieben |
 | Gesten aus 3.2 | wie beschrieben |
 | KI-Backend | **Entschieden 18.12.2026: OpenAI-API** für alle KI-Funktionen. **Geändert 18.12.2026: Das Gerät spricht selbst mit OpenAI** (wie Pala Note 2.0), ohne PC. Schlüssel kommt über die Einrichtungsseite des Geräts in das NVS, unverschlüsselt (Entscheidung Traum; Abhilfe Kostenlimit im OpenAI-Konto). Verarbeitung direkt nach jeder Aufnahme, ohne WLAN später nachgeholt |
-| Display: G-Panel oder Schwarz/Weiß | **Entschieden 21.12.2026: Good Display GDEY029T94, 2,9 Zoll, 128 × 296, Schwarz/Weiß, hochkant, am vorhandenen 1.54G.** Ersetzt die Entscheidung vom 18.12.2026 für das S/W-Board von Waveshare (abbestellt). Treiber `cerebro_epd::bw` ist Standard, aber ungetestet am Panel; Unterlagen und Checkliste in `docs/software/display-gdey029t94.md` |
+| Display: G-Panel oder Schwarz/Weiß | **Entschieden 21.12.2026: Good Display GDEY029T94, 2,9 Zoll, 128 × 296, Schwarz/Weiß, hochkant, am vorhandenen 1.54G.** Ersetzt die Entscheidung vom 18.12.2026 für das S/W-Board von Waveshare (abbestellt). Treiber `cerebro_epd::bw` ist Standard und läuft am Panel (24.12.2026); Unterlagen und Checkliste in `docs/software/display-gdey029t94.md` |
 | Host-Server (PC) | axum mit tokio (H1 bis H6). **Ab 18.12.2026 optional als Sicherung**: Ist ein PC eingerichtet, lädt das Gerät Aufnahmen zusätzlich dorthin; die KI-Teile des Hosts bleiben, werden aber nicht weiterentwickelt |
 | ES8311-Treiber | **Geändert 18.12.2026: Init-Sequenz aus dem Waveshare-Beispiel** für dieses Board (Espressif-Treiber, Apache-2.0), Herkunft in Kommentar und `NOTICE.md`. Das öffentliche Datenblatt enthält keine Registertabelle |
 | Aufnahmeformat | WAV, Opus nach Messung |

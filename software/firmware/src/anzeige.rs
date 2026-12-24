@@ -227,7 +227,7 @@ fn task(
     let mut bw_old = vec![0u8; BYTES];
     let mut panel = match controller {
         Controller::Ssd1680 => {
-            info!("Anzeige: GDEY029T94 (SSD1680, Treiber ungetestet am Panel)");
+            info!("Anzeige: GDEY029T94 (SSD1680)");
             Panel::Bw(BwPanel::new(port, &mut bw_new, &mut bw_old))
         }
         Controller::Ssd2681 | Controller::Jd79660 => {
