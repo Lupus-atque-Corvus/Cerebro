@@ -127,6 +127,7 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 
 | Kennung | Aufgabe | Ergebnis | Status |
 |---|---|---|---|
+| W0 | **Produktdemo**: bedienbares 3D-Gerät mit der Oberfläche aus `cerebro-core`, zeigt den geplanten Endstand | `website/demo/`, auf GitHub Pages unter `/demo/` neben dem Web-Flasher | fertig (26.12.2026); Impressum und Datenschutz siehe W3 |
 | W1 | **Konzept und Inhalte**: Was Cerebro ist, Funktionen, selbst bauen, installieren (Web-Flasher), App, Datenschutz, FAQ; Zielgruppen Nachbauer und Interessierte | Seitenplan, Texte | offen |
 | W2 | **Umsetzung** mit Astro, eigene lizenzierte Schriften, Motion mit GSAP (maskierte Reveals), `prefers-reduced-motion`, WCAG AA, kein generischer KI-Look | Repo-Ordner `website/`, Build grün, Lighthouse-Bericht | offen |
 | W3 | **Impressum und Datenschutzerklärung** (Pflicht in Deutschland), Analytics nur cookielos | Seiten online | offen |
