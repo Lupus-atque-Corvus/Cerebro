@@ -47,4 +47,5 @@ Diese Teile gehören ihren Urhebern und stehen unter deren eigenen Lizenzen, nic
 
 Die Namen von Herstellern und Produkten gehören ihren Inhabern.
 - ESP Web Tools 10.5.2 (Apache-2.0, ESPHome/Open Home Foundation), unverändert unter `web-flasher/vendor/esp-web-tools/`, Lizenztext liegt dabei; Flash-Oberfläche des Web-Flashers
+- Produktdemo `website/demo/`: three.js 0.158.0 (MIT) und GSAP 3.12.5 (GreenSock Standard License), unverändert unter `website/demo/lib/`; Schrift Familjen Grotesk (SIL Open Font License 1.1) und die aus `spleen-16x32.bdf` erzeugte Überschriftenschrift (BSD 2-Clause), beide in `index.html` eingebettet; Lizenztexte in `website/demo/lizenzen/`
 - Gradle Wrapper (`archiv/android-webview/gradlew`, `gradle/wrapper/gradle-wrapper.jar`, Apache-2.0), Kopie aus dem Flutter-SDK, nur im Archiv
