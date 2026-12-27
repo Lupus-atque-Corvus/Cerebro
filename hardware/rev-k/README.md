@@ -354,13 +354,13 @@ Gerechnet mit `cad/festigkeit.py` [R], **kein Nachweis**: linear elastisch, Bode
 
 | Aufprall | Verzögerung | 99 % des Gehäuses unter | Anteil über 48 MPa |
 |---|---|---|---|
-| Ecke oben rechts | 830 g | 33 MPa | 1,7 % |
-| Ecke mit Öse | 760 g | 27 MPa | 1,4 % |
-| Ecke unten, schräg | 170 g | 14 MPa | 0,4 % |
-| lange Kante | 3300 g | 41 MPa | 1,6 % |
-| Oberkante | 7300 g | 33 MPa | 0,5 % |
-| flach auf das Display | 6700 g | 54 MPa | 1,3 % |
-| flach auf den Rücken | 11 400 g | 77 MPa | 2,6 % |
+| Ecke oben rechts | 850 g | 33 MPa | 1,6 % |
+| Ecke mit Öse | 770 g | 27 MPa | 1,4 % |
+| Ecke unten, schräg | 180 g | 15 MPa | 0,5 % |
+| lange Kante | 3300 g | 39 MPa | 1,5 % |
+| Oberkante | 7400 g | 34 MPa | 0,4 % |
+| flach auf das Display | 6900 g | 53 MPa | 1,3 % |
+| flach auf den Rücken | 11 000 g | 72 MPa | 2,7 % |
 
 Die Spalte „99 %“ und die letzte Spalte zählen verschieden: Die 99 % gelten erst ab 5 mm neben der Aufprallstelle.
 
