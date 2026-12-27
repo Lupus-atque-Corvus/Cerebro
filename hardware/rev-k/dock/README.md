@@ -84,9 +84,9 @@ Steckt zusätzlich ein USB-Kabel oben im Gerät, liegen beide Quellen an VBUS de
 | Firmware | erkennt nur einen laufenden PC, gerade der ausgeschaltete fällt durch | – | geht nicht zuverlässig |
 | Kappe am Dock über der USB-Öffnung | sperrt mechanisch | Bügel bis rund 96 mm Höhe, das Gerät lässt sich nicht mehr von oben einsetzen | verworfen |
 | Zweite ideale Diode zwischen USB-Buchse und VBUS des Boards | löst das Problem vollständig | rund 1 €, dazu eine Leiterbahn am Waveshare-Board trennen. Ob sie erreichbar ist, ist nicht geprüft | erst bei einer eigenen Hauptplatine |
-| **Bewusst akzeptieren** | Strom ist auf 0,65 A begrenzt | 0 €, Hinweis am Dock: „USB-Kabel nur ohne Dock“ | **Empfehlung für K1** |
+| **Bewusst akzeptieren** | Strom ist auf 0,65 A begrenzt | 0 €, Hinweis am Dock: „USB-Kabel nur ohne Dock“ | **entschieden (Traum)** |
 
-Flashen und Konsole laufen also außerhalb des Docks. Die Freigabe durch Traum steht aus.
+Flashen und Konsole laufen also außerhalb des Docks.
 
 ## Fertigung
 

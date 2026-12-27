@@ -1,6 +1,6 @@
 # Cerebro Hardware Rev K: Konzept
 
-Stand 23.12.2026. Gewählt ist Variante C (Abschnitt 2). Nichts davon ist gebaut oder bestellt. Nachgemessen sind nur der Lautsprecher und die Höhe an J6.
+Stand 28.12.2026. Gewählt ist Variante C (Abschnitt 2). Nichts davon ist gebaut oder bestellt. Hauptplatine, Display, Lautsprecher und USB-Stecker sind gemessen (Abschnitt 8), Akku, Motor und bestückte Zusatzplatine noch nicht.
 
 Belegart: **[D]** Datenblatt oder Schaltplan, **[S]** STEP-Modell oder Zeichnung, **[H]** Händlerangabe, **[R]** gerechnet, **[A]** angenommen, **[M]** am Board gemessen.
 
@@ -43,7 +43,7 @@ Schaltplan- und Maßdatei des 1.54G sind bytegleich mit denen des S/W-Boards (SH
 
 ## 2. Bauraum und Varianten
 
-Das Panel ist 36,7 × 79 mm groß, die Hauptplatine 34 × 47,8 mm. Die 14,4 mm lange Flexleitung legt die Lage fest: Die Hauptplatine sitzt oben, das Panel steht unten 36,6 mm über. Es sitzt 0,5 mm tiefer als das alte Panel, sonst reicht die Leitung nicht sicher auf die Kontakte von J10. Dahinter liegt der Akku.
+Das Panel ist 36,7 × 79 mm groß, die Hauptplatine 34 × 47,8 mm. Die 14,3 mm lange Flexleitung [M] legt die Lage fest: Die Hauptplatine sitzt oben, das Panel steht unten 36,8 mm über. Es sitzt 0,7 mm tiefer als das alte Panel, sonst reicht die Leitung nicht sicher auf die Kontakte von J10. Dahinter liegt der Akku.
 
 **Warum USB-C nach oben zeigt:** Die Seite mit den Anschlüssen für die Tasten liegt dann rechts am Daumen, das Mikrofon oben und nicht in der Handfläche, die Antenne über der Hand, die Dock-Kontakte unten weit weg von Antenne und Lautsprecher.
 
@@ -67,7 +67,7 @@ Bild: [Variante A](bilder/bauraum_a_stecken.png).
 **J1 entfernen, ohne Heißluft:** Akku und USB ab. Kunststoff der Buchse vorsichtig wegschneiden, dann jeden der zwölf Kontakte einzeln mit dem Lötkolben abheben. Nie ziehen, solange das Lot fest ist: Sonst reißen Lötflächen ab. Danach Durchgang jeder Lötfläche und Kurzschluss zu den Nachbarn prüfen. Der Schritt lässt sich nur mit einer neuen Buchse rückgängig machen. Vorher mit gesteckter Verdrahtung alle Signale prüfen.
 
 **Was für beide gilt**
-- Sichtbare Fläche 29,1 × 66,9 mm. Am gezeichneten Gehäuse bleibt oben ein Rand von 17,7 mm, unten 11,15 mm (Abschnitt 10).
+- Sichtbare Fläche 29,1 × 66,9 mm. Am gezeichneten Gehäuse bleibt oben ein Rand von 17,9 mm, unten 10,95 mm (Abschnitt 10).
 - Das Panel liegt vor der Antenne. Vor dem Gehäuse den Empfang mit und ohne Panel und Akku messen.
 - Weiter gerechnet und nicht verfolgt: Stiftleiste ohne Kunststoffträger (17,8 mm dick, fummelig) und eine Verlängerung der Flexleitung (zusätzliche Steckstelle an der Ladungspumpe).
 
@@ -81,7 +81,7 @@ Die Typnummer nennt nur die nackte Zelle. Mit Schutzplatine kommen bis zu 2,5 mm
 | A Ersatz | Ampul 102535 | 37,5 × 26 × 10,5 mm [A] | 1000 [H] | 7,61 € |
 | C | Ampul 803035 | 37,5 × 31 × 8,5 mm [A] | 900 [H] | 8,54 € |
 
-Der Stecker der Zellen passt nicht auf J6. Fertiges Kabel: Molex PicoBlade 2181120200 (DigiKey, 2,23 €). Waveshare nennt an einer Stelle MX1.25, an anderer GH1.25. Auf den Fotos vom 23.12.2026 hat der Stecker keinen Rasthaken, das spricht für MX1.25 (PicoBlade) und gegen GH1.25; das Rastermaß ist nicht nachgemessen. An J6 liegt die schwarze Litze zur Buchse J1 hin, die rote zur USB-Seite (Foto der alten Zelle, nicht mit dem Messgerät geprüft). **J2 (Lautsprecher, „SPK“) und J6 (Akku, „BAT“) sehen gleich aus: Akku nie an SPK stecken.**
+Der Stecker der Zellen passt nicht auf J6. Fertiges Kabel: Molex PicoBlade 2181120200 (DigiKey, 2,23 €). Waveshare nennt an einer Stelle MX1.25, an anderer GH1.25. Auf den Fotos vom 23.12.2026 hat der Stecker keinen Rasthaken, das spricht für MX1.25 (PicoBlade) und gegen GH1.25; das Rastermaß ist nicht nachgemessen. An J6 liegt Minus zur Buchse J1 hin, Plus zur USB-Seite [M, Durchgang gegen GND am 28.12.2026]. **J2 (Lautsprecher, „SPK“) und J6 (Akku, „BAT“) sehen gleich aus: Akku nie an SPK stecken.**
 
 **Akkusicherheit:** nur Zellen mit Schutzschaltung. Polarität vor dem ersten Anstecken messen (J6 Pin 1 = VBAT, Pin 2 = GND). Bei Lötarbeiten Akku abziehen. Der Lader hat keinen Temperaturfühler: nicht unter 0 °C und nicht über 45 °C laden. Der Ladestrom bleibt bei 0,2 A (rund 5 h für 900 mAh, 6 h für 1050 mAh [R]).
 
@@ -128,13 +128,13 @@ J1  8 SCL, 10 SDA ── DRV2605L (0x5A) ── LRA
 J1  4 3V3, 6 GND ── Versorgung
 J1  2 VSYS, 7/9 USB D−/D+  nicht angeschlossen
             └── LIS2DW12 (0x19), INT1 ── Diode ── Gate des AO3400A   nicht bestückt
-Litze Key2 Pin 2 ◀── Schieber gegen GND (EIN = geschlossen)
-Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀── Ladekontakt +
+Litze Key2 Pin 2 (mittlerer Fuß) ◀── Schieber gegen GND (EIN = geschlossen)
+Litze VBUS (große Diode unter USB, linker Kontakt) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀── Ladekontakt +
 ```
 
 | Punkt | Festlegung | Grund |
 |---|---|---|
-| Schieber | an **Key2 Pin 2**, nicht am Netz GPIO18 | dazwischen liegt D8; an GPIO18 schaltet das Board im Akkubetrieb nicht ein [D] |
+| Schieber | an **Key2 Pin 2**, das ist der mittlere Fuß von PWR [M], nicht am Netz GPIO18 | dazwischen liegt D8; an GPIO18 schaltet das Board im Akkubetrieb nicht ein [D] |
 | Ruhestrom | GPIO17 wach HIGH, **im Deep-Sleep LOW** | hält der Schieber, ist GPIO17 im Schlaf unnötig und kostet nur rund 2,6 mA [R]. Zusatzstrom dann 0,38 statt 3,3 mA. **Ändert eine Regel in `CLAUDE.md`, braucht Traums OK** |
 | GPIO42, GPIO6 | im Schlaf HIGH oder hochohmig | auf LOW je 0,33 mA [R] |
 | Teiler | 100 kΩ / 180 kΩ plus 10 kΩ Ableitung | 100 kΩ / 100 kΩ aus Rev J erreicht den HIGH-Pegel nicht sicher |
@@ -143,11 +143,16 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 | Regeln aus `CLAUDE.md` | Motor nie während einer Aufnahme, LED bei jeder Aufnahme an | setzt die Firmware durch. LED an GPIO44 flackert beim Start nicht (Issue #7) |
 | I²C | keine Pull-ups | das Board hat 4,7 kΩ |
 
+**Lötpunkte auf der Hauptplatine** [M, Durchgang am 28.12.2026], Blick auf die Rückseite, USB oben:
+- **J1:** GND ist der rechte Fuß in Reihe 3, also Pin 6. Pin 1 liegt links oben (Platinenrand, USB-Seite), Pin 2 rechts oben, ungerade Nummern links. Vor dem Löten Pin 4 gegen 3V3 und Pin 2 gegen VSYS prüfen.
+- **Key2 Pin 2:** mittlerer Fuß von PWR. Die beiden äußeren sind GND. Die zwei kleinen Dioden zwischen PWR und BOOT haben keinen Durchgang dorthin.
+- **VBUS:** linker Kontakt der großen Diode unter der USB-Buchse, verbunden mit dem zweiten USB-Beinchen von links. C33 aus dem Schaltplan ist auf der Platine nicht beschriftet. Vor dem Löten prüfen, dass der Punkt keinen Durchgang zu GND hat.
+
 **Kabel, Stecker J1 der Zusatzplatine, Pin 1 unten (Seite der Antenne):**
 
 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| VBUS (C33) | GND | GPIO44 | GPIO3 | SDA | SCL | 3V3 | GND | GPIO43 | GPIO2 | GPIO1 | Key2 Pin 2 |
+| VBUS | GND | GPIO44 | GPIO3 | SDA | SCL | 3V3 | GND | GPIO43 | GPIO2 | GPIO1 | Key2 Pin 2 |
 
 **Abweichungen und Festlegungen aus dem Layout**
 
@@ -202,7 +207,7 @@ Litze VBUS (C33) ◀── MAX40200 ◀── 4,7 µF, 10 kΩ nach GND, TVS ◀�
 - **Magnete:** in der Unterkante links und rechts der Kontakte, zwei Paare 5 × 2 mm N52, gegensinnig gepolt, höchstens 1,6 mm Abstand. Mit dem Display nach hinten eingesetzt stoßen sie sich ab. Auf dem Kopf stehend liegen Kontakte und Magnete oben: kein Halt, kein Strom. Bei 1,45 mm Abstand ziehen beide Paare zusammen mit rund 4,6 N, die Federstifte drücken mit rund 1,8 N dagegen [R]. Mindestens 15 mm Abstand zu Lautsprecher und Motor, 10 mm zur Antenne [A].
 - **Dock-Platine:** gezeichnet, siehe [`dock/README.md`](dock/README.md). USB-C nur für Strom (je 5,1 kΩ an CC1 und CC2), TPS25200 mit R_ILIM 169 kΩ (504 / 573 / 648 mA [R]), TVS, 40 × 34 mm.
 - **Reihenfolge der Kontakte:** mit Blick auf das Display links Plus, Mitte GND, rechts Erkennung. Von unten auf das Gerät gesehen gespiegelt.
-- **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Empfehlung: bewusst akzeptieren, USB-Kabel nur ohne Dock (Abschnitt 7).
+- **Dock und USB-Kabel gleichzeitig:** USB-C liegt oben und bleibt im Dock erreichbar. Das Gerät nimmt keinen Schaden, das Dock kann aber einen ausgeschalteten PC mit bis zu 0,65 A rückwärts speisen. Entschieden: bewusst akzeptieren, Hinweis „USB-Kabel nur ohne Dock“ (Abschnitt 7).
 - **Nie an J1 Pin 2 (VSYS) laden:** Der Strom ginge ungeregelt in den Akku.
 - **Gehäuse:** 92 × 86 × 31 mm. Eine Rippe in der Tasche greift in die Nut hinten rechts am Gerät. In den drei falschen Lagen bleibt das Gerät 9 mm über der Auflage stehen [R]. Beschwert mit zwei Stücken Flachstahl 25 × 15 × 63 mm, darunter vier Gummifüße 10 × 2 mm. Hinten in der Mitte ist eine Aussparung, damit der USB-Stecker erreichbar bleibt.
 
@@ -230,7 +235,7 @@ Preise netto für 1 Stück, falls nicht anders genannt, Abruf 21.12.2026, ohne V
 
 ## 7. Offene Punkte für das Layout
 
-- **Dock plus USB-Kabel:** bewertet in [`dock/README.md`](dock/README.md). Im Dock und in der Firmware nicht lösbar, eine mechanische Sperre passt hochkant nicht. Vollständig hilft nur eine zweite ideale Diode hinter der USB-Buchse (rund 1 €, Leiterbahn am Waveshare-Board trennen). Empfehlung: für Rev K akzeptieren, Hinweis am Dock. **Braucht Traums OK.**
+- **Dock plus USB-Kabel:** bewertet in [`dock/README.md`](dock/README.md). Im Dock und in der Firmware nicht lösbar, eine mechanische Sperre passt hochkant nicht. Vollständig hilft nur eine zweite ideale Diode hinter der USB-Buchse (rund 1 €, Leiterbahn am Waveshare-Board trennen). Entscheidung Traum: für Rev K akzeptieren, Hinweis „USB-Kabel nur ohne Dock“ am Dock.
 - Magnete und Motor sind im Gehäuse gelöst: 0,85 mm Wand vor dem Magneten, 15,3 mm bis zum Motor [R].
 - Variante C: Steg der Zusatzplatine unter der Antenne ist nur 2,8 mm breit. Leiterbahnen für REC und LED dort mit 4 mm Abstand zur Antenne führen.
 - Variante A: Die Lötstifte der Stiftleiste ragen 0,8 mm heraus, die Rückwand bekommt dort eine Tasche (Restwand 1,0 mm).
@@ -257,19 +262,36 @@ Mit Strom:
 
 ### Vor dem ersten Druck
 
-**Nachgemessen sind nur der Lautsprecher und die Höhe an J6.** Weicht ein Wert ab, den Parameter in `cad/gehaeuse.py` oder `cad/bauraum.py` ändern und `pruefen.py` neu laufen lassen.
+Gemessen am 27.12.2026 mit dem Messschieber und im Modell eingetragen, in mm:
+
+| Teil | Gemessen | Vorher angenommen |
+|---|---|---|
+| Hauptplatine | 34,04 × 47,84 × 0,92 | 34 × 47,8 × 1,0 |
+| Löcher, Mitte zu Mitte (Durchmesser 2,02) | 28,02 × 44,01 | 28 × 44 |
+| Mikrofon, Mitte zur Seitenkante | 7,69 | 7,7 |
+| Panel | 36,76 × 79,03 × 1,21 | 36,7 × 79 × 1,2 |
+| Flexleitung | 14,30 | 14,4 |
+| Umspritzung des USB-C-Steckers | 10,85 × 6,35 | höchstens 12,35 × 6,5 |
+| Taster PWR, BOOT baugleich | 3,46 | 3,3 |
+| microSD-Halter | 1,98 | 1,85 |
+| Spule L9, Aufdruck 470 (im Modell `spule_l1`) | 1,91 | 2,8 |
+| J2 / J6 mit Stecker und zur Seite gebogenem Kabel | 6,98 / 6,97 | 6,0 |
+| Höchstes Teil unter dem Lautsprecher | 1,05 | höchstens 1,7 |
+| Displaybuchse J10 | 2,13 | 2,0 |
+
+Folgen im Modell: Panel 0,2 mm tiefer, Zusatzplatine 0,15 mm weiter hinten, zwei Taschen im Deckel über J2 und J6 (Restwand 1,0 mm). Weicht ein weiterer Wert ab, den Parameter in `cad/gehaeuse.py` oder `cad/bauraum.py` ändern und `pruefen.py` neu laufen lassen.
 
 | Nr. | Messen | Modell | Parameter |
 |---|---|---|---|
-| 1 | Bauteile unter dem Lautsprecher (x 5 bis 20, y 5 bis 16): höchstes Teil | unter dem Lautsprecher sind 1,7 mm frei. Der STEP von Waveshare enthält die kleinen Teile nicht | `LAUTSPRECHER_POS` |
+| 1 | erledigt: Bauteile unter dem Lautsprecher | 1,05 mm, frei sind 1,7 mm | `LAUTSPRECHER_POS` |
 | 2 | Zelle mit Schutzplatine, Lage der Kabel | 37,5 × 31 × 8,5 mm | `ZELLE`, dazu `cell` in `bauraum.py` |
-| 3 | Panel: Breite, Höhe, Dicke, Länge und Faltung der Flexleitung, Einstecktiefe in J10 | 14,4 mm lang [D], Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius. Spitze im ungünstigsten Fall 0,4 mm auf den Kontakten [R] | `PANEL_Y0` in `bauraum.py`, `FLEX_L`, `FLEX_R` |
+| 3 | Panel und Flexleitung gemessen, offen: Radius der Faltung, Einstecktiefe in J10 | Radius außen 1,3 mm. Das Datenblatt nennt keinen kleinsten Radius. Spitze im ungünstigsten Fall 0,5 mm auf den Kontakten [R] | `PANEL_Y0` in `bauraum.py`, `FLEX_L`, `FLEX_R` |
 | 4 | Hauptplatine: Höhe aller Teile auf der Displayseite und an der Unterkante | Träger liegt dort an | `traeger()` |
-| 5 | J6 und J2 mit gestecktem Kabel: genaue Höhe | J6 rund 6,0 mm (gemessen 23.12.2026), J2 gleich angenommen. Bis zum Deckel bleiben 0,75 mm | `BOARD` in `bauraum.py` |
+| 5 | erledigt: J6 und J2 mit gestecktem Kabel | 6,98 mm, darüber 0,3 mm Luft in der Tasche des Deckels. Mit dem endgültigen Akkukabel wiederholen | `STECKER_Z` in `bauraum.py`, `STECKER_LUFT` |
 | 6 | Schallöffnung des Mikrofons | x 26,3, Oberseite des Teils „MIC“. Quelle: STEP von Waveshare, nicht im Repository | `MIKRO` |
-| 7 | Löcher der Hauptplatine: Lage und Durchmesser | 4 × 2,1 mm | `LOECHER` |
+| 7 | erledigt: Löcher der Hauptplatine | 4 × 2,1 mm, gemessen 2,02 (Spitzen messen in kleinen Löchern eher zu klein). M2-Schraube probieren | `LOECHER` |
 | 8 | Zusatzplatine bestückt: Ende der Stößel, Schieberhebel in beiden Lagen, Lage der LED | Stößel x 36,5; Hebel y −5,1 und x 28,1; LED y 54,35 | `STOESSEL_X`, `HEBEL_Y`, `HEBEL_X`, `LED` |
-| 9 | Stecker des eigenen USB-C-Kabels: Breite und Dicke der Umspritzung | Öffnungen im Gerät und im Dock | `frontschale()`, `kabelkanal()` |
+| 9 | erledigt: Stecker des eigenen USB-C-Kabels | 10,85 × 6,35 mm, passt | `frontschale()`, `kabelkanal()` |
 | 10 | Motor mit Klebeband | 12 × 4 × 4,35 mm | `LRA` |
 | 11 | Dicke von Schaum, Klebefilm und Silikon | Display 0,2; Kleber 0,05; Membran 0,2 mm | `KLEBER`, `MEMBRAN_T` |
 
@@ -310,7 +332,7 @@ python -m venv .venv && .venv/Scripts/pip install cadquery matplotlib
 
 Bild: [Schnitt durch das Dock](bilder/dock_schnitt.png). Weiße Stellen in den Schnitten sind freier Raum: Man sieht durch USB-Öffnung, Mikrofonloch und Schieberschlitz nach außen.
 
-Zwei Schalen aus MJF PA12, 42,9 × 95,75 × 15,05 mm, über den Rand um REC 43,7 mm breit. Der Rand um die Anzeige ist links und rechts 6,9 mm, oben 17,7 mm und unten 11,15 mm breit (Entscheidung Traum 23.12.2026: unten so kurz wie möglich). Oben geht nicht weniger: 9,1 mm toter Rand des Panels, darüber Faltung der Flexleitung und USB-Buchse. Höher rücken kann das Display nicht, die Flexleitung hat nur 0,4 mm Reserve. Innen hält ein gedruckter Träger Display und Platinen.
+Zwei Schalen aus MJF PA12, 42,9 × 95,75 × 15,05 mm, über den Rand um REC 43,7 mm breit. Der Rand um die Anzeige ist links und rechts 6,9 mm, oben 17,9 mm und unten 10,95 mm breit (Entscheidung Traum 23.12.2026: unten so kurz wie möglich). Oben geht nicht weniger: 9,1 mm toter Rand des Panels, darüber Faltung der Flexleitung und USB-Buchse. Höher rücken kann das Display nicht, die Flexleitung hat nur 0,4 mm Reserve. Innen hält ein gedruckter Träger Display und Platinen.
 
 | Punkt | Lösung | Grund |
 |---|---|---|
@@ -332,13 +354,13 @@ Gerechnet mit `cad/festigkeit.py` [R], **kein Nachweis**: linear elastisch, Bode
 
 | Aufprall | Verzögerung | 99 % des Gehäuses unter | Anteil über 48 MPa |
 |---|---|---|---|
-| Ecke oben rechts | 830 g | 33 MPa | 1,7 % |
-| Ecke mit Öse | 760 g | 27 MPa | 1,4 % |
-| Ecke unten, schräg | 170 g | 14 MPa | 0,4 % |
-| lange Kante | 3300 g | 41 MPa | 1,6 % |
-| Oberkante | 7300 g | 33 MPa | 0,5 % |
-| flach auf das Display | 6700 g | 54 MPa | 1,3 % |
-| flach auf den Rücken | 11 400 g | 77 MPa | 2,6 % |
+| Ecke oben rechts | 850 g | 33 MPa | 1,6 % |
+| Ecke mit Öse | 770 g | 27 MPa | 1,4 % |
+| Ecke unten, schräg | 180 g | 15 MPa | 0,5 % |
+| lange Kante | 3300 g | 39 MPa | 1,5 % |
+| Oberkante | 7400 g | 34 MPa | 0,4 % |
+| flach auf das Display | 6900 g | 53 MPa | 1,3 % |
+| flach auf den Rücken | 11 000 g | 72 MPa | 2,7 % |
 
 Die Spalte „99 %“ und die letzte Spalte zählen verschieden: Die 99 % gelten erst ab 5 mm neben der Aufprallstelle.
 

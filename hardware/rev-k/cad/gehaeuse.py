@@ -3,8 +3,8 @@
 Gerätekoordinaten wie in bauraum.py: x nach rechts, y nach unten (USB-C oben), z nach hinten, mm.
 Dockkoordinaten: x nach rechts, y nach hinten, z nach oben, 0 = Unterkante der Bodenplatte. `ins_dock()` stellt um.
 
-NUR DER LAUTSPRECHER UND DIE HÖHE AN J6 SIND NACHGEMESSEN. Kennung hinter jedem Maß: [D] Datenblatt, [S] STEP oder Zeichnung, [A] angenommen,
-[F] frei gewählt. Vor dem ersten Druck die Messliste in ../README.md, Abschnitt 8, abarbeiten.
+Kennung hinter jedem Maß: [M] gemessen, [D] Datenblatt, [S] STEP oder Zeichnung, [A] angenommen, [F] frei gewählt.
+Akku, Motor und bestückte Zusatzplatine sind noch nicht gemessen: vor dem vollständigen Druck die Messliste in ../README.md, Abschnitt 8, abarbeiten.
 
 Aufruf: python gehaeuse.py            schreibt STEP und STL je Druckteil nach export/
         python bilder.py              zeichnet die Bilder
@@ -23,7 +23,7 @@ from bauraum import BOARD, box
 HERE = Path(__file__).parent
 V = next(v for v in br.VARIANTS if v.key == "c_kabel")
 
-# --- Zukaufteile, nur der Lautsprecher ist nachgemessen ---
+# --- Zukaufteile ---
 LAUTSPRECHER = (14.45, 10.49, 4.27)          # gemessen 23.12.2026
 LAUTSPRECHER_POS = (12.5, 10.5, 6.0)         # [F] Mitte x, Mitte y, Rückseite z (Fenster der Zusatzplatine)
 ZELLE = (31.0, 37.5, 8.5)                    # [A] Ampul 803035 mit Schutzplatine: Breite, Höhe, Dicke
@@ -32,7 +32,7 @@ LRA = (4.35, 12.0, 4.0)                      # [D] VLV041235L: 3,5 mit Schaum un
 MAGNET_D, MAGNET_T = 5.0, 2.0                # [D] S-05-02-N52N
 FLEX_R = 1.3                                 # [S] Außenradius der Faltung wie beim Panel von Waveshare
 FLEX_T = 0.2                                 # [S]
-FLEX_L = 14.4                                # [D S. 7] Glaskante bis Spitze
+FLEX_L = 14.3                                # [M] Glaskante bis Spitze
 J10_KONTAKT = 11.6                           # [S] ab hier liegt die Leitung auf den Kontakten, Anschlag bei 12,4
 MIKRO = (26.3, -2.5, 1.0)                    # [S] Schallöffnung oben auf dem Teil „MIC“ (Waveshare-STEP)
 LOECHER = ((3.0, -2.3), (31.0, -2.3), (3.0, 41.7), (31.0, 41.7))   # [S] 4 x 2,1 in der Hauptplatine
@@ -40,7 +40,7 @@ HEBEL_Y = -5.1                               # [S] Ende des Hebels SSSS811101
 HEBEL_X, HEBEL_WEG = 28.1, 1.5               # [S] Mitte bei EIN (zur USB-Buchse), Weg bis AUS [D]
 STOESSEL_X = 36.5                            # [S] Ende der Stößel EVQ-P7 auf der Zusatzplatine
 TASTER_HUB = 0.2                             # [D]
-LED = (35.91, 54.35, 3.3)                    # [S] Vorderseite und Mitte der LED
+LED = (35.91, 54.35, 3.45)                   # [S] Vorderseite und Mitte der LED
 STIFT_Z, STIFT_FREI, STIFT_HUB = 6.48, 0.70, 1.40   # [D] Mill-Max 0907: Höhe, Arbeitshub, ganzer Hub
 
 # --- Innenraum und Außenmaß ---
@@ -78,6 +78,7 @@ BUND_X0, BUND_X1 = MEMBRAN_X + MEMBRAN_T, 37.4
 # --- Zelle: klebt am Rückdeckel, quillt nach vorn in den freien Raum vor dem Display ---
 ZELLE_X, ZELLE_Y = XI0 + 0.2, br.cell_box(V)[2]
 ZELLE_Z1 = ZI1 - 0.15                        # Klebestreifen 0,15 [A]
+STECKER_LUFT = 0.3                           # [F] Tasche im Deckel über J2 und J6, Restwand 1,0
 LRA_Y = 57.3                                 # [F] so weit oben wie möglich: Abstand zum Magneten
 
 # --- Unterkante ---
@@ -88,7 +89,7 @@ MAGNET_HAUT = 0.85                           # [F] Wand zwischen Magnet und Unte
 FUSS_Y = Y1 - 3.85                           # [S] Kontakte enden bündig mit der Unterkante
 EINBAU_Y = 3.3                               # [F] so weit rückt die Fußplatine nach unten, bis die Kontakte im Loch sitzen
 NUT_X, NUT_B, NUT_Y, NUT_Z = 34.9, 3.8, Y1 - 15.25, 7.5   # [F] Kodiernut hinten rechts, Schraube im Nutgrund
-SCHRAUBE = (NUT_X, FUSS_Y - 2.25)            # [F] M2 x 8 Senkkopf, A2, mit Dichtring. Links unten liegt der Akku im Weg
+SCHRAUBE = (NUT_X, FUSS_Y - 2.1)             # [F] M2 x 8 Senkkopf, A2, mit Dichtring. Links unten liegt der Akku im Weg
 
 # --- Dock ---
 NEIGUNG = 15.0
@@ -257,7 +258,7 @@ def frontschale():
             box(sx0, sx1, Y0 - 1, YI0, kz0 - SP, kz1 + SP),
             mulde(sx0, sx1, kz0 - SP, kz1 + SP, 0.4, 0.4),
             box(*KANAL, HEBEL_Y - 0.15, YI0 + 0.1, kz1, NAHT + 1),
-            *(box(a - 0.2, b + 0.2, YI0 - 0.75, YI0 + 0.1, 4.4, 5.4) for a, b in ZUNGEN),
+            *(box(a - 0.2, b + 0.2, YI0 - 0.75, YI0 + 0.1, ZP_HINTEN, ZP_HINTEN + 1.0) for a, b in ZUNGEN),
             *(cyl(x, y, -0.3, 2.1, 20) for x, y in LOECHER[:2])]            # Köpfe der Platinenschrauben
 
     weg.append(box(13.6, 21.6, Y1 - 0.6, Y1 + 1, NAHT - 0.8, NAHT + 1))      # Kerbe zum Aufhebeln, außerhalb der Dichtung
@@ -277,7 +278,7 @@ def deckel():
         zu.append(cq.Workplane("XZ", origin=(0, y1, 0)).polyline(
             [(x - s * 0.1, 4.55), (x + s * 0.45, 4.85), (x + s * 0.45, 4.95), (x - s * 0.1, 5.15)]).close().extrude(y1 - y0))
     for a, b in ZUNGEN:
-        zu += [box(a, b, YI0 + SP, YI0 + 1.1, zp - 0.05, o), box(a, b, YI0 - 0.6, YI0 + 1.1, zp - 0.05, 5.25)]
+        zu += [box(a, b, YI0 + SP, YI0 + 1.1, zp - 0.05, o), box(a, b, YI0 - 0.6, YI0 + 1.1, zp - 0.05, ZP_HINTEN + 0.85)]
 
     # Niederhalter der Zusatzplatine über den Auflagen des Trägers
     for r in ((-0.9, 0.3, -3.0, 2.8), (-0.9, 0.3, 8.4, 13.1), (-0.9, 0.3, 37.4, 42.9), (33.2, 35.85, -3.3, 0.1),
@@ -298,6 +299,9 @@ def deckel():
     zu.append(box(31.2, XI1 + 0.1, NUT_Y - 1.1, YI1 + 0.1, NAHT + 0.05, o))
     weg = [rbox(NUT_X - n, NUT_X + n, NUT_Y, Y1 + 5, NUT_Z, 20, 1.5)]
     weg += [cyl(*SCHRAUBE, 0, 1.1, 20), cyl(*SCHRAUBE, NUT_Z, 2.0, 5), cone((*SCHRAUBE, NUT_Z + 0.01), (0, 0, -1), 2.0, 1.1, 0.9)]
+
+    # Taschen über J2 und J6, nach innen verlängert für das umgebogene Kabel
+    weg += [rbox(24.0, 34.6, BOARD[k][2] - 0.5, BOARD[k][3] + 0.5, ZI1 - 1, br.STECKER_Z + STECKER_LUFT, 1.0) for k in ("j6_akku", "j2_lautsprecher")]
 
     # Punktraster für den Lautsprecher
     weg += [cyl(x, y, 5, PUNKT_D / 2, 9) for x, y in lochbild()]
