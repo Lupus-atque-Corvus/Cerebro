@@ -5,7 +5,7 @@ Koordinaten in mm, Ursprung wie im STEP der Hauptplatine. Gerät hochkant, Blick
   y  Höhe:  -4 oben (USB-C, Mikrofon) .. 43,8 Ende der Hauptplatine .. 79,9 Ende des Displays unten
   z  Tiefe: 0 = Rückseite der Hauptplatine, + nach hinten, - zum Betrachter
 
-Alle Maße stammen aus STEP, Zeichnung oder Datenblatt. Nachgemessen ist nur die Höhe an J6.
+Maße aus STEP, Zeichnung oder Datenblatt. Mit [M] am 27.12.2026 am Gerät gemessen, siehe ../README.md, Abschnitt 8.
 Aufruf: python bauraum.py [--export]   (mit --export: STEP nach out/, Bilder nach ../bilder/)
 """
 
@@ -14,32 +14,32 @@ from dataclasses import dataclass
 
 import cadquery as cq
 
-# --- Hauptplatine: Hüllquader aus dem STEP (x0, x1, y0, y1, z0, z1), nicht nachgemessen ---
+# --- Hauptplatine: Hüllquader aus dem STEP (x0, x1, y0, y1, z0, z1) ---
+STECKER_Z = 6.98                    # [M] J2 und J6 mit Stecker und zur Seite gebogenem Kabel
 BOARD = {
-    "platine": (0, 34, -4, 43.8, -1.0, 0),
-    "fpc_buchse": (8.9, 25.1, 9.93, 15.93, -3.0, -1.0),        # mit Lötfüßen
-    "touch_buchse": (26.42, 33.62, 13.8, 19.8, -3.0, -1.0),
+    "platine": (0, 34, -4, 43.8, -0.92, 0),                    # [M] 34,04 x 47,84 x 0,92
+    "fpc_buchse": (8.9, 25.1, 9.93, 15.93, -3.05, -0.92),      # [M] 2,13 hoch; mit Lötfüßen
+    "touch_buchse": (26.42, 33.62, 13.8, 19.8, -2.92, -0.92),
     "j1_buchse": (26.35, 33.45, 10.5, 26.24, 0, 9.0),
-    "taster_boot": (-0.55, 3.45, 13.7, 18.3, -0.5, 3.3),
-    "taster_pwr": (-0.55, 3.45, 3.2, 7.8, -0.5, 3.3),
-    # 6,0 mit gestecktem Akkukabel, rund gemessen am 23.12.2026 (Buchse allein 5,5); für J2 angenommen
-    "j6_akku": (30, 34, 0.7, 8.3, 0, 6.0),
-    "j2_lautsprecher": (30, 34, 27.6, 35.2, 0, 6.0),
-    "microsd": (0.18, 15.18, 20.61, 36.71, 0, 1.85),
+    "taster_boot": (-0.55, 3.45, 13.7, 18.3, -0.5, 3.46),      # baugleich mit PWR
+    "taster_pwr": (-0.55, 3.45, 3.2, 7.8, -0.5, 3.46),         # [M]
+    "j6_akku": (30, 34, 0.7, 8.3, 0, STECKER_Z),
+    "j2_lautsprecher": (30, 34, 27.6, 35.2, 0, STECKER_Z),
+    "microsd": (0.18, 15.18, 20.61, 36.71, 0, 1.98),           # [M]
     "usb_c": (11.21, 22.75, -4.0, 3.2, -1.62, 1.56),
     "mikrofon": (25, 27.6, -3.7, -0.3, 0, 1.0),
     "antenne": (26.68, 32.83, 36.6, 38.58, 0, 1.0),
     "esp32": (17.43, 24.61, 21.85, 29.03, 0, 0.88),
-    "spule_l1": (17.45, 21.45, 30.9, 35.3, 0, 2.8),
+    "spule_l1": (17.45, 21.45, 30.9, 35.3, 0, 1.91),          # [M] Aufdruck 470
 }
 
-# --- Display GDEY029T94, Datenblatt S. 7, nicht nachgemessen ---
-PANEL_L, PANEL_H, PANEL_T = 79.0, 36.7, 1.2
+# --- Display GDEY029T94, Datenblatt S. 7 ---
+PANEL_L, PANEL_H, PANEL_T = 79.03, 36.76, 1.21       # [M]
 ACTIVE_L, ACTIVE_H = 66.896, 29.056
 # Mitte der Flexleitung 11,50 + 6,25 über der Unterkante, muss auf die Buchsenmitte x = 17,0 treffen
 PANEL_X0 = 17.0 - 17.75
-PANEL_Y0 = 1.4                      # Glaskante. 0,5 tiefer als beim alten Panel: Die Flexleitung ist nur 14,4 lang
-PANEL_Z1 = -3.2                     # Rückseite: 0,2 über der FPC-Buchse
+PANEL_Y0 = 1.6                      # Glaskante. 0,7 tiefer als beim alten Panel: Die Flexleitung ist nur 14,3 lang [M]
+PANEL_Z1 = -3.25                    # Rückseite: 0,2 über der FPC-Buchse
 PANEL_Z0 = PANEL_Z1 - PANEL_T
 DISPLAY = {
     "display": (PANEL_X0, PANEL_X0 + PANEL_H, PANEL_Y0, PANEL_Y0 + PANEL_L, PANEL_Z0, PANEL_Z1),
@@ -54,7 +54,7 @@ KEEPOUT = (26.68 - 4, 40.0, 36.6 - 4, 38.58 + 4, -1.0, 40.0)
 
 GAP = 0.3
 WALL_FRONT, WALL_BACK, WALL_SIDE, FRONT_GAP = 1.4, 1.6, 2.0, 0.2
-INNER_X = (PANEL_X0, PANEL_X0 + PANEL_H)
+INNER_X = (PANEL_X0, PANEL_X0 + 36.7)                # Breite der gezeichneten Zusatzplatine; das Glas ist 0,06 breiter
 BESIDE_Y = (43.8 + GAP, PANEL_Y0 + PANEL_L)        # Raum neben der Hauptplatine
 NECK = 1.5                                           # Akku rückt bei C nach unten: Platz für den Platinensteg
 FOOT = 0.3 + 0.8 + 1.05                              # Fußplatine mit Ladekontakten vor der Unterkante
@@ -90,7 +90,7 @@ VARIANTS = [
     Variant("a_stecken", "A: Akku neben der Platine, Zusatzplatine auf J1 gesteckt", "LP103035",
             db_z0=J1_TOP + TLW, stub=0.8),
     Variant("c_kabel", "C: J1 entfernt, Zusatzplatine flach und mit Kabel verbunden", "803035",
-            db_z0=3.6, j1="kabel", db_y=(-3.9, 43.8)),
+            db_z0=3.75, j1="kabel", db_y=(-3.9, 43.8)),
     Variant("d_unter", "D: Akku hinter der Platine (wie Rev J)", "602535",
             db_z0=J1_TOP + TLW, stub=0.8, place="unter",
             rejected="Zelle mit Schutzplatine passt nicht zwischen J1 und Antenne, nur 500 mAh"),
@@ -199,8 +199,8 @@ def check(v, solids):
 
 
 def envelope(solids):
-    # Lötstifte und Stößel enden in Taschen der Wand und zählen nicht zum Hüllmaß
-    bb = [s.val().BoundingBox() for k, s in solids.items() if k != "loetstifte" and "kontakt" not in k]
+    # Lötstifte, Stößel und die Stecker J2 und J6 enden in Taschen der Wand und zählen nicht zum Hüllmaß
+    bb = [s.val().BoundingBox() for k, s in solids.items() if k not in ("loetstifte", "j6_akku", "j2_lautsprecher") and "kontakt" not in k]
     lo = [min(getattr(b, a + "min") for b in bb) for a in "xyz"]
     hi = [max(getattr(b, a + "max") for b in bb) for a in "xyz"]
     hi[0] = INNER_X[1]

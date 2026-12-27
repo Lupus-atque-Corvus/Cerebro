@@ -256,7 +256,9 @@ def geraet_pruefen(druck):
                        ("akku", "fussplatine", 0.15), ("akku", "zusatzplatine", 0.15), ("platine", "frontschale", 0.25),
                        ("motor", "akku", 0.5), ("motor", "zusatzplatine", 0.25), ("schieberkappe", "frontschale", 0.14),
                        ("schieberkappe", "rueckdeckel", 0.14), ("schieberkappe", "platinenschraube_1", 0.14), ("magnet_1", "fussplatine", 0.1),
-                       ("fussplatine", "frontschale", 0.14), *(("taste_" + n, "frontschale", 0.14) for n in g.TASTEN)):
+                       ("fussplatine", "frontschale", 0.14), ("display", "fpc_buchse", 0.19),
+                       ("zusatzplatine", "taster_pwr", 0.2), ("zusatzplatine", "taster_boot", 0.2),
+                       ("rueckdeckel", "j6_akku", 0.29), ("rueckdeckel", "j2_lautsprecher", 0.29), *(("taste_" + n, "frontschale", 0.14) for n in g.TASTEN)):
         d = abstand(alle[a], alle[b], soll + 0.2)
         melde(d >= soll, f"Abstand {a} / {b}: {'über ' if d == soll + 0.2 else ''}{d:.2f} mm (mindestens {soll})")
 
