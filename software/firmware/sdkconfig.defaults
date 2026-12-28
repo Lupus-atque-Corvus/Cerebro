@@ -31,7 +31,7 @@ CONFIG_FATFS_MAX_LFN=255
 # Eigene Partitionstabelle: WLAN und HTTP passen nicht in 1 MB; zwei App-Partitionen für F9.
 CONFIG_PARTITION_TABLE_CUSTOM=y
 # Absoluter Pfad: ESP-IDF sucht relative Pfade im Build-Ordner unter C:/cerebro-out.
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="C:/dev/cerebro/software/firmware/partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="C:/Projekte/dev/cerebro/software/firmware/partitions.csv"
 
 # Fehlersuche Abstürze während der Aufnahme (18.12.2026): Absturzabbild in den Flash,
 # Wächter am Stapelende jedes Tasks.
