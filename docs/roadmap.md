@@ -44,7 +44,7 @@ Neu auf dem Plan (22.12.2026): Abhaken per Sprache (nach S4 und S5), Einrichtung
 |---|---|---|---|
 | P0.1 | Repository aufräumen | Rev H, alte Planung, Display-Auftrag, WebView-App nach `archiv/`; Prüfprotokolle gebündelt; Waveshare-Dateien aus Git genommen (Lizenz); Designer-Ergebnis ins Repo; README und Spezifikation auf den Stand gebracht | erledigt (21.12.) |
 | P0.2 | Branches aufräumen | alle gemergten Branches lokal und auf GitHub gelöscht | erledigt (21.12.) |
-| P0.3 | PC aufräumen | Build-Reste in `C:\cerebro-out` gelöscht; `C:\dev\cerebro-design`, Repo-ZIP und Produktfilm (Rev H) vom Desktop nach `C:\dev\archiv\` (Übersicht in `LIESMICH.txt` dort) | erledigt (21.12.) |
+| P0.3 | PC aufräumen | Build-Reste in `C:\cerebro-out` gelöscht; `C:\dev\cerebro-design`, Repo-ZIP und Produktfilm (Rev H) vom Desktop nach `C:\Projekte\dev\archiv\` (Übersicht in `LIESMICH.txt` dort) | erledigt (21.12.) |
 | P0.4 | Alte ESP-IDF-Installation `C:\.embuild` (5,9 GB, seit 12.12. ungenutzt) löschen | Traum löscht selbst (Sicherheitssperre für Löschungen außerhalb des Projekts) | wartet auf Traum |
 | P0.5 | Diese Roadmap | `docs/roadmap.md` | erledigt (21.12.) |
 
@@ -131,7 +131,7 @@ Produktseite für das fertige Gerät. Stack nach den Studioregeln: Astro auf Clo
 | W1 | **Konzept und Inhalte**: Was Cerebro ist, Funktionen, selbst bauen, installieren (Web-Flasher), App, Datenschutz, FAQ; Zielgruppen Nachbauer und Interessierte | Seitenplan, Texte | offen |
 | W2 | **Umsetzung** mit Astro, eigene lizenzierte Schriften, Motion mit GSAP (maskierte Reveals), `prefers-reduced-motion`, WCAG AA, kein generischer KI-Look | Repo-Ordner `website/`, Build grün, Lighthouse-Bericht | offen |
 | W3 | **Impressum und Datenschutzerklärung** (Pflicht in Deutschland), Analytics nur cookielos | Seiten online | offen |
-| W4 | **Bilder und Film**: Renderings aus G4; der Produktfilm vom 13. bis 17.12. zeigt Rev H und wird neu gemacht (Brief und Zeitplan in `C:\dev\archiv\Cerebro_Produktfilm`) | Bilder, Film | offen |
+| W4 | **Bilder und Film**: Renderings aus G4; der Produktfilm vom 13. bis 17.12. zeigt Rev H und wird neu gemacht (Brief und Zeitplan in `C:\Projekte\dev\archiv\Cerebro_Produktfilm`) | Bilder, Film | offen |
 | W5 | **Web-Flasher** in die Website einbinden, Release-Weg unverändert | Flash-Test im Browser | offen |
 | W6 | **Domain und Hosting** | Seite unter eigener Adresse | braucht OK (Domainkosten, Konto) |
 
